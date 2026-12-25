@@ -4,7 +4,7 @@ export function revGrid(car, remaining, pressed, dt) {
   if (car.launched) return
   if (!pressed) car.revAt = 0
   else if (!car.revAt && remaining > 0) car.revAt = remaining
-  const target = !pressed ? 0 : car.revAt > 2 ? 1 : car.revAt > 1 ? 0.8 : 0.52
+  const target = pressed ? 1 : 0
   car.rev = target + (car.rev - target) * Math.exp(-dt * (pressed ? 7.5 : 12))
   if (remaining > 0) return
   car.launched = true
@@ -16,14 +16,8 @@ export function revGrid(car, remaining, pressed, dt) {
   }
   car.rev = 0
 }
-export function launchCue(c, count, touch) {
-  const gas = touch ? 'REV' : 'W'
-  if (count <= 0) return ['', 'Quick start', 'Perfect start'][c.startGrade]
-  if (c.revAt > 2) return 'Too early · Release'
-  if (c.revAt > 1) return 'Hold through GO'
-  if (c.revAt) return 'Keep holding'
-  if (count > 2) return 'Hold ' + gas + ' on 2'
-  return 'Hold ' + gas + ' now'
+export function launchCue(c, count) {
+  return count > 0 ? '' : ['', 'Quick start', 'Perfect start'][c.startGrade]
 }
 
 // Alternate inside and outside lanes so a good launch opens a passing line.

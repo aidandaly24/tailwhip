@@ -15,8 +15,9 @@ import {
   prices,
   prizes,
 } from './career.js'
-import { crew, profile, settle, encodeSave, decodeSave, challenge } from './career.js'
-import { Online, onlineUI, invite, standings } from './online.js'
+import { crew, profile, settle, encodeSave, challenge } from './career.js'
+import { Online, onlineUI, invite } from './online.js'
+import { standings, roomOrder } from './scores.js'
 import * as ui from './ui.js'
 import { revGrid } from './start.js'
 import { enable, drive, podiumMusic } from './sound.js'
@@ -35,7 +36,8 @@ let cloud,
 let saved = true,
   preview = null,
   reward = null,
-  incoming = null,
+  racingName = null,
+  boardTab = null,
   queuedItem = false,
   raceJob
 function read(key) {
@@ -257,6 +259,7 @@ function openRoom(join) {
         renderUI()
       },
       race(players) {
+        boardTab = null
         pickTrack(online.course)
         focusIndex = podium = 0
         trial = false
@@ -318,7 +321,7 @@ function onlineStep(dt) {
     acc -= 1 / 120
   }
   online.move(dt)
-  ranking = [...cars].sort(order)
+  ranking = [...cars].sort(roomOrder)
   if (cars[0].done && mode === 'race') {
     finish()
     return
@@ -520,12 +523,27 @@ function change(action) {
     return
   }
   if (mode === 'sync') cloud.reset()
+  if (kind === 'home') racingName = null
   if (kind === 'friends') {
-    openRoom(null)
+    racingName = settings.nickname
+    mode = 'host'
+    renderUI()
     return
   }
-  if (kind === 'join') {
-    openRoom(invite())
+  if (kind === 'join' || kind === 'hostroom') {
+    const field = el('room-name')
+    if (!field) return
+    settings.nickname =
+      ui.safeName(field.value).trim() ||
+      crew[settings.character].name + ' ' + (100 + Math.floor(Math.random() * 900))
+    racingName = null
+    save()
+    openRoom(kind === 'join' ? invite() : null)
+    return
+  }
+  if (kind === 'board') {
+    boardTab = key
+    renderUI()
     return
   }
   if (kind === 'launch') {
@@ -657,41 +675,9 @@ function change(action) {
     angle = 0
     preview = null
   }
-  if (['settings', 'controls', 'career'].includes(kind)) {
+  if (['settings', 'controls'].includes(kind)) {
     mode = kind
-    incoming = preview = null
-  }
-  if (kind === 'backup') {
-    const field = el('backup')
-    field.select()
-    navigator.clipboard
-      ?.writeText(field.value)
-      .then(() => {
-        el('saveStatus').textContent = 'Save code copied.'
-      })
-      .catch(() => {})
-    el('saveStatus').textContent = 'Copy the selected code to keep it.'
-    return
-  }
-  if (kind === 'inspect') {
-    try {
-      incoming = decodeSave(el('restore').value)
-    } catch {
-      el('saveStatus').textContent = 'Invalid save code. Check that you pasted the whole code.'
-      return
-    }
-  }
-  if (kind === 'restore' && incoming) {
-    fresh = crew.filter((k) => !unlocked(career, k) && unlocked(incoming.career, k)).map((k) => k.id)
-    career = incoming.career
-    settings.color = incoming.color
-    settings.character = incoming.character
-    settings.looks = driverLooks(career, incoming.looks)
-    bests = incoming.bests
-    active = incoming.active || null
-    for (const k of Object.keys(parts)) settings[k] = incoming.equipment?.[k] || 0
-    incoming = null
-    save()
+    preview = null
   }
   if (kind === 'driver') {
     choose(+key)
@@ -714,6 +700,14 @@ function change(action) {
   }
   renderUI()
 }
+layer.addEventListener('input', (e) => {
+  if (e.target.id === 'room-name') racingName = e.target.value
+})
+layer.addEventListener('submit', (e) => {
+  e.preventDefault()
+  if (e.target.id === 'account-form') cloud.run(e.target.dataset.op)
+  if (e.target.id === 'room-form') change(mode === 'invited' ? 'join' : 'hostroom')
+})
 layer.addEventListener('click', (e) => {
   let action = e.target.closest('button')?.dataset.action
   if (action) change(action)
@@ -808,7 +802,7 @@ addEventListener('keydown', (e) => {
   }
   if (e.target.tagName === 'BUTTON' && ['Enter', 'Space'].includes(e.code) && mode !== 'race') return
   if (e.code === 'Escape' && !e.repeat) {
-    if (['controls', 'settings', 'career', 'sync', 'garage', 'races', 'stats', 'invited'].includes(mode))
+    if (['controls', 'settings', 'host', 'sync', 'garage', 'races', 'stats', 'invited'].includes(mode))
       change('home')
     else if (mode === 'spectate') change('standings')
     else pause()
@@ -851,20 +845,13 @@ function renderUI() {
   if (mode === 'stats') layer.innerHTML = ui.stats(settings, career, statsTab, history, cloud.status)
   if (mode === 'sync') layer.innerHTML = cloud.ui()
   if (mode === 'spectate') layer.innerHTML = ui.spectator(cars[focusIndex])
-  if (mode === 'career')
-    layer.innerHTML = ui.backup(
-      career,
-      settings,
-      encodeSave(career, settings, bests, active),
-      incoming,
-      saved,
-    )
-  if (mode === 'lobby' || mode === 'invited')
+  if (mode === 'lobby' || mode === 'invited' || mode === 'host')
     layer.innerHTML = onlineUI(
       online,
       mode,
       cars,
-      mode === 'invited' ? ui.roster(settings, career, preview) : '',
+      mode === 'invited' || mode === 'host' ? ui.roster(settings, career, preview) : '',
+      racingName ?? settings.nickname,
     )
   if (mode === 'controls') layer.innerHTML = ui.controls()
   if (mode === 'settings') layer.innerHTML = ui.prefs(settings)
@@ -894,7 +881,7 @@ function renderUI() {
         ui.btn('home', 'Main menu', 'home'),
     )
   if (mode === 'results' && online) {
-    layer.innerHTML = onlineUI(online, mode, cars, ui.winnings(reward, saved))
+    layer.innerHTML = onlineUI(online, mode, cars, ui.winnings(reward, saved), null, boardTab)
   } else if (mode === 'results') {
     layer.innerHTML = ui.results(cars, ranking, reward.best, reward, saved, series)
   }

@@ -450,11 +450,12 @@ export function animatePilot(
 }
 export function podiumScene(scene) {
   const root = new T.Group(),
-    podium = new T.Group()
+    stage = new T.Group()
   const tones = [0xffac14, 0xa6cbd4, 0xc96a34]
   const champions = []
   const deck = surface(0x111a29, 0.41, 0.59)
   for (let i = 0; i < 3; i++) {
+    const podium = new T.Group()
     const x = [0, 1.73, -1.73][i]
     const y = [1.18, 0.812, 0.57][i]
     const lip = surface(tones[i], 0.22, 0.73, { emissive: tones[i], emissiveIntensity: 0.29 })
@@ -500,11 +501,11 @@ export function podiumScene(scene) {
     )
     contact.rotation.x = -pi / 2
     contact.position.set(x, y + 0.007, 0.016)
-    root.add(contact)
-    champions.push({ figure, x, y, contact })
-    root.add(figure)
+    const step = combine(podium)
+    champions.push({ figure, x, y, contact, step })
+    stage.add(step, contact, figure)
   }
-  root.add(combine(podium))
+  root.add(stage)
   const papers = new T.InstancedMesh(
     new T.PlaneGeometry(0.066, 0.103),
     new T.MeshStandardMaterial({ roughness: 0.41, metalness: 0.26, side: T.DoubleSide }),
@@ -523,10 +524,12 @@ export function podiumScene(scene) {
     const start = road(10)
     root.position.copy(start.p)
     root.rotation.y = start.yaw
+    // Center a head-to-head finish on the two occupied steps.
+    stage.position.x = ranking.length === 2 ? -1.73 / 2 : 0
     for (let i = 0; i < champions.length; i++) {
-      const { figure, x, y, contact } = champions[i],
+      const { figure, x, y, contact, step } = champions[i],
         car = ranking[i]
-      figure.visible = contact.visible = !!car
+      step.visible = figure.visible = contact.visible = !!car
       if (!car) continue
       const id = car.character ?? 0
       const launch = i === 0 ? Math.max(0, seconds - 0.3) : 1.4

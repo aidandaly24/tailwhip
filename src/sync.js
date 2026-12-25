@@ -1,37 +1,76 @@
 import { decodeSave, cups, crew } from './career.js'
-import { btn, panel } from './ui.js'
+import { btn, panel, face } from './ui.js'
 
-const key = 'motorCloudV1'
+const key = 'tailwhipAccountV2'
+const clean = (s) => String(s || '').replace(/[&<>"']/g, (c) => '&#' + c.charCodeAt(0) + ';')
 function load() {
   try {
-    return JSON.parse(localStorage.getItem(key))
-  } catch {
-    return null
-  }
+    localStorage.removeItem('motorCloudV1')
+    const value = JSON.parse(localStorage.getItem(key))
+    if (value?.account && value.payload && Number.isInteger(value.revision)) {
+      decodeSave(value.payload)
+      return value
+    }
+  } catch {}
+  return null
 }
-function describe(payload) {
-  const { career, active, character } = decodeSave(payload)
+function summary(payload, title) {
+  const { career, active, character, looks } = decodeSave(payload)
   return (
+    '<div class="profile-row">' +
+    face(character, looks?.[character] || 0) +
+    '<div><strong>' +
+    title +
+    '</strong><br>' +
     crew[character].name +
     ' · ' +
     career.races +
-    ' races · ' +
+    (career.races === 1 ? ' race' : ' races') +
+    ' · ' +
     career.xp +
     ' XP' +
-    (active ? '<br>' + cups[active.id].name + ' · ' + (active.round + 1) + '/4' : '')
+    (active ? '<br>' + cups[active.id].name + ' · Round ' + (active.round + 1) + '/4' : '') +
+    '</div></div>'
   )
+}
+const screens = {
+  login: ['Sign in', 'Sign in'],
+  signup: ['Create account', 'Create account'],
+  verify: ['Check your email', 'Verify email'],
+  forgot: ['Forgot password?', 'Send reset code'],
+  reset: ['New password', 'Reset password'],
+}
+const errors = {
+  email: 'Enter a valid email address.',
+  password: 'Use 8–128 characters.',
+  login: 'Incorrect email or password.',
+  otp: 'Invalid or expired code. Request a new one and try again.',
+  exists: 'Try signing in or reset your password.',
+  session: 'Sign in again to continue syncing. Your progress is saved here.',
+  changed: 'The account changed in another tab. Reload this page.',
+  invalid: 'Check your details and try again.',
 }
 export function cloudSync(get, apply, idle, notify) {
   let link = load(),
-    conflict = null,
-    secret = '',
+    conflict = link?.conflict || null,
     busy = false,
     error = '',
-    timer = 0,
+    notice = '',
+    timer,
     pending = false,
-    last = 0
+    last = 0,
+    screen = 'login',
+    email = ''
   function remember(remote) {
-    link = remote ? { account: remote.account, payload: remote.payload, revision: remote.revision } : null
+    link = remote
+      ? {
+          account: remote.account,
+          email: remote.email,
+          payload: remote.payload,
+          revision: remote.revision,
+          conflict,
+        }
+      : null
     try {
       if (link) localStorage.setItem(key, JSON.stringify(link))
       else localStorage.removeItem(key)
@@ -47,25 +86,27 @@ export function cloudSync(get, apply, idle, notify) {
     remember(remote)
     if (remote.payload !== get()) apply(decodeSave(remote.payload))
   }
+  function reset() {
+    screen = 'login'
+    email = notice = ''
+    if (!link) error = ''
+  }
   async function run(action) {
     if (busy) {
       if (action === 'refresh') pending = true
       return
     }
-    if (action === 'copy') {
-      const field = document.querySelector('#cloudKey')
-      field.focus()
-      field.select()
-      try {
-        await navigator.clipboard.writeText(field.value)
-        document.querySelector('#copyKey').textContent = 'Copied'
-      } catch {}
+    if (action === 'refresh' && (!link || conflict)) return
+    const form = document.querySelector('#account-form')
+    if (form?.elements.email) email = form.elements.email.value.trim()
+    error = notice = ''
+    if (action.startsWith('to')) {
+      screen = action.slice(2)
+      notify()
       return
     }
     if (action === 'local') {
       if (!conflict) return
-      remember(conflict)
-      conflict = null
       action = 'push'
     }
     if (action === 'remote') {
@@ -73,7 +114,7 @@ export function cloudSync(get, apply, idle, notify) {
       notify()
       return
     }
-    if (action === 'refresh' && (!link || conflict)) return
+    const expected = action === 'push' ? conflict : link
     const payload = get()
     const op =
       action === 'push' || (action === 'refresh' && link.payload !== payload)
@@ -81,17 +122,14 @@ export function cloudSync(get, apply, idle, notify) {
         : action === 'refresh'
           ? 'read'
           : action
-    const code = op === 'connect' ? document.querySelector('#cloudInput')?.value.trim() : undefined
-    if (op === 'connect' && !/^[A-Za-z0-9_-]{32}$/.test(code || '')) {
-      error = 'Paste the 32-character private key from your other device.'
-      notify()
-      return
-    }
-    const expected = link
+    const sign = op === 'login' || op === 'verify'
+    const auth = Object.hasOwn(screens, op) || op === 'resend'
+    const password = form?.elements.password?.value,
+      otp = form?.elements.otp?.value.trim()
+    if (auth && op !== 'resend' && (!form || !form.reportValidity())) return
     busy = true
-    error = ''
     clearTimeout(timer)
-    if (op !== 'read' && op !== 'write') notify()
+    if (auth || op === 'logout' || action === 'push') notify()
     try {
       const response = await fetch('/api/save', {
         method: 'POST',
@@ -101,54 +139,82 @@ export function cloudSync(get, apply, idle, notify) {
         headers: { 'Content-Type': 'application/json', 'X-Race-Sync': '1' },
         body: JSON.stringify({
           op,
-          code,
-          ...(op === 'create' || op === 'write' ? { payload } : {}),
-          ...(op === 'write' ? { account: expected.account, revision: expected.revision } : {}),
+          ...(auth ? { email } : {}),
+          ...(['signup', 'login', 'reset'].includes(op) ? { password } : {}),
+          ...(['verify', 'reset'].includes(op) ? { otp } : {}),
+          ...(sign || op === 'write' ? { payload } : {}),
+          ...(expected ? { account: expected.account, revision: expected.revision } : {}),
         }),
-        signal: AbortSignal.timeout(14000),
+        signal: AbortSignal.timeout(16000),
       })
-      if (response.status === 401) {
-        if (op !== 'connect') remember(null)
-        error =
-          op === 'connect'
-            ? 'Key not found. Check the key and try again.'
-            : 'Reconnect with your private key. Progress is still on this device.'
-        return
-      }
-      if (response.status === 429) {
-        error = 'Too many attempts. Try again in one minute.'
-        return
-      }
-      if (!response.ok && response.status !== 409) throw Error()
       const remote = await response.json()
-      last = Date.now()
-      if (op === 'unlink') {
-        remember(null)
-        secret = ''
+      if (response.status === 429) {
+        error = 'Too many attempts. Wait a minute and try again.'
+        return
+      }
+      if (response.status === 401) {
         conflict = null
+        remember(null)
+        screen = 'login'
+      }
+      if (remote.error === 'verify') {
+        screen = 'verify'
+        notice = 'Verify your email to continue.'
         return
       }
-      if (!remote.payload) {
-        error = 'Profile changed. Reopen Cloud save.'
+      if (!response.ok && response.status !== 409) {
+        if (Object.hasOwn(errors, remote.error)) {
+          error = errors[remote.error]
+          return
+        }
+        throw Error()
+      }
+      if (op === 'logout') {
+        conflict = null
+        remember(null)
+        reset()
+        notice = 'Signed out. Progress stays on this device.'
         return
       }
+      if (op === 'signup' || op === 'resend') {
+        screen = 'verify'
+        if (op === 'resend') notice = 'New code requested.'
+        return
+      }
+      if (op === 'forgot') {
+        screen = 'reset'
+        return
+      }
+      if (op === 'reset' || remote.verified) {
+        screen = 'login'
+        notice =
+          op === 'reset'
+            ? 'Password changed. Sign in with your new password.'
+            : 'Email verified. Sign in to continue.'
+        return
+      }
+      if (!remote.payload || !remote.account) throw Error()
       decodeSave(remote.payload)
-      if (remote.code) secret = remote.code
-      if (op === 'create' || (op === 'write' && !remote.conflict)) {
+      last = Date.now()
+      if (op === 'write' && !remote.conflict) {
+        conflict = null
         remember(remote)
         if (get() !== remote.payload) pending = true
       } else if (remote.payload === get()) {
-        remember(remote)
         conflict = null
-      } else if (op === 'connect' || remote.account !== expected?.account || remote.conflict) {
+        remember(remote)
+      } else if (sign || remote.account !== expected?.account || remote.conflict) {
         conflict = remote
-      } else if (get() === expected?.payload) {
+        remember(remote)
+      } else if (get() === expected.payload) {
         if (idle()) accept(remote)
         else if (remote.revision !== expected.revision) pending = true
-      } else if (remote.revision !== expected.revision) conflict = remote
-      else pending = true
+      } else if (remote.revision !== expected.revision) {
+        conflict = remote
+        remember(remote)
+      } else pending = true
     } catch {
-      error = 'Cloud unavailable. Your local progress stays here. Retry when online.'
+      error = 'Couldn’t reach the account service. Your progress is still here. Please try again.'
     } finally {
       busy = false
       notify()
@@ -159,51 +225,90 @@ export function cloudSync(get, apply, idle, notify) {
     }
   }
   function ui() {
-    let html = ''
-    if (busy) html = '<p role="status">Syncing…</p>'
+    const text = (action, title) =>
+      '<button class="textbtn" data-action="cloud-' + action + '">' + title + '</button>'
+    let title = 'Account',
+      html = ''
+    if (busy) html = '<p role="status">One moment…</p>'
     else if (conflict) {
+      title = 'Choose a save'
       html =
-        '<p>These saves differ. Pick the one to keep on both devices. The other version will be replaced.</p><h3>On this device</h3><p>' +
-        describe(get()) +
-        '</p><h3>In the cloud</h3><p>' +
-        describe(conflict.payload) +
-        '</p>' +
-        btn('cloud-remote', 'Use cloud save', 'play', true) +
-        btn('cloud-local', 'Use this device', 'retry') +
-        btn('cloud-unlink', 'Disconnect instead', 'left')
+        '<p>These saves differ. Choose which one to keep on both devices.</p>' +
+        summary(conflict.payload, 'Account') +
+        btn('cloud-remote', 'Use account save', 'cloud', true) +
+        summary(get(), 'On this device') +
+        btn('cloud-local', 'Use device save', 'retry') +
+        text('logout', 'Sign out instead')
     } else if (link) {
       html =
-        '<h3>' +
-        describe(get()) +
-        '</h3><p>' +
-        (link.payload === get()
-          ? 'Saved on this device and in the cloud.'
-          : 'Local changes waiting to upload.') +
+        '<p class="account-email">' +
+        clean(link.email) +
         '</p>' +
-        (secret
-          ? '<label for="cloudKey">Private key · anyone with it can access this save</label><input class="code" readonly id="cloudKey" value="' +
-            secret +
-            '"><button id="copyKey" class="textbtn" data-action="cloud-copy">Copy private key</button>'
-          : btn('cloud-reveal', 'Show private key', 'copy', true)) +
-        '<p>Open Cloud save on the other device and paste this key. Keep it somewhere private. There is no email recovery.</p>' +
-        btn('cloud-refresh', 'Sync now', 'retry') +
-        btn('cloud-unlink', 'Disconnect this device', 'left')
+        summary(get(), link.payload === get() && !error ? 'Synced' : 'On this device') +
+        '<p>Your drivers, garage, records and unfinished cups sync when you play online.</p>' +
+        btn('cloud-refresh', 'Sync now', 'cloud', true) +
+        text('logout', 'Sign out')
     } else {
+      const signup = screen === 'signup',
+        verify = screen === 'verify',
+        resetting = screen === 'reset',
+        login = screen === 'login',
+        coded = verify || resetting
+      title = screens[screen][0]
       html =
-        '<h3>On this device</h3><p>' +
-        describe(get()) +
-        '</p><p>Sync XP, drivers, your garage, records and unfinished cups. No account needed.</p>' +
-        btn('cloud-create', 'Create cloud save', 'play', true) +
-        '<h3>Playing on another device?</h3><p>Paste the private key from Cloud save on that device.</p><input class="code" id="cloudInput" aria-label="Private key" placeholder="Paste private key" type="password" autocapitalize="none" spellcheck="false" autocomplete="off" maxlength="64">' +
-        btn('cloud-connect', 'Connect device', 'copy')
+        (coded
+          ? '<p>' +
+            (verify
+              ? 'Enter the six-digit verification code sent to '
+              : 'If an account exists, a six-digit reset code was sent to ') +
+            '<strong class="account-email">' +
+            clean(email) +
+            '</strong>.</p>'
+          : screen === 'forgot'
+            ? '<p>Enter your account email to get a reset code.</p>'
+            : signup
+              ? summary(get(), 'Save this progress')
+              : '<p>Race on any device with your drivers, XP and garage.</p>') +
+        '<form id="account-form" data-op="' +
+        screen +
+        '">' +
+        (!coded
+          ? '<label>Email<input name="email" type="email" autocomplete="username" inputmode="email" autocapitalize="none" maxlength="254" placeholder="you@example.com" value="' +
+            clean(email) +
+            '" required></label>'
+          : '<label>Verification code<input name="otp" inputmode="numeric" autocomplete="one-time-code" maxlength="6" pattern="[0-9]{6}" placeholder="6 digits" required></label>') +
+        (login || signup || resetting
+          ? '<label>' +
+            (resetting ? 'New password' : 'Password') +
+            '<input name="password" type="password" autocomplete="' +
+            (login ? 'current-password' : 'new-password') +
+            '" placeholder="' +
+            (login ? 'Password' : 'At least 8 characters') +
+            '" minlength="8" maxlength="128" required></label>'
+          : '') +
+        btn('submit', screens[screen][1], 'play', true).replace('data-action="submit"', 'type="submit"') +
+        '</form>' +
+        (login
+          ? '<div class="account-links">' +
+            text('tosignup', 'Create account') +
+            text('toforgot', 'Forgot password?') +
+            '</div>'
+          : (coded
+              ? text(verify ? 'resend' : 'toforgot', verify ? 'Resend code' : 'Request another code')
+              : '') + text('tologin', 'Back to sign in'))
     }
     return panel(
-      'Cloud save',
-      (error ? '<p class="sync-error" role="status">' + error + '</p>' : '') +
+      title,
+      '<div class="account-body">' +
+        (error
+          ? '<p class="sync-error" role="alert">' + error + '</p>'
+          : notice
+            ? '<p class="account-note" role="status">' + notice + '</p>'
+            : '') +
         html +
-        '<button class="textbtn" data-action="stats">View progress</button>' +
-        btn('home', 'Done', 'left'),
-      'Optional · Cross-device',
+        (!busy ? btn('home', link ? 'Done' : 'Play as guest', 'left') : '') +
+        '</div>',
+      'Tailwhip · ' + (link ? 'Driver profile' : 'Optional account'),
     )
   }
   addEventListener('online', () => queue(10))
@@ -216,20 +321,17 @@ export function cloudSync(get, apply, idle, notify) {
   return {
     ui,
     run,
-    reset() {
-      secret = ''
-    },
+    reset,
     get badge() {
-      if (conflict || error) return 'Check sync'
-      if (!link) return 'Cloud save'
-      if (link.payload !== get()) return 'Sync pending'
-      return last ? 'Synced' : 'Cloud save'
+      if (conflict || (error && link)) return 'Check sync'
+      if (!link) return 'Sign in'
+      return link.payload !== get() ? 'Sync pending' : 'Account'
     },
     get status() {
-      return conflict ? 'Choose a save' : error ? 'Check sync' : link ? 'Cloud save · Linked' : 'Cloud save'
+      return conflict ? 'Choose a save' : link ? 'Account' : 'Sign in'
     },
     get alert() {
-      return !!conflict || !!error
+      return !!conflict || (!!error && !!link)
     },
     saved() {
       if (link && link.payload !== get()) queue()

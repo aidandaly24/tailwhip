@@ -34,13 +34,13 @@ test('timed starts use the visible digit and only award a launch once, independe
 test('an early rev can be retried on 2, releasing before GO loses the boost', () => {
   for (const hold of [true, false]) {
     const c = driver(0)
-    assert.match(launchCue(c, 3, true), /REV/)
-    assert.match(launchCue(c, 3, false), /W/)
+    assert.equal(launchCue(c, 3), '')
+    assert.equal(launchCue(c, 2), '')
     revGrid(c, 2.4, true, 0.2)
-    assert.match(launchCue(c, 2.4, true), /early/)
+    assert.equal(launchCue(c, 2.4), '')
     revGrid(c, 2.1, false, 0.1)
     revGrid(c, 1.6, true, 0.2)
-    assert.match(launchCue(c, 1.6, false), /through GO/)
+    assert.equal(launchCue(c, 1.6), '')
     revGrid(c, 0.1, hold, 0.1)
     revGrid(c, 0, hold, 0.1)
     assert.equal(c.startGrade, hold ? 2 : 0)

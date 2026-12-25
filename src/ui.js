@@ -14,10 +14,11 @@ import {
 import { courses, courseId } from './courses.js'
 import { handling, driftBands } from './sim.js'
 import { launchCue } from './start.js'
-import { crew, nextDriver, challenge } from './career.js'
+import { crew, nextDriver } from './career.js'
 import { items, duration, reel, canAimBack } from './items.js'
 import { L, road, palette, clock, mod } from './sim.js'
 const icons = {
+  account: 'M20 21a8 8 0 0 0-16 0M16.5 7.5a4.5 4.5 0 1 1-9 0 4.5 4.5 0 1 1 9 0',
   cloud:
     'M6.5 18.5a4.8 4.8 0 0 1-.92-9.53 6.52 6.52 0 0 1 12.68 1.05A4.27 4.27 0 0 1 18 18.5M12 20v-9m-3 3 3-3 3 3',
   wrench: 'M14 3a6 6 0 0 0-6 8l-6 7 4 4 7-7a6 6 0 0 0 8-7l-5 4-4-4 4-5z',
@@ -66,7 +67,7 @@ export const panel = (title, html, sub = 'Tailwhip') =>
   html +
   '</div></section>'
 export const touch = matchMedia('(pointer:coarse)').matches
-const face = (id, look = 0) =>
+export const face = (id, look = 0) =>
   `<i aria-hidden="true" class="portrait" style="--offset:${(100 * id) / 9}%;--style:${(100 * look) / 3}%"></i>`
 const stars = (n) => '<b class="stars">' + '★'.repeat(n) + '<i>' + '★'.repeat(3 - n) + '</i></b>'
 export function roster(s, p, preview, fresh = []) {
@@ -122,7 +123,7 @@ const pennant =
   '<svg class="gridFlag" viewBox="0 0 44 40"><path fill="#fff6df" d="M12 3Q18 0 29 5 39 8 43 5L35 27Q29 29 22 26 16 23 10 25L5 38H1Z"/><path fill="#1e1623" d="M11 11 14 4H21L18 11ZM18 11 25 13 23 20 16 18ZM25 13 28 6 35 8 32 15ZM32 15H38L36 21H30ZM9 18H16L14 23H7ZM23 20 30 21 28 26 21 24Z"/></svg>'
 const helmets =
   '<svg class="helmetMark" viewBox="0 0 48 40"><path fill="#f55729" d="M19 19Q20 4 32 4T47 20L45 32H19Z"/><path fill="#10152a" d="M35 13H46V18L36 20Q31 15 35 13Z"/><path fill="#fff4ce" stroke="#141626" stroke-width="2.6" d="M4 34Q-2 24 6 15T25 11Q35 15 35 34Z"/><path fill="#171a2c" d="M20 18H33L35 25H23Q15 21 20 18Z"/></svg>'
-export function menu(s, p, preview, saved, fresh = [], sync = 'Cloud save') {
+export function menu(s, p, preview, saved, fresh = [], sync = 'Sign in') {
   const next = nextDriver(p.xp),
     from = next ? crew[next.id - 1].xp : 0
   const percent = next ? (100 * (p.xp - from)) / (next.xp - from) : 100
@@ -131,7 +132,7 @@ export function menu(s, p, preview, saved, fresh = [], sync = 'Cloud save') {
     <div class="tools"><button class="career" data-action="stats" aria-label="Trophies and progress">${champion}<strong>${saved ? p.xp + ' XP' : 'Not saved'}</strong><i style="width:${percent}%"></i></button>
     <button class="round" aria-label="${s.sound ? 'Mute' : 'Unmute'}" data-action="sound">${icon(s.sound ? 'volume' : 'mute')}</button>
     <button aria-label="Settings" class="round" data-action="settings">${icon('gear')}</button>
-    <button class="cloud-link" data-action="sync" aria-label="Cloud save · ${sync}">${icon('cloud')}${sync}</button></div>
+    <button class="cloud-link" data-action="sync" aria-label="${sync}">${icon('account')}${sync}</button></div>
     ${roster(s, p, preview, fresh)}
     <nav class="grid-choices">
       <button data-action="races" class="start-solo">${pennant}<strong>Solo race</strong></button>
@@ -141,61 +142,6 @@ export function menu(s, p, preview, saved, fresh = [], sync = 'Cloud save') {
       <button data-action="garage">${icon('wrench')}Garage</button>
       <button data-action="controls">${icon('controls')}How to play</button>
     </nav></section>`
-}
-export function backup(p, s, code, incoming, saved) {
-  if (incoming) {
-    const k = incoming.career
-    return panel(
-      'Replace save?',
-      '<p>This will replace your current ' +
-        p.xp +
-        ' XP and best times on this browser.</p><div class="row">Incoming progress<b>' +
-        k.xp +
-        ' XP · ' +
-        k.races +
-        (k.races === 1 ? ' race' : ' races') +
-        '</b></div><p>Selected driver · ' +
-        crew[incoming.character].name +
-        '</p>' +
-        btn('restore', 'Replace save', 'retry', true) +
-        btn('career', 'Cancel', 'left'),
-      'Restore progress',
-    )
-  }
-  const job = challenge(p)
-  return panel(
-    'Save progress',
-    '<div class="row"><em>' +
-      p.xp +
-      ' XP</em><b>' +
-      p.races +
-      (p.races === 1 ? ' race · ' : ' races · ') +
-      crew.filter((k) => unlocked(p, k)).length +
-      '/10 drivers</b></div>' +
-      '<div class="row"><em>' +
-      crew[s.character].name +
-      '</em>' +
-      stars(p.stars[s.character]) +
-      '</div>' +
-      '<p>Earn a star for finishing, two for a podium or three for winning with each driver. With friends, finish, complete the challenge and get five drift boosts for all three.</p>' +
-      '<div class="row">' +
-      job.title +
-      '<b>+50 XP</b></div>' +
-      '<p>' +
-      (saved
-        ? 'Progress saves automatically in this browser.'
-        : 'This browser could not save your progress.') +
-      ' Keep a copy of your code before switching browsers or clearing site data.</p>' +
-      '<input id="backup" class="code" readonly aria-label="Current save code" value="' +
-      code +
-      '">' +
-      btn('backup', 'Copy save code', 'copy', true) +
-      '<input id="restore" class="code" aria-label="Import save code" maxlength="4096" autocomplete="off" autocapitalize="off" placeholder="Paste another save code">' +
-      '<div id="saveStatus" role="status"></div>' +
-      btn('inspect', 'Review import', 'retry') +
-      btn('home', 'Back', 'left'),
-    'Driver progress',
-  )
 }
 export function winningDrivers(reward) {
   return reward.unlocks
@@ -235,7 +181,7 @@ export function reveal(reward, index, canEquip) {
 export function controls() {
   let bindings = touch
     ? [
-        ['Start boost', 'Hold REV on 2'],
+        ['Start boost', 'REV'],
         ['Accelerate', 'Auto'],
         ['Steer', 'Tap or slide ⇆'],
         ['Slide in a turn', 'Drift'],
@@ -244,7 +190,7 @@ export function controls() {
         ['Aim behind', 'Swipe item ↓'],
       ]
     : [
-        ['Start boost', 'Hold W on 2'],
+        ['Start boost', 'W / ↑'],
         ['Accelerate', 'W / ↑'],
         ['Brake', 'S / ↓'],
         ['Steer', 'A D / ← →'],
@@ -256,7 +202,7 @@ export function controls() {
   return panel(
     'How to play',
     bindings.map(([name, key]) => '<div class="row">' + name + '<kbd>' + key + '</kbd></div>').join('') +
-      '<p>Start holding the accelerator when 2 appears. Keep holding through GO for a launch boost. If you rev too early, release and try again.</p><p>Aim Seeker, Zap, Frost or Ricochet behind you. Oil and mines drop behind automatically. Hold Tail guard to block and release to fire.</p><p>Look for yellow AIR signs beside the track. Tap drift while steering to hop sideways over traps. Hold Drift to slide. Steer into the turn to tighten your line or steer out to widen it. Release on blue, orange or violet for a boost. Tap drift again in the air to trick. Follow close behind a kart for a slipstream. Follow the green arrows to take a shortcut.</p><details><summary>All 15 power-ups</summary>' +
+      '<p>Time your revs for a boost off the line.</p><p>Aim Seeker, Zap, Frost or Ricochet behind you. Oil and mines drop behind automatically. Hold Tail guard to block and release to fire.</p><p>Look for yellow AIR signs beside the track. Tap drift while steering to hop sideways over traps. Hold Drift to slide. Steer into the turn to tighten your line or steer out to widen it. Release on blue, orange or violet for a boost. Tap drift again in the air to trick. Follow close behind a kart for a slipstream. Follow the green arrows to take a shortcut.</p><details><summary>All 15 power-ups</summary>' +
       reel
         .map(
           (k) =>
@@ -334,8 +280,8 @@ export function prefs(s) {
       }[s.quality] +
       '</p>' +
       '<button class="textbtn save-settings" data-action="sync">' +
-      icon('cloud') +
-      ' Cloud save</button>' +
+      icon('account') +
+      ' Account</button>' +
       '<button class="bench-link" data-action="benchmark">Run a 20-second performance test ›</button>' +
       btn('home', 'Done', 'left', true),
   )
@@ -444,13 +390,11 @@ export function update(cars, ranking, sim, count, toast, until, job) {
   launch.hidden = !large || count > 3
   if (!launch.hidden) {
     const digit = Math.max(0, Math.ceil(count))
-    const state =
-      digit === 0 ? 'go' : c.revAt > 2 ? 'early' : c.revAt > 1 ? 'armed' : digit === 2 ? 'now' : 'wait'
+    const state = digit === 0 ? 'go' : 'countdown'
     if (launch.dataset.phase !== state) launch.dataset.phase = state
     writeText($('digit'), digit || 'GO!')
-    writeText($('rev-prompt'), launchCue(c, count, touch))
+    writeText($('rev-prompt'), launchCue(c, count))
     $('tach').firstChild.style.transform = 'scaleX(' + (0.07 + 0.93 * c.rev).toFixed(3) + ')'
-    hud.classList.toggle('rev-now', state === 'now' || state === 'armed')
   }
   let message = !large && until > sim ? toast : ''
   if (!large) {
@@ -570,7 +514,7 @@ function tabs(group, choices, selected) {
     '</div>'
   )
 }
-const safeName = (str) =>
+export const safeName = (str) =>
   String(str || '')
     .replace(/[^a-zA-Z0-9 ._-]/g, '')
     .slice(0, 14)
@@ -723,8 +667,7 @@ export function stats(s, p, tab, history, status) {
     'Progress',
     nav +
       body +
-      btn('sync', status, 'copy', true) +
-      btn('career', 'Backup & transfer', 'copy') +
+      btn('sync', status, 'account', true) +
       '<button class="textbtn" data-action="home">Back to menu</button>',
     p.xp +
       ' XP · ' +

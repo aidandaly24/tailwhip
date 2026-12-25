@@ -1254,12 +1254,6 @@ svg.decal {
   font: inherit;
   transform: skew(8deg);
 }
-#launch[data-phase='early'] {
-  --tint: #ff592b;
-}
-#launch:is([data-phase='now'], [data-phase='armed']) {
-  --tint: #7dffce;
-}
 #launch[data-phase='go'] {
   --tint: #7affbc;
 }
@@ -1269,16 +1263,12 @@ svg.decal {
     0 0.05em 0 #0a1522,
     0.035em 0.075em 0 #00885a;
 }
-#launch:is([data-phase='now'], [data-phase='armed'], [data-phase='early']) #rev-prompt {
-  color: var(--tint);
-}
 #launch[data-phase='go'] #tach,
-#launch .rev-info:has(strong:empty) {
+#launch[data-phase='go'] .rev-info:has(strong:empty) {
   display: none;
 }
 #tach {
-  margin-top: 0.38em;
-  height: 0.37em;
+  height: 0.5em;
   background: #384257;
   mask: repeating-linear-gradient(90deg, black 0 4%, transparent 4% 5%);
 }
@@ -1302,14 +1292,7 @@ svg.decal {
   font: italic 800 clamp(20px, 5vw, 24px) Condensed;
   touch-action: none;
 }
-.hud.on-grid.rev-now .touch .rev-button {
-  background: #76ffc8;
-  border-color: white;
-  color: #0c1422;
-  box-shadow:
-    0 0 0 6px #1aff982c,
-    0 3px 0 #016854;
-}
+
 .hud #driftHud:not([hidden]) {
   background: #0c1325ed;
   white-space: nowrap;
@@ -1369,18 +1352,18 @@ svg.decal {
   visibility: hidden;
 }
 @media (max-height: 780px) {
-  .panel:has(:is(#cloudInput, #cloudKey)) h3 {
+  .panel:has(:is(.account-body, #room-form)) h3 {
     margin: 14px 0 4px;
   }
-  .panel:has(:is(#cloudInput, #cloudKey)) p {
+  .panel:has(:is(.account-body, #room-form)) p {
     margin: 5px 0 12px;
     line-height: 1.36;
   }
-  .panel:has(:is(#cloudInput, #cloudKey)) .btn {
+  .panel:has(:is(.account-body, #room-form)) .btn {
     margin: 8px 0;
     min-height: 46px;
   }
-  .panel:has(:is(#cloudInput, #cloudKey)) h2 {
+  .panel:has(:is(.account-body, #room-form)) h2 {
     margin: 7px 0;
   }
 }
@@ -1415,5 +1398,257 @@ svg.decal {
       transform: scaleY(1);
       filter: brightness(1);
     }
+  }
+}
+
+/* Account and private race forms */
+#account-form label,
+#room-form label {
+  display: block;
+  font: italic 800 18px Condensed;
+  text-transform: uppercase;
+  color: var(--cream);
+  margin-top: 14px;
+}
+#account-form input,
+#room-form input {
+  display: block;
+  box-sizing: border-box;
+  width: 100%;
+  color: white;
+  font:
+    600 17px Barlow,
+    sans-serif;
+  height: 48px;
+  padding: 0 15px;
+  border: 1px solid #8b96ae88;
+  border-radius: 4px;
+  background: #101728;
+  margin: 6px 0;
+  touch-action: auto;
+}
+#account-form input:focus,
+#room-form input:focus {
+  outline: 2px solid #ffc360;
+  outline-offset: 2px;
+}
+#account-form .btn {
+  margin-top: 19px;
+}
+#account-form [name='otp'] {
+  letter-spacing: 0.22em;
+}
+#room-form p {
+  font-size: 14px;
+  color: #cbd5ea;
+}
+.panel:has(#room-form) .roster {
+  margin: 20px 0;
+}
+.account-links {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+}
+.account-links .textbtn {
+  width: auto;
+  font:
+    600 16px Barlow,
+    sans-serif;
+  min-height: 44px;
+  padding: 8px 0;
+}
+.account-links .textbtn:first-child {
+  color: #ffce65;
+}
+.account-body .account-note {
+  color: #79efcd;
+}
+.account-email {
+  overflow-wrap: anywhere;
+}
+.profile-row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin: 15px 0 8px;
+  color: #dce2eb;
+}
+.profile-row strong {
+  font: italic 800 20px Condensed;
+  color: var(--cream);
+  text-transform: uppercase;
+}
+.profile-row .portrait {
+  width: 52px;
+  flex-shrink: 0;
+}
+.friend-finish header b {
+  font: italic 800 16px Condensed;
+  text-transform: uppercase;
+}
+.friend-finish h2 {
+  margin: 4px 0 10px;
+}
+.board-tabs {
+  display: flex;
+  gap: 3px;
+  transform: skew(-8deg);
+  margin: 0 4px;
+}
+.board-tabs button {
+  flex: 1;
+  min-height: 39px;
+  text-transform: uppercase;
+  font: italic 800 18px Condensed;
+  color: #ced5e5;
+  background: #1a2437;
+}
+.board-tabs button[aria-pressed='true'] {
+  background: var(--cream);
+  color: #12172a;
+}
+.friend-finish {
+  --r: 32px 37px minmax(0, 1fr) 78px 39px;
+}
+.scores {
+  padding: 0;
+  margin: 0 0 14px;
+  list-style: none;
+}
+.scores li,
+.score-key {
+  display: grid;
+  grid-template-columns: var(--r);
+  align-items: center;
+  text-align: center;
+}
+.score-key {
+  font: italic 800 14px Condensed;
+  height: 27px;
+  color: #adb9d0;
+  text-transform: uppercase;
+}
+.score-key b:nth-child(2) {
+  grid-column: 2/4;
+  text-align: left;
+  padding-left: 7px;
+}
+.scores li {
+  height: 46px;
+  background: #10182bec;
+  border-top: 1px solid #ffffff18;
+  font:
+    600 16px Barlow,
+    sans-serif;
+  font-variant-numeric: tabular-nums;
+}
+.scores li:nth-child(even) {
+  background: #192239ed;
+}
+.scores .portrait {
+  width: 34px;
+}
+.scores li > div {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding-left: 6px;
+  text-align: left;
+}
+.scores strong {
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.scores em {
+  font: italic 800 13px Condensed;
+  text-transform: uppercase;
+  color: #c8d2e2;
+}
+.scores b,
+.scores span {
+  font: italic 800 21px Condensed;
+}
+.scores span {
+  color: #ffc856;
+}
+.scores li:nth-child(1) b {
+  color: #ffca44;
+}
+.scores li:nth-child(2) b {
+  color: #e1e8fd;
+}
+.scores li:nth-child(3) b {
+  color: #f69a63;
+}
+.scores li.own {
+  box-shadow: inset 4px 0 0 #ff5514;
+  background: #5e2b22;
+}
+.scores .own em {
+  color: #ffbd72;
+}
+.friend-finish footer {
+  gap: 0 8px;
+  justify-content: center;
+}
+.friend-finish footer .btn {
+  flex: 1;
+  padding: 0 4px;
+  justify-content: center;
+  height: 48px;
+  margin: 4px 0;
+  font-size: clamp(16px, 4vw, 21px);
+  gap: 7px;
+}
+.friend-finish footer .btn svg {
+  width: 19px;
+  height: 19px;
+}
+.friend-finish footer .btn .go {
+  display: none;
+}
+.friend-finish footer .textbtn {
+  width: 100%;
+  min-height: 37px;
+  padding: 4px;
+}
+.friend-finish footer p {
+  margin: 4px 0;
+  text-align: center;
+  color: #bcc9de;
+}
+@media (max-width: 420px), (max-height: 520px) {
+  .friend-finish {
+    --r: 28px 29px minmax(0, 1fr) 64px 34px;
+  }
+  .scores .portrait {
+    width: 29px;
+  }
+  .scores li {
+    font-size: 14px;
+    height: 39px;
+  }
+  .scores span,
+  .scores b {
+    font-size: 18px;
+  }
+  .friend-finish .board-tabs button {
+    font-size: 16px;
+  }
+  .friend-finish h2 {
+    font-size: 32px;
+  }
+}
+@media (max-aspect-ratio: 95/100) {
+  .friend-finish article {
+    height: auto;
+    max-height: calc(62dvh - 98px - env(safe-area-inset-bottom));
+    padding: 10px 4.6vw 6px;
+  }
+  .friend-finish {
+    background: linear-gradient(transparent 29%, #0a1020ef 38%, #090f20 50%);
   }
 }

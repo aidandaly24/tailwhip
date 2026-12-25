@@ -1,13 +1,15 @@
 import { neon } from '@neondatabase/serverless'
-import { createHash, randomBytes } from 'node:crypto'
+import { createHash } from 'node:crypto'
 import { decodeSave } from '../src/career.js'
 
 const db = process.env.RACING_DATABASE_URL ? neon(process.env.RACING_DATABASE_URL) : null
 const local = new Map()
 const limits = new Map()
-const token = /^[a-zA-Z0-9_-]{32}$/
+const authURL = process.env.NEON_AUTH_BASE_URL?.replace(/\/$/, '')
 const hash = (s) => createHash('sha256').update(s).digest('hex')
-const cookie = process.env.VERCEL ? '__Secure-tracksave' : 'tracksave'
+const sessionCookie = '__Secure-neon-auth.session_token'
+const cookie = process.env.VERCEL ? '__Secure-tailwhip' : 'tailwhip'
+const actions = ['signup', 'login', 'verify', 'resend', 'forgot', 'reset', 'logout', 'read', 'write']
 function limit(req, op) {
   const source = req.headers['x-vercel-forwarded-for'] || req.socket.remoteAddress
   const key = hash(source + '-' + op),
@@ -18,23 +20,23 @@ function limit(req, op) {
     limits.set(key, { n: 1, until: now + 60000 })
     return false
   }
-  return ++e.n > ({ create: 6, connect: 20 }[op] || 100)
+  return ++e.n > (['read', 'write'].includes(op) ? 100 : ['signup', 'forgot', 'resend'].includes(op) ? 4 : 12)
 }
 async function saveData(op, id, payload, rev) {
   if (!db) {
     if (!process.env.VERCEL && process.env.LOCAL_RACING_TEST === '1') {
       const old = local.get(id)
-      if (op === 'create' || (op === 'write' && old?.revision === rev))
+      if ((op === 'init' && !old) || (op === 'write' && old?.revision === rev))
         local.set(id, { payload, revision: (old?.revision || 0) + 1 })
       else if (op === 'write' && old) return { ...old, conflict: true }
       return local.get(id)
     }
     throw Error('No database')
   }
-  if (op === 'create') {
+  if (op === 'init') {
     const [row] =
-      await db`INSERT INTO driver_saves (id, payload) VALUES (${id},${JSON.stringify(payload)}::jsonb) RETURNING payload,revision`
-    return row
+      await db`INSERT INTO driver_saves (id, payload) VALUES (${id},${JSON.stringify(payload)}::jsonb) ON CONFLICT(id) DO NOTHING RETURNING payload,revision`
+    if (row) return row
   }
   if (op === 'write') {
     const [row] =
@@ -76,35 +78,23 @@ export default async function handler(req, res) {
   } catch {
     return send(400)
   }
-  const { op, payload, revision } = body || {}
-  if (!['create', 'connect', 'read', 'write', 'unlink', 'reveal'].includes(op)) return send(400)
+  const { op, payload, revision, password, otp } = body || {}
+  if (!actions.includes(op)) return send(400)
   if (limit(req, op)) return send(429)
-  const remember = (code) =>
-    res.setHeader(
-      'Set-Cookie',
-      cookie +
-        '=' +
-        code +
-        '; Path=/api/save; Max-Age=' +
-        (code ? 31536000 : 0) +
-        '; HttpOnly; SameSite=Strict' +
-        (localHost ? '' : '; Secure'),
-    )
-  if (op === 'unlink') {
-    remember('')
-    return send(200)
-  }
-  const code =
-    op === 'create'
-      ? randomBytes(24).toString('base64url')
-      : op === 'connect'
-        ? body.code
-        : req.headers.cookie
-            ?.split(/; */)
-            .find((c) => c.startsWith(cookie + '='))
-            ?.slice(cookie.length + 1)
-  if (typeof code !== 'string' || !token.test(code)) return send(401)
-  if (op === 'create' || op === 'write') {
+  const email = typeof body.email === 'string' ? body.email.toLowerCase().trim() : ''
+  if (
+    !['read', 'write', 'logout'].includes(op) &&
+    (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) || email.length > 254)
+  )
+    return send(400, { error: 'email' })
+  if (
+    ['signup', 'login', 'reset'].includes(op) &&
+    (typeof password !== 'string' || password.length < 8 || password.length > 128)
+  )
+    return send(400, { error: 'password' })
+  if (['verify', 'reset'].includes(op) && (typeof otp !== 'string' || !/^\d{6}$/.test(otp)))
+    return send(400, { error: 'otp' })
+  if (['write', 'login', 'verify'].includes(op)) {
     try {
       if (typeof payload !== 'string' || !payload.startsWith('GP2-')) return send(400)
       decodeSave(payload)
@@ -112,25 +102,99 @@ export default async function handler(req, res) {
       return send(400)
     }
   }
-  const id = hash(code)
-  if (
-    op === 'write' &&
-    (!Number.isSafeInteger(revision) ||
-      revision < 1 ||
-      revision > 2147483646 ||
-      body.account !== id.slice(0, 20))
-  )
-    return send(409)
+  if (op === 'write' && (!Number.isSafeInteger(revision) || revision < 1 || revision > 2147483646))
+    return send(400)
+  const path = '; Path=/api/save; HttpOnly; SameSite=Strict' + (localHost ? '' : '; Secure')
+  const old = (localHost ? '' : '__Secure-') + 'tracksave=; Max-Age=0' + path
+  const storeSession = (value = '', ttl = 0) =>
+    res.setHeader('Set-Cookie', [old, cookie + '=' + value + '; Max-Age=' + ttl + path])
+  res.setHeader('Set-Cookie', old)
+  const session = req.headers.cookie
+    ?.split(/; */)
+    .find((x) => x.startsWith(cookie + '='))
+    ?.slice(cookie.length + 1)
+  const authenticated = ['read', 'write', 'logout'].includes(op)
+  if (authenticated && (!session || !/^[a-zA-Z0-9.+_~%=-]{8,1024}$/.test(session))) {
+    storeSession()
+    return send(op === 'logout' ? 200 : 401, { error: 'session' })
+  }
+  // Only the signed provider cookie travels between these two servers.
+  // Never forward app cookies or return provider tokens to JavaScript.
+  const calls = {
+    signup: ['sign-up/email', { name: 'Racer', email, password }],
+    login: ['sign-in/email', { email, password, rememberMe: true }],
+    verify: ['email-otp/verify-email', { email, otp }],
+    resend: ['email-otp/send-verification-otp', { email, type: 'email-verification' }],
+    forgot: ['forget-password/email-otp', { email }],
+    reset: ['email-otp/reset-password', { email, otp, password }],
+    logout: ['sign-out', {}],
+    read: ['get-session'],
+    write: ['get-session'],
+  }
   try {
-    const row = await saveData(op, id, payload, revision)
-    if (!row) return send(401)
-    if (op === 'create' || op === 'connect') remember(code)
-    send(row.conflict ? 409 : 200, {
-      ...row,
-      account: id.slice(0, 20),
-      ...(['create', 'reveal'].includes(op) ? { code } : {}),
+    if (!authURL || (!localHost && !authURL.startsWith('https://'))) return send(503)
+    const [endpoint, data] = calls[op]
+    const response = await fetch(authURL + '/' + endpoint, {
+      method: data ? 'POST' : 'GET',
+      redirect: 'error',
+      cache: 'no-store',
+      headers: {
+        Origin: origin,
+        'Content-Type': 'application/json',
+        ...(authenticated ? { Cookie: sessionCookie + '=' + session } : {}),
+      },
+      body: data ? JSON.stringify(data) : undefined,
+      signal: AbortSignal.timeout(10000),
     })
+    if (op === 'logout') {
+      storeSession()
+      return send(200)
+    }
+    if (response.status === 429) return send(429)
+    if (response.status >= 500) return send(503)
+    const json = await response.json()
+    if (!response.ok) {
+      if (authenticated) {
+        if (response.status === 401) storeSession()
+        return send(response.status === 401 ? 401 : 503, { error: 'session' })
+      }
+      if (op === 'forgot' && [400, 404].includes(response.status)) return send(200)
+      if (['EMAIL_NOT_VERIFIED', 'EMAIL_VERIFICATION_REQUIRED'].includes(json?.code))
+        return send(403, { error: 'verify' })
+      if (
+        op === 'signup' &&
+        ['USER_ALREADY_EXISTS_USE_ANOTHER_EMAIL', 'USER_ALREADY_EXISTS'].includes(json?.code)
+      )
+        return send(400, { error: 'exists' })
+      return send(400, {
+        error: op === 'login' ? 'login' : ['verify', 'reset'].includes(op) ? 'otp' : 'invalid',
+      })
+    }
+    if (['forgot', 'signup', 'resend', 'reset'].includes(op)) {
+      if (op === 'reset') storeSession()
+      return send(200)
+    }
+    const user = json?.user
+    const fresh = response.headers.getSetCookie().find((h) => h.startsWith(sessionCookie + '='))
+    const signed = fresh?.split(';')[0].slice(sessionCookie.length + 1)
+    if (!authenticated && !signed) return op === 'verify' ? send(200, { verified: true }) : send(503)
+    if (!user?.id || !user.emailVerified) {
+      storeSession()
+      return send(401, { error: 'session' })
+    }
+    if (signed) storeSession(signed, Math.min(2592000, Number(fresh.match(/Max-Age=(\d+)/i)?.[1] || 604800)))
+    const id = hash('tailwhip-account:' + user.id)
+    const account = id.slice(0, 20)
+    // Account must still match on writes even if another tab has signed in.
+    if (authenticated && body.account !== account) return send(401, { error: 'changed' })
+    const row = await saveData(authenticated ? op : 'init', id, payload, revision)
+    if (!row) return send(401, { error: 'session' })
+    return send(row.conflict ? 409 : 200, { ...row, account, email: user.email })
   } catch {
-    send(503)
+    if (op === 'logout') {
+      storeSession()
+      return send(200)
+    }
+    return send(503)
   }
 }

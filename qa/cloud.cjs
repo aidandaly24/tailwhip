@@ -15,10 +15,11 @@ const assert = require('node:assert/strict')
       '--enable-unsafe-swiftshader',
     ],
   })
+  const fixture = await require('./account-fixture.cjs')()
   try {
-    const base = process.env.URL || 'http://localhost:4173'
+    const base = fixture.base
     async function open() {
-      const p = await browser.newPage({ ignoreHTTPSErrors: true, viewport: { width: 660, height: 500 } })
+      const p = await browser.newPage({ ignoreHTTPSErrors: true, viewport: { width: 393, height: 690 } })
       p.setDefaultTimeout(70000)
       p.on('pageerror', (e) => {
         throw e
@@ -35,9 +36,16 @@ const assert = require('node:assert/strict')
       await click(p, 'sync')
     }
     const [a, b] = await Promise.all([open(), open()])
+    for (const op of ['create', 'connect', 'reveal', 'unlink', 'read']) {
+      const result = await a.request.post(base + '/api/save', {
+        headers: { Origin: base, 'X-Race-Sync': '1' },
+        data: { op },
+      })
+      assert.equal(result.status(), op === 'read' ? 401 : 400)
+    }
     const wait = (p, k) => p.locator('[data-action="' + k + '"]').waitFor()
     const stored = (p, num) =>
-      p.waitForFunction((n) => JSON.parse(localStorage.motorCloudV1 || '{}').revision === n, num)
+      p.waitForFunction((n) => JSON.parse(localStorage.tailwhipAccountV2 || '{}').revision === n, num)
     await click(a, 'garage')
     await click(a, 'look-1')
     await click(a, 'home')
@@ -51,23 +59,35 @@ const assert = require('node:assert/strict')
     while (await a.locator('.reveal').count()) await click(a, 'collect')
     await click(a, 'home')
     await sync(a)
-    await click(a, 'cloud-create')
-    await a.locator('#cloudKey').waitFor({ timeout: 18000 })
-    const code = await a.locator('#cloudKey').inputValue()
-    assert.equal(code.length, 32)
-    const cookies = await a.context().cookies()
-    assert(cookies.some((c) => c.name.endsWith('tracksave') && c.httpOnly && c.sameSite === 'Strict'))
-    const row = require('node:crypto').createHash('sha256').update(code).digest('hex')
-    require('node:fs').writeFileSync('/tmp/test-row-id', row, { mode: 0o600 })
+    const email = 'racer@example.test',
+      password = 'sample-password',
+      changed = 'new-password'
+    const submit = async (p, fields) => {
+      for (const [key, value] of Object.entries(fields))
+        await p.locator('#account-form [name="' + key + '"]').fill(value)
+      await p.locator('#account-form button').click()
+    }
+    await a.screenshot({ path: 'qa/sign-in.png' })
+    await click(a, 'cloud-tosignup')
+    await submit(a, { email, password })
+    await a.locator('[name=otp]').waitFor()
+    await a.screenshot({ path: 'qa/verify-email.png' })
+    await submit(a, { otp: '000000' })
+    await a.locator('.sync-error').waitFor()
+    await submit(a, { otp: fixture.code() })
+    await stored(a, 1)
+    assert(
+      (await a.context().cookies()).some(
+        (c) => c.name === 'tailwhip' && c.httpOnly && c.sameSite === 'Strict',
+      ),
+    )
     await sync(b)
-    await b.locator('#cloudInput').fill(code)
-    await click(b, 'cloud-connect')
+    await submit(b, { email, password })
     await wait(b, 'cloud-remote')
     assert.equal(await b.evaluate(() => qa.career.races), 0)
     await click(b, 'cloud-remote')
     assert.equal(await b.evaluate(() => qa.career.races), 1)
     assert.equal(await b.evaluate(() => qa.settings.looks[0]), 1)
-    await click(b, 'stats')
     await click(b, 'home')
     await click(b, 'races-cup')
     await click(b, 'continue')
@@ -82,7 +102,6 @@ const assert = require('node:assert/strict')
     await stored(a, 2)
     assert.equal(await a.evaluate(() => qa.career.races), 2)
     console.log('Created profile, synced a cup across two browser stores and back')
-    await click(a, 'stats')
     await click(a, 'home')
     await click(a, 'driver-1')
     await stored(a, 3)
@@ -97,12 +116,30 @@ const assert = require('node:assert/strict')
     await sync(a)
     await stored(a, 4)
     assert.equal(await a.evaluate(() => qa.settings.character), 2)
-    await click(a, 'cloud-unlink')
-    await wait(a, 'cloud-create')
-    assert.equal(await a.evaluate(() => localStorage.getItem('motorCloudV1')), null)
+    await click(a, 'cloud-logout')
+    await wait(a, 'cloud-toforgot')
+    assert.equal(await a.evaluate(() => localStorage.getItem('tailwhipAccountV2')), null)
     assert.equal(await a.evaluate(() => qa.career.races), 2)
-    console.log('Stale write detected, choice preserved, disconnected, guest progress retained')
+    await click(a, 'cloud-toforgot')
+    await submit(a, { email })
+    await a.locator('[name=otp]').waitFor()
+    await submit(a, { otp: '000000', password: changed })
+    await a.locator('.sync-error').waitFor()
+    await submit(a, { otp: fixture.code(), password: changed })
+    await wait(a, 'cloud-toforgot')
+    await submit(a, { email, password })
+    await a.locator('.sync-error').waitFor()
+    await submit(a, { email, password: changed })
+    await stored(a, 4)
+    await click(b, 'cloud-refresh')
+    await wait(b, 'cloud-toforgot')
+    assert.equal(await b.evaluate(() => localStorage.getItem('tailwhipAccountV2')), null)
+    assert.equal(await b.evaluate(() => qa.career.races), 2)
+    console.log(
+      'Conflict choice, logout, wrong OTP, password reset, stale session revocation and guest saves passed',
+    )
   } finally {
+    fixture.stop()
     await browser.close()
   }
 })().catch((e) => {

@@ -8,7 +8,7 @@
 
 | Action | Keyboard | Touch |
 | --- | --- | --- |
-| Launch boost | Hold W or ↑ from 2 through GO | Hold REV from 2 through GO |
+| Launch boost | Rev with W or ↑ | Hold REV |
 | Accelerate | W or ↑ | Automatic |
 | Steer | A and D or ← and → | Press the arrows or slide between them |
 | Brake | S or ↓ | Brake |
@@ -19,7 +19,7 @@
 | Throw backward | Q | Swipe down on the item |
 | Pause solo or open the online race menu | Esc | Pause icon |
 
-Press the accelerator when **2** appears and hold through **GO** for a perfect start. If you rev on 3, release and try again. A press on 1 can still earn a shorter boost. Mobile auto-acceleration works even when you skip REV.
+Time your revs during the countdown for a launch boost. Mobile auto-acceleration works even when you skip REV.
 
 Steer into a bend and hold Drift. Keep steering to tighten the line, ease off to maintain the slide or steer against it to swing wider. The kart keeps its original drift direction when you countersteer. Watch the sparks and the three bars. Release on blue, orange or violet for progressively stronger boosts. Time a hop to clear a trap or break a seeker's line. Follow closely behind a moving kart to catch its slipstream. Orange strips accelerate the kart. Green arrows mark two faster routes per circuit. Follow AIR signs to an optional jump off the racing line on each circuit. Coconut Coast and Orbital Speedway also have a jump on the road.
 
@@ -41,21 +41,25 @@ Question marks start a randomized spin weighted by position. A full slot holds y
 
 ## Saving
 
-The trophy opens Progress. Browser saves work without a login. Backup & transfer exports a snapshot and imports both GP2 and legacy APEX1 saves. Keep the existing storage keys when updating.
+Play as a guest to save progress in this browser automatically. Clearing site data removes local progress. The trophy opens Progress, where you can review challenges, cups, records and friend races.
 
-For optional cross-device saves, open **Cloud save** on the home screen, choose **Create cloud save** and copy the private key somewhere safe. On another device open **Cloud save**, paste the key and choose **Connect device**. Anyone with that key can use the profile. There is no email recovery. The game stores a hash of the random key as the save ID and uses an HttpOnly cookie to reconnect. A stale write asks which version to keep. Sync covers progress, records, garage selection and active solo cups. Ghost recordings, display settings and friend race history are local. Disconnect keeps a local copy.
+To play on another device, choose **Sign in → Create account**, use an email and password, and enter the six-digit code from your email. Use **Forgot password?** to request a reset code. **Account** shows sync status and lets you sync immediately or sign out. Signing out keeps a copy on this browser.
+
+Drivers, XP, records, garage choices and unfinished solo cups sync across devices. When saves differ at sign-in or two devices make competing changes, compare their XP, race counts and cups before choosing which to keep. Ghost recordings, settings, racing names and friend history stay local.
 
 ## Private rooms
 
-Select Race friends, copy the room link and send it to up to seven friends. Each player chooses a driver and votes. The host breaks a tie and can fill empty seats with CPUs. Finishers can follow another kart. Vote for the next course or rematch immediately. The championship tracks points through four races. The Friends tab keeps the most recent standings and best times from the last 48 shared races on this browser.
+Choose **Race friends**, pick a racing name and driver, then share the room link with up to seven friends. Guests get the same name prompt. Leave the field blank to get a name based on your driver. Your browser remembers it for the next race. Account emails stay private.
+
+Vote for a track. The host breaks ties and can fill empty seats with CPUs. After finishing, follow another kart or check **This race** for times and points. Switch to **Championship** to see the four-race standings. The host can start a rematch or reopen voting. **Progress → Friends** keeps recent standings and best times from up to 48 shared races on this browser.
 
 A private link is an invitation to anyone holding it. Seat keys are separate. The room closes when the host leaves. The server stores temporary room data in a separate table with an expiry time. Joins and changes to the starting grid check the current occupants under a per-room database lock. Expired rows are cleaned up when rooms open. WebSockets relay movement between drivers on the same function instance. Periodic HTTP snapshots cover cross-instance traffic and reconnects. Each client simulates its kart and reports times. The host simulates the CPU drivers. This is designed for casual competition between friends.
 
 ## Run locally
 
-Use Node 22 or 24. Run `npm ci`, `npm run build` and `npm start`. Open [localhost:4173](http://localhost:4173). Rebuild after changing the source. The local server uses memory for rooms. Run `LOCAL_RACING_TEST=1 npm start` for disposable cloud save tests without a database.
+Use Node 22 or 24. Run `npm ci`, `npm run build` and `npm start`. Open [localhost:4173](http://localhost:4173). Rebuild after changing the source. The local server uses memory for rooms. Guest play works without configuring accounts. Use the isolated account test below to exercise sync locally.
 
-For production, create a dedicated Postgres database named `racing_saves` and a restricted login named `racing_app`. Apply `tools/saves.sql` and `tools/rooms.sql` as the database owner. Set the server-only environment variable `RACING_DATABASE_URL` to the login’s Neon connection string. Deploy the Vercel functions and build with `npm run build` and output directory `dist`. Keep the connection string out of the client bundle and version control.
+For production, create a dedicated Postgres database named `racing_saves` and a restricted login named `racing_app`. Apply `tools/saves.sql` and `tools/rooms.sql` as the database owner. Set the server-only environment variable `RACING_DATABASE_URL` to the login’s Neon connection string. Configure Neon Auth in a separate database (`tailwhip_auth`), enable email/password, require email OTP verification, and enable revoking sessions on password reset. Add the game origin to trusted domains. Set `NEON_AUTH_BASE_URL` to the provider’s branch auth endpoint on the server. Configure a transactional email sender for public traffic. Deploy the Vercel functions and build with `npm run build` and output directory `dist`. Keep the connection string out of the client bundle and version control.
 
 ## Rendering
 
@@ -71,7 +75,8 @@ Run the [20-second device test](https://racing.aidan-daly.com/?benchmark=1) or o
 
 - Run `KART_MATRIX=1 npm test` to add an eight-driver simulation at every difficulty on each course. Run `npm test` for physics, progress, cup, save migration, power-up and course tests.
 - Start the local server in test mode and run `node qa/eight.mjs`, `node qa/join.mjs` and `node qa/relay.mjs` for championships, simultaneous seats and the bot relay.
-- Install Playwright separately and set `CHROME` to the Chromium executable. Run `node qa/drive.cjs`, `node qa/crew.cjs --touch`, `node qa/cup.cjs`, `node qa/loading.cjs` and `node qa/cloud.cjs`. Use the local test database for disposable profiles.
+- Install Playwright separately and set `CHROME` to the Chromium executable. Run `node qa/drive.cjs`, `node qa/crew.cjs --touch`, `node qa/cup.cjs`, and `node qa/loading.cjs`.
+- After building, run `node qa/cloud.cjs` for local account verification, password reset, session expiry and two-browser sync tests. It starts its own disposable server on port 4199 with a mock identity provider and in-memory saves. No real emails are sent.
 - Run `node qa/launch.cjs` and `DESK=1 node qa/launch.cjs` for touch and keyboard launch timing, drift stages, release, menu music and jump cheers. Run `node qa/handling.cjs` for a repeatable Alpine GP comparison. It captures the grid, launch, drift entry, full steering after 1.5 seconds and exit after release.
 - Run `node qa/roster.cjs` to check a returning Zippy player and the shared portrait sheet. Run `node qa/phone.cjs` for touch input, item aim, unlocks, podium and viewport changes. Run `node qa/performance.cjs` to test the normal browser loop and asset loading without QA mode. `node qa/mobile.cjs tuned` captures full-frame render counters, and `node qa/ceremony.cjs tuned` captures podium poses with the same three drivers. Replace `tuned` with `stock` when testing the earlier build.
 - Run `node qa/looks.cjs` for look previews, gear changes, persistence and audio preferences. Run `node qa/motion.cjs` to capture a staged trick and podium using the game renderer and mixer. The script writes frames and stereo PCM to `/tmp/tailwhip-frames`. Use `node qa/portraits.cjs` to refresh the 40 portraits after changing driver meshes, then rebuild and update the portrait version.

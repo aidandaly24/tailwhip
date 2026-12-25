@@ -138,7 +138,7 @@ function finalize(control, records) {
         seat: p.seat,
       }
     })
-    .sort((a, b) => (a.time || Infinity) - (b.time || Infinity))
+    .sort((a, b) => (a.time || Infinity) - (b.time || Infinity) || a.slot - b.slot)
   const results = times.map((k, i) => ({ ...k, points: k.time ? [15, 12, 10, 8, 6, 4, 2, 1][i] : 0 }))
   if (results.some((k) => k.time)) control.log.push({ epoch: control.epoch, course: control.course, results })
 }

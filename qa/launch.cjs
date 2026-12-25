@@ -37,6 +37,10 @@ const assert = require('node:assert/strict')
     const tap = (k) => page.locator('[data-action="' + k + '"]').click()
     const snap = async (k) => {
       await page.screenshot({ path: 'qa/grid-' + pre + '-' + k + '.png' })
+      if (['3', 'early', '2', '1'].includes(k)) {
+        assert.equal(await page.locator('#rev-prompt').textContent(), '')
+        assert.equal(await page.locator('#launch').getAttribute('data-phase'), 'countdown')
+      }
       console.log(
         k,
         await page.evaluate(() => [
@@ -90,7 +94,7 @@ const assert = require('node:assert/strict')
     await held(true)
     await step(0.42)
     await snap('early')
-    assert.match(await page.locator('#rev-prompt').textContent(), /early/i)
+    assert.equal(await page.locator('#rev-prompt').textContent(), '')
     await held(false)
     await step(0.6)
     await snap('2')

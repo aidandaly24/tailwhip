@@ -37,10 +37,14 @@ const base = process.env.URL || 'http://localhost:4173'
     await press(a, 'look-1')
     await press(a, 'home')
     await press(a, 'friends')
+    await a.locator('#room-name').fill('Skipper')
+    await press(a, 'hostroom')
     const link = await a.locator('#link').inputValue()
     console.log('created room')
     const g = await open(link)
+    await g.locator('#room-name').fill('SeaFox')
     await press(g, 'driver-1')
+    assert.equal(await g.locator('#room-name').inputValue(), 'SeaFox')
     await press(g, 'join')
     await a.waitForSelector('[data-action="launch"]')
     console.log('joined room')
@@ -163,6 +167,24 @@ const base = process.env.URL || 'http://localhost:4173'
     console.log('both finished')
     for (const p of [a, g]) assert.equal(await p.evaluate(() => qa.career.races), 1)
     while (await a.locator('.reveal').count()) await press(a, 'collect')
+    assert.equal(await a.locator('.scores .own strong').textContent(), 'Skipper')
+    assert.match(await a.locator('.scores').textContent(), /SeaFox/)
+    await a.setViewportSize({ width: 393, height: 690 })
+    await a.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(() => r()))))
+    await a.evaluate(() => qa.ceremony(1.55))
+    await a.waitForFunction(
+      () => Number(getComputedStyle(document.querySelector('.friend-finish article')).opacity) === 1,
+    )
+    assert.ok(
+      await a
+        .locator('.scores')
+        .evaluate(
+          (el) => el.getBoundingClientRect().bottom <= el.closest('article').getBoundingClientRect().bottom,
+        ),
+    )
+    await a.screenshot({ path: 'qa/friends-final.png', animations: 'disabled' })
+    await press(a, 'board-cup')
+    assert.equal(await a.locator('.scores li').count(), 2)
     await press(a, 'reset')
     for (let p of [a, g]) await p.waitForFunction(() => qa.mode === 'lobby')
     assert.equal(await g.evaluate(() => qa.net.log.length), 1)

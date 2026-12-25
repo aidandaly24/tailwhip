@@ -1,29 +1,15 @@
+import { standings, roomOrder } from './scores.js'
 import { courses } from './courses.js'
 import { prizes } from './career.js'
 import { netFields, reel, strike, shotSpeed } from './items.js'
 import { crew } from './career.js'
-import { btn, panel, icon } from './ui.js'
-import { driver, clock, palette, ease, order } from './sim.js'
+import { btn, panel, icon, face, safeName } from './ui.js'
+import { driver, clock, palette, ease } from './sim.js'
 const uid = () => crypto.randomUUID().replaceAll('-', '')
 const fmt = (n) => Math.round(n * 1000) / 1000
 export function invite() {
   const r = new URLSearchParams(location.search).get('room')
   return /^[0-9a-f]{32}$/.test(r) ? r : null
-}
-export function standings(room, live = false) {
-  const totals = new Map()
-  const rows = room.log.flatMap((r) => r.results)
-  if (live) [...room.cars].sort(order).forEach((c, i) => rows.push({ ...c, points: c.done ? prizes[i] : 0 }))
-  for (const k of rows) {
-    const entry = totals.get(k.seat) || {
-      name: k.bot ? crew[k.character].name : k.name,
-      points: 0,
-      seat: k.seat,
-    }
-    entry.points += k.points
-    totals.set(k.seat, entry)
-  }
-  return [...totals.values()].sort((a, b) => b.points - a.points)
 }
 function linkUi(room) {
   return (
@@ -34,16 +20,83 @@ function linkUi(room) {
     'Copy link</button></div>'
   )
 }
-export function onlineUI(room, phase, cars, extra = '') {
-  if (phase === 'invited')
+function raceBoard(room, cars, extra, tab) {
+  const sorted = [...cars].sort(roomOrder),
+    finished = sorted.every((c) => c.done || c.offline)
+  const championship = tab ? tab === 'cup' : room.log.length === 3
+  const scores = standings(room, true)
+  const rows = championship ? scores : sorted
+  const board = rows
+    .map((entry, i) => {
+      const c = championship ? cars.find((d) => d.seat === entry.seat) : entry
+      const self = c?.slot === room.slot
+      const name = entry.bot ? crew[entry.character].name : safeName(entry.name)
+      const time = c?.done ? clock(c.done) : c?.offline ? 'Offline' : c ? 'Racing' : '—'
+      return (
+        '<li class="' +
+        (self ? 'own' : '') +
+        '"><b>' +
+        (i + 1) +
+        '</b>' +
+        face(entry.character, c?.look || 0) +
+        '<div><strong>' +
+        name +
+        '</strong>' +
+        (self ? '<em>You</em>' : entry.bot ? '<em>CPU</em>' : '') +
+        '</div><time>' +
+        time +
+        '</time><span>' +
+        (championship ? entry.points : c.done ? '+' + prizes[i] : '—') +
+        '</span></li>'
+      )
+    })
+    .join('')
+  const tabs = ['race', 'cup']
+    .map(
+      (key, i) =>
+        '<button data-action="board-' +
+        key +
+        '" aria-pressed="' +
+        (championship === !!i) +
+        '">' +
+        (i ? 'Championship' : 'This race') +
+        '</button>',
+    )
+    .join('')
+  return (
+    '<section class="finish friend-finish"><article><header><span class="eyebrow">' +
+    courses[room.course].name +
+    '</span><b>Round ' +
+    (room.log.length + 1) +
+    ' / 4</b></header><h2>' +
+    (finished ? (room.log.length === 3 ? 'Final standings' : 'Race results') : 'Live results') +
+    '</h2><nav class="board-tabs">' +
+    tabs +
+    '</nav><div class="score-key"><b>Pos</b><b>Driver</b><b>Race time</b><b>Pts</b></div><ol class="scores">' +
+    board +
+    '</ol>' +
+    extra +
+    '</article><footer>' +
+    (room.slot === 0
+      ? btn('rematch', 'Rematch', 'retry', true) + btn('reset', 'Vote next track', 'flag')
+      : '<p>Waiting for the host to choose the next race.</p>') +
+    '<button class="textbtn" data-action="home">Leave room</button></footer></section>'
+  )
+}
+export function onlineUI(room, phase, cars, extra = '', nickname = '', boardTab = null) {
+  if (phase === 'invited' || phase === 'host') {
+    const join = phase === 'invited'
     return panel(
-      'Join the grid',
-      '<p>Choose a driver and vote on the next track in the lobby.</p>' +
+      join ? 'Join the grid' : 'Race friends',
+      '<form id="room-form"><label>Racing name<input id="room-name" class="code" autocomplete="nickname" maxlength="14" value="' +
+        safeName(nickname) +
+        '" placeholder="Pick a nickname"></label><p>Friends see this name. Leave it blank for a random one.</p></form>' +
         extra +
-        btn('join', 'Join room', 'group', true) +
-        btn('home', 'Main menu', 'home'),
+        btn(join ? 'join' : 'hostroom', join ? 'Join room' : 'Create room', 'group', true) +
+        btn('home', 'Main menu', 'left'),
       'Private race',
     )
+  }
   if (room.error)
     return panel(
       'Room unavailable',
@@ -58,57 +111,7 @@ export function onlineUI(room, phase, cars, extra = '') {
     )
   const host = room.slot === 0
   const completed = room.log.length
-  if (phase === 'results') {
-    const board = [...cars]
-      .sort(order)
-      .map(
-        (c, i) =>
-          '<div class="result-line ' +
-          (!c.i ? 'self' : '') +
-          '"><b>' +
-          (i + 1) +
-          '</b><i class="dot" style="background:' +
-          palette[c.color] +
-          '"></i>' +
-          (c.i ? (c.bot ? crew[c.character].name + ' · CPU' : c.name) : 'You') +
-          '<span>' +
-          (c.done ? clock(c.done) : c.offline ? 'Offline' : 'Racing') +
-          '</span></div>',
-      )
-      .join('')
-    return (
-      '<section class="finish"><article><small class="eyebrow">' +
-      courses[room.course].name +
-      ' · Round ' +
-      (completed + 1) +
-      '/4</small><h2>' +
-      (completed === 3 ? 'Final standings' : 'Race results') +
-      '</h2>' +
-      '<div class="resultButtons">' +
-      (host
-        ? btn('reset', 'Vote next track', 'play', true) + btn('rematch', 'Rematch', 'retry')
-        : '<p>Waiting for the host to choose the next race.</p>') +
-      '</div>' +
-      extra +
-      '<h3>Championship</h3>' +
-      standings(room, true)
-        .map(
-          (r, i) =>
-            '<div class="result-line">' +
-            (i + 1) +
-            ' · ' +
-            r.name +
-            '<span>' +
-            r.points +
-            ' pts</span></div>',
-        )
-        .join('') +
-      '<h3>Race times</h3>' +
-      board +
-      btn('home', 'Leave room', 'home') +
-      '</article></section>'
-    )
-  }
+  if (phase === 'results') return raceBoard(room, cars, extra, boardTab)
   const score = standings(room)
   const counts = courses.map((c) => room.members.filter((m) => m.vote === c.id).length)
   const votes = courses

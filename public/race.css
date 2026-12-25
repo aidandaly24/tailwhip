@@ -671,12 +671,6 @@ details small {
 .career.sync-alert {
   box-shadow: inset 0 0 0 2px #ffad4a;
 }
-.panel:has(#cloudKey) label {
-  color: #ffcf87;
-}
-#cloudKey {
-  margin-top: 8px;
-}
 @media (max-height: 550px) and (min-aspect-ratio: 95/100) {
   .menuMain .logo {
     width: min(32vh, 80%);
