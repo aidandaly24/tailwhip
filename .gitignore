@@ -1,0 +1,13 @@
+node_modules
+dist
+.vercel
+*.log
+.env*
+qa/*.png
+audio-work
+generated_images
+qa/*.jpg
+
+sound-*/
+.work/
+.codex/
