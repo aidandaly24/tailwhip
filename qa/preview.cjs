@@ -22,7 +22,8 @@ const assert = require('node:assert/strict')
       const get = (prop) => p.locator('meta[property="' + prop + '"]').getAttribute('content')
       assert.equal(await get('og:title'), 'Tailwhip — Kart Racing')
       const link = await get('og:image')
-      assert.equal(link, 'https://racing.aidan-daly.com/tailwhip-alpine.jpg')
+      assert.equal(link, 'https://racing.aidan-daly.com/tailwhip-signature.jpg')
+      assert.equal(await get('og:image:secure_url'), link)
       assert.equal(await get('og:image:width'), '1200')
       assert.equal(await get('og:image:height'), '630')
       assert.equal(await get('og:image:type'), 'image/jpeg')
@@ -30,7 +31,7 @@ const assert = require('node:assert/strict')
       assert.equal(await p.locator('link[rel="apple-touch-icon"]').getAttribute('href'), '/tailwhip-icon.png')
       console.log(uri, 'static metadata verified', link)
     }
-    for (let f of ['tailwhip-alpine.jpg', 'tailwhip-icon.png']) {
+    for (let f of ['tailwhip-signature.jpg', 'tailwhip-icon.png']) {
       const res = await p.goto(base + '/' + f, { timeout: 65000 })
       assert.equal(res.status(), 200)
       assert.equal(

@@ -1,5 +1,6 @@
 {
   "regions": ["iad1"],
+  "rewrites": [{ "source": "/tailwhip-alpine.jpg", "destination": "/tailwhip-signature.jpg" }],
   "functions": { "api/room.js": { "maxDuration": 300 } },
   "headers": [
     {

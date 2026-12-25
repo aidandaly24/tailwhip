@@ -2,7 +2,7 @@
 
 [Play Tailwhip](https://racing.aidan-daly.com) in a WebGL 2 browser. Race against seven CPU drivers in Quick Race, enter a four-race Grand Prix or take a time trial against your best local ghost. Start a private room to race friends.
 
-![Tailwhip](public/tailwhip-alpine.jpg)
+![Ember, Reef and Zippy racing on Alpine GP in Tailwhip](public/tailwhip-signature.jpg)
 
 ## Drive
 
