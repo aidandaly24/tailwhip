@@ -1,5 +1,5 @@
 import { gridLane } from './start.js'
-import { duration, drawItem, powerTick, strike } from './items.js'
+import { duration, drawItem, powerTick, strike, crush, crownBusy } from './items.js'
 import {
   road,
   L,
@@ -110,6 +110,12 @@ export function driver(i, color = i, grid = i) {
     iced: 0,
     guard: 0,
     loot: 0,
+    reaction: 0,
+    reactionTime: 0,
+    mark: 0,
+    crownCooldown: 0,
+    markSource: 0,
+    chaseMisses: 0,
     attackSeq: 0,
     incoming: 0,
     pull: 0,
@@ -375,7 +381,11 @@ function events(c, last, elapsed, notify, cars) {
   if (!c.trial && !c.item && !c.roll) {
     for (const g of gates) {
       if (mod(g.d - last, L) >= distance || Math.abs(g.x - c.x) >= 1.57) continue
+      const isolated =
+        cars.some((o) => !o.done && !o.offline && o.d > c.d + 50) &&
+        !cars.some((o) => !o.done && !o.offline && o.d > c.d && o.d <= c.d + 50)
       c.pending = drawItem(c, cars)
+      c.chaseMisses = isolated && !crownBusy(cars) ? c.chaseMisses + 1 : 0
       c.roll = duration
       c.stats.pickups++
       break
@@ -471,7 +481,7 @@ export function advance(c, keys, dt, elapsed, notify = silent, cars = [c]) {
   const throttle = c.v * curve
   // Limit lateral speed during a boost so identical taps stay predictable.
   const speedScale = 1 / (1 + Math.max(0, c.v - 28) * 0.016)
-  const desired = c.steer * (c.iced ? 0.54 : 1) * steeringRate * speedScale
+  const desired = c.steer * (c.iced ? (c.reaction === 4 ? 0.76 : 0.42) : 1) * steeringRate * speedScale
   const counter = clamp(-input * c.slide * 0.65, 0, 1)
   const controlled = sliding && !keys.ai
   if (c.comet || c.tether) {
@@ -493,7 +503,7 @@ export function advance(c, keys, dt, elapsed, notify = silent, cars = [c]) {
     c.heading = clamp(ease(c.heading, rotational / yawDrag, response, dt), -0.72, 0.72)
   }
   const roadGrip = controlled ? 12 + counter * 5 : sliding ? 6.9 : 16.4 + Math.max(0, 12 - c.v)
-  const grip = c.air ? 3.3 : c.iced ? 1.7 : roadGrip + 4 * counter
+  const grip = c.air ? 3.3 : c.iced ? (c.reaction === 4 ? 1.32 + counter * 4 : 1.7) : roadGrip + 4 * counter
   // Split the contact tick. A short hop carries its impulse until the tires
   // actually touch down, even if landing falls between simulation steps.
   // A short tap carries the full side-hop impulse. On a hold, the
@@ -546,8 +556,18 @@ export function collide(a, b, remote = false) {
   if (Math.abs(z) > 2.12 || Math.abs(x) > reach) return
   const localA = a.local !== false,
     localB = !remote && b.local !== false
-  if (a.giant && !b.giant && localB && !b.immune && strike(b, 8) && localA) a.stats.hits++
-  if (b.giant && !a.giant && localA && !a.immune && strike(a, 8) && localB) b.stats.hits++
+  // Once flattened, let the wheels pass over the victim. Normal separation
+  // would stop the giant on contact and shove the other kart sideways.
+  if ((a.reaction === crush && a.reactionTime > 0.55) || (b.reaction === crush && b.reactionTime > 0.55))
+    return
+  if (!!a.giant !== !!b.giant) {
+    const [big, small, ownBig, ownSmall] = a.giant ? [a, b, localA, localB] : [b, a, localB, localA]
+    if (!ownSmall) return
+    if (strike(small, crush)) {
+      if (ownBig) big.stats.hits++
+      return
+    }
+  }
   const wa = weight(a),
     wb = weight(b)
   if (Math.abs(z) > 1.45 && Math.abs(x) < 1.18) {

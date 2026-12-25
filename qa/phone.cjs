@@ -45,10 +45,12 @@ const assert = require('node:assert/strict')
       return { x: b.x + b.width / 2, y: b.y + b.height / 2 }
     }
     const touch = (type, ...points) =>
-      session.send('Input.dispatchTouchEvent', {
-        type: 'touch' + type,
-        touchPoints: points.map((p, i) => ({ ...p, id: i + 1 })),
-      })
+      session
+        .send('Input.dispatchTouchEvent', {
+          type: 'touch' + type,
+          touchPoints: points.map((p, i) => ({ ...p, id: i + 1 })),
+        })
+        .then(() => page.evaluate(() => new Promise((resolve) => requestAnimationFrame(() => resolve()))))
     await page.evaluate(() => {
       qa.start()
       qa.step(6.9, 0)
@@ -166,7 +168,7 @@ const assert = require('node:assert/strict')
     assert.equal(await page.locator('[data-action=driver-2] em').count(), 0)
     await tap('controls')
     await page.locator('summary').click()
-    assert.equal(await page.locator('.handbook .decal').count(), 15)
+    assert.equal(await page.locator('.handbook .decal').count(), 16)
     await page.locator('details').evaluate((el) => el.scrollIntoView())
     await snap('powers')
     await tap('home')

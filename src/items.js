@@ -16,6 +16,7 @@ export const items = {
   guard: ['Tail guard', '#68ffb6', 'Hold to block · release to fire'],
   freeze: ['Frost', '#82eeff', 'Freeze rivals in the aimed direction'],
   bounce: ['Ricochet', '#b7ff5e', 'Bounce a disc off the rails'],
+  crown: ['Crownshot', '#ffbf25', 'Targets first place · Hop or shield to dodge'],
 }
 export const reel = Object.keys(items)
 export const duration = 1.12
@@ -38,6 +39,12 @@ export const netFields = [
   'guard',
   'hit',
   'loot',
+  'reaction',
+  'reactionTime',
+  'mark',
+  'crownCooldown',
+  'immune',
+  'markSource',
 ]
 const odds = [
   ['shield', 'shield', 'nitro', 'pulse', 'oil', 'mine', 'mine', 'guard', 'guard', 'bounce', 'magnet'],
@@ -62,10 +69,35 @@ export function drawItem(c, cars, random = Math.random) {
   const ahead = opponents.filter((k) => k.d > c.d).length
   const nearby = opponents.some((k) => Math.abs(physicalGap(k.d, c.d)) < 34)
   const steal = opponents.some((k) => Math.abs(physicalGap(k.d, c.d)) <= 48 && loot(k))
-  const pool = odds[!ahead ? 0 : ahead > opponents.length / 2 ? 2 : 1]
+  // Race progress stays unwrapped. A lapped kart just in front is not the leader.
+  const gap = Math.max(...opponents.map((o) => o.d)) - c.d
+  const next = Math.min(...opponents.filter((o) => o.d > c.d).map((o) => o.d - c.d))
+  const chase = ahead > 0 && gap >= 55
+  const isolated = chase && next > 50
+  const ready = gap >= 18 && !crownBusy(cars)
+  let pool = odds[!ahead ? 0 : ahead > opponents.length / 2 ? 2 : 1]
+  if (isolated)
+    pool = [
+      'comet',
+      'portal',
+      'nitro',
+      'bolt',
+      'portal',
+      'comet',
+      'missile',
+      'hook',
+      'crown',
+      'crown',
+      'crown',
+    ]
+  else if (chase) pool = [...pool, 'comet', 'portal', 'nitro', 'crown', 'crown', 'crown']
+  // A two-player breakaway shouldn't be decided by an unlucky run of boxes.
+  if (ready && isolated && c.chaseMisses >= 2 && c.lastItem !== 'crown') return 'crown'
   const available = pool.filter(
     (k) =>
       k !== c.lastItem &&
+      (k !== 'crown' || ready) &&
+      (!isolated || ((k !== 'hook' || next < 125) && (k !== 'missile' || next < 87))) &&
       (k !== 'pulse' || nearby) &&
       (k !== 'magnet' || steal) &&
       (k !== 'shield' || !c.shield),
@@ -73,11 +105,59 @@ export function drawItem(c, cars, random = Math.random) {
   return available[Math.floor(random() * available.length)]
 }
 
+export function crownBusy(cars) {
+  return cars.some(
+    (k) =>
+      live(k) &&
+      (k.mark > 0 ||
+        k.crownCooldown > 0 ||
+        k.item === 'crown' ||
+        k.pending === 'crown' ||
+        (k.local === false && loot(k) === reel.indexOf('crown') + 1)),
+  )
+}
+
+export const crush = 9,
+  crownHit = 10,
+  deflect = 11,
+  dodge = 12
+export const reactionDuration = [0, 0.72, 1.55, 0.77, 1.3, 0.81, 0.52, 2.16, 0.72, 1.45, 1.04, 0.46, 0.35]
+function react(c, effect) {
+  c.reaction = effect
+  c.reactionTime = reactionDuration[effect]
+}
+// The target runs its own impact clock, so online defense uses local input.
+export function markLeader(c, seconds, source) {
+  if (c.done || c.mark > 0 || c.crownCooldown > 0 || seconds <= 0) return
+  c.mark = seconds
+  c.markSource = source
+  c.crownCooldown = 14
+}
+function countdown(c, dt, cars) {
+  if (!c.mark) return
+  c.mark = Math.max(0, c.mark - dt)
+  if (c.mark) return
+  if (c.immune > 0) {
+    c.notice = 'Protected!'
+    return
+  }
+  if (c.air > 0.18 || c.hop > 0.055) {
+    c.notice = 'Dodged!'
+    react(c, dodge)
+    return
+  }
+  const origin = cars.find((o) => bit(o) === c.markSource)
+  if (strike(c, crownHit) && origin?.local) {
+    origin.stats.hits++
+    origin.notice = 'Crownshot hit!'
+  }
+}
 export function strike(c, effect) {
   if (c.done || c.immune > 0) return false
   if (c.shield || c.giant || c.guard) {
     if (c.guard) c.guard = 0
     else if (!c.comet) c.shield = 0
+    react(c, deflect)
     c.notice = 'Blocked!'
     c.immune = 1.15
     return false
@@ -86,23 +166,37 @@ export function strike(c, effect) {
     if (!c.item) return false
     c.item = null
     c.loot = 0
+    react(c, effect)
     c.notice = 'Item stolen'
     return true
   }
+  react(c, effect)
   c.immune = 2.15
   c.boost = c.drift = c.tier = 0
   c.hit = 0.18
   if (effect === 7 || effect === 4) {
     c.iced = effect === 7 ? 1.9 : 1.3
-    c.slide += (c.x > 0 ? -1 : 1) * 5
+    c.slide += (c.x > 0 ? -1 : 1) * (effect === 4 ? 7 : 2.6)
     c.v *= 0.79
     c.notice = effect === 7 ? 'Frost bite!' : 'Oil slick!'
     return true
   }
   c.stun = 0.64
-  c.v *= effect === 8 ? 0.44 : 0.54
+  c.v *= effect === crownHit ? 0.385 : effect === 8 || effect === crush ? 0.44 : 0.54
   c.notice =
-    ['', 'Pulse hit!', 'Zapped!', 'Missile hit!', '', 'Mine hit!', '', '', 'Smash!'][effect] || 'Hit!'
+    [
+      '',
+      'Pulse hit!',
+      'Zapped!',
+      'Missile hit!',
+      '',
+      'Mine hit!',
+      '',
+      '',
+      'Smash!',
+      'Flattened!',
+      'Crownshot!',
+    ][effect] || 'Hit!'
   return true
 }
 function attack(c, targets, effect) {
@@ -192,7 +286,19 @@ function cast(c, item, cars, notify, rear) {
   c.item = null
   c.stats.uses++
   c.loot = 0
-  if (item === 'guard') {
+  if (item === 'crown') {
+    const leader = choices.reduce((front, o) => (o.d > front.d ? o : front), c)
+    if (leader === c || cars.some((o) => live(o) && (o.crownCooldown > 0 || o.mark > 0))) empty = true
+    else {
+      c.attackSeq++
+      c.effect = crownHit
+      c.mask = bit(leader)
+      c.castTime = 1.6
+      c.crownCooldown = 14
+      if (leader.local !== false) markLeader(leader, c.castTime, bit(c))
+      message = 'Locked on first!'
+    }
+  } else if (item === 'guard') {
     c.guard = 5
     message = 'Release to fire back'
   } else if (launch[item]) fire(c, item, nearest, backwards)
@@ -265,8 +371,12 @@ export function powerTick(c, keys, dt, cars, notify) {
     'iced',
     'blink',
     'pull',
+    'crownCooldown',
+    'reactionTime',
   ])
     if (c[k]) c[k] = Math.max(0, c[k] - dt)
+  if (!c.reactionTime) c.reaction = 0
+  countdown(c, dt, cars)
   if (c.notice) {
     notify(c.notice)
     c.notice = ''

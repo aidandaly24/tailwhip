@@ -2041,3 +2041,257 @@ button.ticket:active {
     font-size: 16px;
   }
 }
+
+/* The moving pad is passive. The first steering finger owns the whole gesture. */
+.drive-style {
+  margin: 0 0 14px;
+}
+.drive-style > b {
+  display: block;
+  font: italic 800 19px Condensed;
+  text-transform: uppercase;
+}
+.drive-style .tabs {
+  margin: 7px 0 0;
+  border: 0;
+  grid-template-columns: 1fr 0.8fr 1.24fr;
+  gap: 4px;
+}
+.drive-style .tabs button {
+  background: #232b40;
+  color: #e6eaf5;
+  min-height: 43px;
+  padding: 5px 1px;
+  border: 0;
+  transform: skew(-5deg);
+  font-size: clamp(15px, 4vw, 19px);
+}
+.drive-style .tabs [aria-pressed='true'] {
+  background: #fff1c8;
+  color: #151a2a;
+  box-shadow: 0 3px var(--orange);
+}
+.panel .drive-style p {
+  font:
+    600 14px/1.24 Barlow,
+    sans-serif;
+  color: #cad2e1;
+  margin: 10px 0 0;
+}
+@media (pointer: coarse) {
+  .hud .touch {
+    gap: clamp(7px, 2vw, 15px);
+  }
+  .hud .touch [data-key='Space'] {
+    width: calc(1.42 * var(--size));
+    max-width: none;
+    aspect-ratio: 1;
+    font-size: clamp(20px, 5.4vw, 27px);
+    background: linear-gradient(155deg, #ff742d, #e8350a 75%);
+    border-color: #fff1ce;
+    box-shadow:
+      inset 0 -5px #a9240a88,
+      0 3px 0 #080e2191;
+  }
+  .hud .touch .brake {
+    width: max(44px, calc(var(--size) * 0.86));
+  }
+  .hud .touch .fire {
+    bottom: calc(100% + 21px);
+    max-width: none;
+  }
+  .hud .touch .steering {
+    flex: none;
+  }
+  .hud .touch .steering button {
+    width: calc(1.12 * var(--size));
+    max-width: none;
+  }
+  .steering.active i {
+    background: linear-gradient(135deg, #ff7438, #ff4108);
+  }
+  .drive-hint {
+    display: flex;
+    gap: 4px;
+    align-items: center;
+    justify-content: center;
+    width: calc(var(--size) * 2.13);
+    height: calc(var(--size) * 0.91);
+    border-radius: 999px;
+    color: #fff6dc;
+    font: italic 800 clamp(12px, 3.8vw, 18px) Condensed;
+    text-transform: uppercase;
+    pointer-events: none;
+    white-space: nowrap;
+    background: #060d23a8;
+    border: 1.5px dashed #fff7;
+  }
+  .touch .drive-hint svg {
+    width: 16px;
+    height: 19px;
+    stroke-width: 3;
+  }
+  #steer-guide {
+    pointer-events: none;
+    display: none;
+    position: fixed;
+    left: 0;
+    top: 0;
+    width: 0;
+    height: 0;
+    z-index: 3;
+    filter: drop-shadow(0 2px 6px #07112c66);
+  }
+  #steer-guide.active {
+    display: block;
+  }
+  #steer-guide::before,
+  #steer-guide i {
+    content: '';
+    position: absolute;
+    display: block;
+    box-sizing: border-box;
+    border-radius: 999px;
+    border: 2px solid #fff9;
+  }
+  #steer-guide::before {
+    --outer: calc(var(--reach) + 14px);
+    width: calc(2 * var(--outer));
+    height: calc(2 * var(--outer));
+    left: calc(-1 * var(--outer));
+    top: calc(-1 * var(--outer));
+    background:
+      radial-gradient(circle, #fff4 0 7%, transparent 8% 62%, #fff2 63% 64%, transparent 65%), #090f268a;
+  }
+  #steer-guide.drag::before {
+    height: 14px;
+    top: -7px;
+    border: 1px solid #fff7;
+    background: linear-gradient(90deg, #0b142ba1 48.9%, #fffbc5 49% 51%, #0b142ba1 51.1%);
+  }
+  #steer-guide i {
+    --cap: calc(var(--reach) * 0.55);
+    width: calc(2 * var(--cap));
+    height: calc(2 * var(--cap));
+    left: calc(-1 * var(--cap));
+    top: calc(-1 * var(--cap));
+    background: radial-gradient(at 44% 16%, #ff9d36, #fa4b12 60%, #ae220b);
+    box-shadow: 0 3px 0 #0a0f21aa;
+    border-color: #fff3d7;
+  }
+  #steer-guide.drag i {
+    --cap: 13px;
+  }
+}
+@media (pointer: coarse) and (max-width: 580px) {
+  .hud #map {
+    width: min(28vw, 116px);
+  }
+  .hud .speed {
+    bottom: calc(max(23px, env(safe-area-inset-bottom)) + 3px);
+    right: 51.7%;
+  }
+  .hud .speed b {
+    font-size: clamp(26px, 8vw, 38px);
+  }
+  .hud .speed .bar {
+    width: clamp(39px, 12vw, 62px);
+  }
+  .hud .touch .steering button {
+    width: calc(var(--size) * 1.03);
+    aspect-ratio: 0.86;
+  }
+}
+
+#crown-alert:not([hidden]) {
+  position: absolute;
+  top: max(19%, calc(env(safe-area-inset-top) + 74px));
+  left: 50%;
+  transform: translateX(-50%) skewX(-7deg);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  min-width: clamp(126px, 36vw, 176px);
+  background: #161228f2;
+  border: 2px solid #ffc448;
+  border-bottom-width: 0;
+  box-shadow: 0 3px 9px #090a2270;
+  padding: 3px 9px 8px;
+  color: #ffeb9c;
+  font: 800 clamp(17px, 4.3vw, 23px)/1 Condensed;
+  text-transform: uppercase;
+}
+#crown-alert .decal {
+  width: 1.5em;
+  height: 1.5em;
+}
+#crown-alert i {
+  position: absolute;
+  bottom: 0;
+  left: 0;
+  right: 0;
+  height: 5px;
+  background: #ffc034;
+  transform-origin: left;
+}
+#crown-alert.urgent:not([hidden]) {
+  background: #bf3010;
+  color: white;
+}
+.item-practice {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 5px;
+  margin: 12px 0;
+}
+.item-practice button {
+  display: grid;
+  justify-items: center;
+  gap: 2px;
+  background: #1c243c;
+  border: 1px solid #3b4766;
+  border-radius: 5px;
+  color: #fff6dc;
+  text-transform: uppercase;
+  font: italic 800 clamp(12px, 3.6vw, 17px)/1 Condensed;
+  padding: 5px 0;
+}
+.item-practice button:active,
+.item-practice button:hover {
+  background: #a93415;
+}
+.item-practice .decal {
+  width: clamp(34px, 7vh, 52px);
+  height: clamp(34px, 7vh, 52px);
+}
+
+@media (max-height: 490px) {
+  .hud:has(#crown-alert:not([hidden])) .challenge {
+    display: none;
+  }
+  #crown-alert:not([hidden]) {
+    top: calc(var(--top) + 39px);
+    min-width: 130px;
+    font-size: 17px;
+    padding: 1px 7px 6px;
+  }
+}
+@media (pointer: coarse) and (orientation: landscape) and (max-height: 490px) {
+  .hud .speed {
+    bottom: max(13px, env(safe-area-inset-bottom));
+  }
+  .hud .speed b {
+    font-size: 30px;
+  }
+  .hud .speed .bar {
+    width: 70px;
+  }
+}
+@media (pointer: coarse) and (max-width: 350px) {
+  #crown-alert:not([hidden]) {
+    min-width: 116px;
+    font-size: 16px;
+    padding-inline: 6px;
+  }
+}

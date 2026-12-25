@@ -152,6 +152,59 @@ const base = process.env.URL || 'http://localhost:4173'
     await a.keyboard.up('e')
     await g.waitForFunction(() => qa.cars[0].stun > 0, null, { timeout: 10000 })
     console.log('pulse received', await g.evaluate(() => qa.cars[0].stun))
+    // Put the host well ahead, outside normal projectile range. The warning
+    // must arrive before impact and the guest must see exactly one hit.
+    // Keep the test on the straight before the avalanche at 286 m.
+    await a.evaluate(() => {
+      Object.assign(qa.cars[0], { d: 163, x: 0, yaw: 0, heading: 0, slide: 0, immune: 0, shield: 0 })
+    })
+    await g.waitForFunction(
+      () => {
+        qa.tick(0.04)
+        return qa.cars[1].d > 150 && !qa.cars[0].stun
+      },
+      null,
+      { timeout: 7000 },
+    )
+    await g.evaluate(() => {
+      Object.assign(qa.cars[0], { roll: 0, item: 'crown', heldUse: false })
+    })
+    await g.keyboard.down('e')
+    await g.waitForFunction(
+      () => {
+        qa.tick(0.04)
+        return qa.cars[0].effect === 10
+      },
+      null,
+      { timeout: 7000 },
+    )
+    await g.keyboard.up('e')
+    await a.waitForFunction(
+      () => {
+        qa.tick(0.04)
+        return qa.cars[0].mark > 0 && !document.querySelector('#crown-alert').hidden
+      },
+      null,
+      { timeout: 7000 },
+    )
+    await a.waitForFunction(
+      () => {
+        qa.tick(0.04)
+        return qa.cars[0].reaction === 10
+      },
+      null,
+      { timeout: 7000 },
+    )
+    await g.waitForFunction(
+      () => {
+        qa.tick(0.04)
+        return qa.cars[1].reaction === 10
+      },
+      null,
+      { timeout: 7000 },
+    )
+    assert.equal(await g.evaluate(() => qa.cars[0].stats.hits), 1)
+    console.log('Long-range Crownshot warned, hit and replicated')
     for (let p of [a, g])
       await p.evaluate(() => {
         qa.cars[0].d = 3670.81

@@ -1,3 +1,4 @@
+import { modes } from './steering.js'
 import { decals } from './badges.js'
 import {
   canWear,
@@ -232,12 +233,50 @@ export function reveal(reward, index, canEquip) {
     <button class="${canEquip ? 'pass' : 'stamp'}" data-action="collect">${index + 1 === reward.unlocks.length ? 'View results' : 'Next unlock'} ›</button>
   </div></section>`
 }
-export function controls() {
+const tips = {
+  buttons: 'Tap an arrow or slide across both to steer.',
+  drag: 'Touch the road and drag left or right. Lift to straighten.',
+  stick: 'Touch anywhere in the lower left. Slide to steer and lift to center.',
+}
+export function steeringChoices(s) {
+  if (!touch) return ''
+  return (
+    '<div class="drive-style" role="group" aria-label="Steering"><b>Steering</b>' +
+    tabs('steering', modes, s.steering) +
+    '<p>' +
+    tips[s.steering] +
+    '</p></div>'
+  )
+}
+export function itemPractice(canDodge) {
+  const grid = reel
+    .map(
+      (key) =>
+        '<button data-action="practice-' +
+        key +
+        '">' +
+        icon(key) +
+        '<span>' +
+        items[key][0] +
+        '</span></button>',
+    )
+    .join('')
+  return panel(
+    'Try a power-up',
+    '<div class="item-practice">' +
+      grid +
+      '</div>' +
+      (canDodge ? btn('practice-dodge', 'Dodge a Crownshot', 'play') : '') +
+      btn('practice-back', 'Back', 'left'),
+    'Test drive',
+  )
+}
+export function controls(s) {
   let bindings = touch
     ? [
         ['Start boost', 'REV'],
         ['Accelerate', 'Auto'],
-        ['Steer', 'Tap or slide ⇆'],
+        ['Steer', modes[s.steering]],
         ['Slide in a turn', 'Drift'],
         ['Slow down', 'Brake'],
         ['Use item', 'Tap item'],
@@ -255,8 +294,11 @@ export function controls() {
       ]
   return panel(
     'How to play',
-    bindings.map(([name, key]) => '<div class="row">' + name + '<kbd>' + key + '</kbd></div>').join('') +
-      '<p>Time your revs for a boost off the line.</p><p>Aim Seeker, Zap, Frost or Ricochet behind you. Oil and mines drop behind automatically. Hold Tail guard to block and release to fire.</p><p>Look for yellow AIR signs beside the track. Tap drift while steering to hop sideways over traps. Hold Drift to slide. Steer into the turn to tighten your line or steer out to widen it. Release on blue, orange or violet for a boost. Tap drift again in the air to trick. Follow close behind a kart for a slipstream. Follow the green arrows to take a shortcut.</p><details><summary>All 15 power-ups</summary>' +
+    steeringChoices(s) +
+      bindings.map(([name, key]) => '<div class="row">' + name + '<kbd>' + key + '</kbd></div>').join('') +
+      '<p>Time your revs for a boost off the line.</p><p>Aim Seeker, Zap, Frost or Ricochet behind you. Oil and mines drop behind automatically. Hold Tail guard to block and release to fire.</p><p>Crownshot hunts the leader. Use a shield or tap Drift just as the gold bar runs out to hop over the hit.</p><p>Look for yellow AIR signs beside the track. Tap drift while steering to hop sideways over traps. Hold Drift to slide. Steer into the turn to tighten your line or steer out to widen it. Release on blue, orange or violet for a boost. Tap drift again in the air to trick. Follow close behind a kart for a slipstream. Follow the green arrows to take a shortcut.</p><details><summary>All ' +
+      reel.length +
+      ' power-ups</summary>' +
       reel
         .map(
           (k) =>
@@ -295,7 +337,8 @@ export function prefs(s, testDrive = false) {
     '</div></div>'
   return panel(
     'Settings',
-    '<div class="row"><span>Kart color</span><div class="paints">' +
+    steeringChoices(s) +
+      '<div class="row"><span>Kart color</span><div class="paints">' +
       palette
         .map(
           (color, i) =>
@@ -342,7 +385,7 @@ export function prefs(s, testDrive = false) {
       btn('home', 'Done', 'left', true),
   )
 }
-export function racing(trial, online) {
+export function racing(trial, online, s) {
   const touchBtn = (key, label, content, extra = '') =>
     '<button class="' + extra + '" aria-label="' + label + '" data-key="' + key + '">' + content + '</button>'
   return (
@@ -357,11 +400,21 @@ export function racing(trial, online) {
     '</div><div id="launch" hidden><b id="digit"></b><div class="rev-info"><strong id="rev-prompt"></strong><div id="tach"><i></i></div></div></div><div id="driftHud"><span id="driftName"></span><div id="driftBands"><i></i><i></i><i></i></div></div><div class="position" id="place"></div><div class="timer" id="timer"></div><button class="round" aria-label="Pause" data-action="pause">' +
     icon('pause') +
     '</button><canvas id="map" width="460" height="480"></canvas><div class="speed"><b id="speed"></b> <span class="unit">KM/H</span><div class="bar" id="bar"><i></i></div></div><div class="nitro" id="nitro">' +
-    '<i id="item-icon"></i><div><strong id="item-name"></strong><small id="item-hint"></small></div><kbd>SHIFT / E</kbd></div><div class="challenge" id="challenge"></div><div id="reel" hidden></div><div id="msg" class="message"></div><div class="tip" id="tip">W / ↑ &nbsp; Accelerate &nbsp; · &nbsp; A D / ← → &nbsp; Steer &nbsp; · &nbsp; Space &nbsp; Drift</div><div class="touch">' +
-    '<div class="steering">' +
-    touchBtn('ArrowLeft', 'Left', icon('left')) +
-    touchBtn('ArrowRight', 'Right', icon('right')) +
-    '<i></i></div>' +
+    '<i id="item-icon"></i><div><strong id="item-name"></strong><small id="item-hint"></small></div><kbd>SHIFT / E</kbd></div><div class="challenge" id="challenge"></div><div id="reel" hidden></div><div id="crown-alert" hidden>' +
+    icon('crown') +
+    '<span id="crown-name"></span><i></i></div><div id="msg" class="message"></div><div class="tip" id="tip">W / ↑ &nbsp; Accelerate &nbsp; · &nbsp; A D / ← → &nbsp; Steer &nbsp; · &nbsp; Space &nbsp; Drift</div><div class="touch">' +
+    (s.steering === 'buttons'
+      ? '<div class="steering">' +
+        touchBtn('ArrowLeft', 'Left', icon('left')) +
+        touchBtn('ArrowRight', 'Right', icon('right')) +
+        '<i></i></div>'
+      : '<div id="steer-guide" class="' +
+        s.steering +
+        '" aria-hidden="true"><i></i></div><span class="drive-hint">' +
+        icon('left') +
+        (s.steering === 'drag' ? 'Drag to steer' : 'Touch here') +
+        icon('right') +
+        '</span>') +
     touchBtn('ArrowDown', 'Brake', 'Brake', 'brake') +
     touchBtn('Space', 'Drift', 'Drift') +
     touchBtn('Rev', 'Rev engine', 'REV', 'rev-button') +
@@ -467,7 +520,9 @@ export function update(cars, ranking, sim, count, toast, until, job) {
       c.guard
         ? 'Guard · release to fire'
         : c.iced
-          ? 'Frozen'
+          ? c.reaction === 4
+            ? 'Oil slick'
+            : 'Frozen'
           : c.drift
             ? ['Drift', 'Release · Boost', 'Release · Super', 'Release · Perfect'][c.tier]
             : 'Slipstream ' + Math.round(c.draft * 100) + '%',
@@ -503,8 +558,19 @@ export function update(cars, ranking, sim, count, toast, until, job) {
     fire = document.querySelector('.fire')
   const key = c.roll ? reel[Math.floor((duration - c.roll) * 12) % reel.length] : c.item || 'mystery'
   const next = key + !!c.roll
-  $('reel').hidden = !c.roll
-  $('msg').hidden = !!c.roll && !large
+  const alert = $('crown-alert')
+  alert.hidden = !c.mark || large
+  if (!alert.hidden) {
+    const protectedNow = c.shield || c.giant || c.guard || c.immune > c.mark
+    writeText(
+      $('crown-name'),
+      protectedNow ? 'Protected' : c.mark > 0.36 ? 'Crownshot' : touch ? 'Tap Drift!' : 'Tap Space!',
+    )
+    alert.lastChild.style.transform = 'scaleX(' + (c.mark / 1.6).toFixed(3) + ')'
+    alert.classList.toggle('urgent', !protectedNow && c.mark <= 0.36)
+  }
+  $('reel').hidden = !c.roll || !!c.mark
+  $('msg').hidden = !!c.mark || (!!c.roll && !large)
   if (slot.dataset.state !== next) {
     if (c.roll) {
       const idx = reel.indexOf(key)

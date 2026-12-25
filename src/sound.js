@@ -12,6 +12,8 @@ let ctx,
   fanfare,
   scene,
   theme
+let warningStep = 0,
+  squashLeft = 0
 let enabled = true,
   voiceUntil = 0,
   airLine = 0,
@@ -86,6 +88,22 @@ function light(green) {
   pulse.connect(gain).connect(master)
   pulse.start(t)
   pulse.stop(t + 0.28)
+}
+// One short sweep per warning stage. Never schedule a sound past a pause.
+function effectSweep(from, to, duration) {
+  if (!enabled || !ctx.createOscillator) return
+  const tone = ctx.createOscillator(),
+    env = ctx.createGain(),
+    t = ctx.currentTime
+  tone.type = 'triangle'
+  tone.frequency.setValueAtTime(from, t)
+  tone.frequency.exponentialRampToValueAtTime(to, t + duration)
+  env.gain.setValueAtTime(0, t)
+  env.gain.linearRampToValueAtTime(0.125, t + 0.007)
+  env.gain.exponentialRampToValueAtTime(0.001, t + duration)
+  tone.connect(env).connect(master)
+  tone.start(t)
+  tone.stop(t + duration)
 }
 function score(name, volume = 0, rate = 1) {
   if (wanted === name && level === volume && tempo === rate && (!name || theme)) return
@@ -167,11 +185,19 @@ export function drive(c, audible, podium = false, { sound: on, music, voices }, 
   }
   if (c !== previous) {
     previous = c
+    warningStep = squashLeft = 0
     boost = hit = roll = land = airborne = false
     digit = 4
     voiceUntil = 0
     airLine = c.character % 2
   }
+  const step = !c.mark ? 0 : c.mark > 0.95 ? 1 : c.mark > 0.36 ? 2 : 3
+  if (step && step > warningStep) effectSweep(690 + step * 120, 430 + step * 180, 0.115)
+  warningStep = step
+  const flat = c.reaction === 9 ? c.reactionTime : 0
+  if (flat > 0.5 && !squashLeft) effectSweep(330, 64, 0.18)
+  if (squashLeft > 0.44 && flat > 0 && flat <= 0.44) effectSweep(166, 660, 0.21)
+  squashLeft = flat
   const tick = Math.max(0, Math.ceil(count))
   if (tick !== digit && tick <= 3) {
     if (tick || digit === 1) light(tick === 0)

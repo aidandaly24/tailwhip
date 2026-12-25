@@ -10,7 +10,7 @@
 | --- | --- | --- |
 | Launch boost | Rev with W or ↑ | Hold REV |
 | Accelerate | W or ↑ | Automatic |
-| Steer | A and D or ← and → | Press the arrows or slide between them |
+| Steer | A and D or ← and → | Buttons, Drag or Thumbstick |
 | Brake | S or ↓ | Brake |
 | Side hop | Tap Space while steering at speed | Tap Drift while steering |
 | Drift | Hold Space through a turn | Hold Drift through a turn |
@@ -18,6 +18,8 @@
 | Fire or defend | E or Shift | Tap or hold the item above Drift |
 | Throw backward | Q | Swipe down on the item |
 | Pause solo or open the online race menu | Esc | Pause icon |
+
+On mobile, choose **Steering** in Settings or while paused. Buttons is the default. Press either arrow or slide between them. With Drag, touch the road and slide left or right. With Thumbstick, start anywhere in the lower-left area. The stick follows long swipes, so you can reverse direction without lifting. Lift to center. Your choice stays on this device.
 
 Time your revs during the countdown for a launch boost. Mobile auto-acceleration works even when you skip REV.
 
@@ -59,7 +61,11 @@ Garage → Looks remembers a separate choice for each driver. Signature and Clas
 
 Selecting a driver triggers a wave. The menu theme starts with the first interaction and fades into race music at the grid. The engine climbs in pitch with the rev meter. The race theme speeds up on the last lap. Jump cheers only play when your kart launches off a ramp, with at least seven seconds between calls. Settings has independent Music and Jump cheers options plus a master sound switch.
 
-Question marks start a randomized spin weighted by position. A full slot holds your item until use. The fifteen powers are Nitro, Shield, Pulse, Zap, Comet, Seeker, Oil slick, Mine, Grapple, Giant, Magnet, Portal, Tail guard, Frost and Ricochet. Seeker, Zap, Ricochet and Frost can aim in either direction. Mines and oil always drop behind you. Hold Tail guard behind the kart to defend, then release to shoot. How to play lists all effects.
+Question marks start a randomized spin weighted by position. A full slot holds your item until use. The sixteen powers are Nitro, Shield, Pulse, Zap, Comet, Seeker, Oil slick, Mine, Grapple, Giant, Magnet, Portal, Tail guard, Frost, Ricochet and Crownshot. Seeker, Zap, Ricochet and Frost can aim in either direction. Mines and oil always drop behind you. Hold Tail guard behind the kart to defend, then release to shoot. How to play lists all effects.
+
+Crownshot targets the leader when fired, even a lap away. Watch the gold bar and tap Drift or Space just before impact, or use a shield or Tail guard. There’s a 14-second cooldown. A big gap also makes speed and distance items more common. Giant flattens karts, Oil sends the rear wheels sliding, and Frost traps the driver in ice.
+
+In [Test Drive](https://racing.aidan-daly.com/test-drive), pause a solo race and choose **Try a power-up**. Pick any item or send a Crownshot at yourself after the start to practice the timing. The picker is unavailable in time trials and friend rooms. Test Drive leaves saves untouched.
 
 ## Saving
 
@@ -101,6 +107,7 @@ Run the [20-second device test](https://racing.aidan-daly.com/?benchmark=1) or o
 - After building, run `node qa/cloud.cjs` for local account verification, password reset, session expiry and two-browser sync tests. It starts its own disposable server on port 4199 with a mock identity provider and in-memory saves. No real emails are sent.
 - Run `node qa/launch.cjs` and `DESK=1 node qa/launch.cjs` for touch and keyboard launch timing, drift stages, release, menu music and jump cheers. Run `node qa/handling.cjs` for a repeatable Alpine GP comparison. It captures the grid, launch, drift entry, full steering after 1.5 seconds and exit after release.
 - Run `node qa/progression.cjs` to check the solo unlock path, mystery slots, podium cutoffs and reward shortcuts. Run `node qa/roster.cjs` to check a returning Zippy player and the shared portrait sheet. Run `node qa/phone.cjs` for touch input, item aim, unlocks, podium and viewport changes. Run `node qa/performance.cjs` to test the normal browser loop and asset loading without QA mode. `node qa/mobile.cjs tuned` captures full-frame render counters, and `node qa/ceremony.cjs tuned` captures podium poses with the same three drivers. Replace `tuned` with `stock` when testing the earlier build.
+- Run `node qa/steering.cjs` for mobile steering and simultaneous input. Run `node qa/powerups.cjs` for practice items, Crownshot warnings, squash and recovery.
 - Run `node qa/practice.cjs` to check that an unlocked test session leaves career saves and ghosts untouched. Capture the same views on two builds with `node qa/karts.cjs before` and `node qa/karts.cjs after`, then run `node qa/karts.cjs --compare before after` to refresh the garage image.
 - Run `node qa/looks.cjs` for look previews, gear changes, persistence and audio preferences. Run `node qa/motion.cjs` to capture a staged trick and podium using the game renderer and mixer. The script writes frames and stereo PCM to `/tmp/tailwhip-frames`. Use `node qa/portraits.cjs` to refresh the 40 portraits after changing driver meshes, then rebuild and update the portrait version.
 - Run `node qa/pair.cjs` for two browser clients or add `--bots` for spectator switching. Run `node qa/preview.cjs` for link metadata and artwork.

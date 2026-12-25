@@ -1,3 +1,5 @@
+import { impactEffects } from './impacts.js'
+import { crush, crownHit } from './items.js'
 import { animatePilot, podiumScene } from './animation.js'
 import { fracture, rampHeight, courseId } from './courses.js'
 import { weapons } from './weapons.js'
@@ -61,6 +63,7 @@ export async function createView(root, settings, progress, stage) {
   })
   const podiumUpdate = podiumScene(scene)
   const weaponUpdate = weapons(scene)
+  const impacts = impactEffects(scene, camera)
   const trails = trailSystem(scene)
   const wind = airflow(scene, camera)
   const ghostMat = new T.ShaderMaterial({
@@ -284,6 +287,7 @@ export async function createView(root, settings, progress, stage) {
     }
     camera.updateProjectionMatrix()
     camera.updateMatrixWorld()
+    impacts.begin()
     karts.forEach((g, i) => {
       const car = menu ? (i ? null : menuCar) : race ? cars[i] : null
       const { contact, body, avatar, wheelRefs } = g.userData
@@ -324,7 +328,9 @@ export async function createView(root, settings, progress, stage) {
       ))
       const trick = car.trick ? car.trick * car.trick * (3 - 2 * car.trick) : 0
       const tumble = 2 * pi * trick * (id % 2 ? -1 : 1) + g.userData.roll
-      const slip = car.stun ? car.stun / 0.64 : 0
+      const special =
+        car.reaction === crush || car.reaction === crownHit || car.reaction === 2 || car.reaction === 5
+      const slip = car.stun && !special ? car.stun / 0.64 : 0
       const heading = pos.yaw - car.yaw + (slip ? 2 * pi * slip * (2 - slip) : 0)
       g.position.copy(pos.p)
       // Rotate around the centre of the vehicle, never around a tire contact patch.
@@ -358,7 +364,9 @@ export async function createView(root, settings, progress, stage) {
           : 0
         wheel.rotation.x = (-side * car.d) / (front ? 0.243 : 0.282)
       }
+      if (race) impacts.apply(g, car, far, reduced)
     })
+    impacts.end()
     batches.update()
     ghostKart.visible = false
     if (ghost && race) {
@@ -429,6 +437,7 @@ export async function createView(root, settings, progress, stage) {
     },
     resize,
     setCourse,
+    karts,
     camera,
     renderer,
     get frames() {

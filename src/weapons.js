@@ -186,7 +186,7 @@ export function weapons(scene) {
         portal.scale.setScalar(1.13 - t * t)
         container.visible = portal.visible = true
       }
-      if (c.iced) {
+      if (c.iced && c.reaction !== 4) {
         const p = road(c.d, c.x, c.air)
         snow.position.copy(p.p)
         snow.rotation.set(p.pitch, p.yaw + time * 4, 0, 'YXZ')

@@ -54,7 +54,14 @@ const packet = (i, done = 0) => [
   0.76,
   0,
   0,
-  15,
+  16,
+  // Reaction, remaining time, Crownshot fuse, lockout, immunity, source.
+  9,
+  0.96,
+  1.23,
+  13.63,
+  1.64,
+  128,
 ]
 const botFrames = (grid, complete = false) =>
   grid.filter((k) => k.bot).map(({ slot }) => ({ slot, state: packet(slot, complete ? 103 + slot : 0) }))

@@ -1,7 +1,7 @@
 import { standings, roomOrder } from './scores.js'
 import { courses } from './courses.js'
 import { prizes, trackOrder } from './career.js'
-import { netFields, reel, strike, shotSpeed } from './items.js'
+import { netFields, reel, strike, shotSpeed, markLeader, crownHit } from './items.js'
 import { crew } from './career.js'
 import { btn, panel, icon, face, safeName } from './ui.js'
 import { driver, clock, palette, ease } from './sim.js'
@@ -306,12 +306,24 @@ export class Online {
     if (seq > c.attackSeq) {
       c.attackSeq = seq
       if (effect && remaining * 1000 > this.now() - p.seen) {
-        for (const k of this.cars) if (k.local && mask & (1 << k.slot)) strike(k, effect)
+        for (const k of this.cars)
+          if (k.local && mask & (1 << k.slot)) {
+            if (effect === crownHit)
+              markLeader(k, Math.min(1.6, remaining - Math.max(0, this.now() - p.seen) / 1000), 1 << p.slot)
+            else strike(k, effect)
+          }
         c.mask = mask
         c.effect = effect
         c.castTime = remaining
         if (effect === 1) c.wave = 0.58
         if (effect === 2) c.flash = 0.4
+      }
+    }
+    if (p.state[30] === crownHit && p.state[31] > 0 && (!c.sample || c.sample.state[30] !== crownHit)) {
+      const shooter = this.cars.find((k) => k.local && 1 << k.slot === p.state[35])
+      if (shooter) {
+        shooter.stats.hits++
+        shooter.notice = 'Crownshot hit!'
       }
     }
     c.sample = p
@@ -338,6 +350,9 @@ export class Online {
       netFields.forEach((k, i) => {
         c[k] = c.sample.state[14 + i] || 0
       })
+      for (const key of ['mark', 'crownCooldown', 'reactionTime', 'immune', 'iced', 'giant', 'guard'])
+        c[key] = Math.max(0, c[key] - age)
+      if (!c.reactionTime) c.reaction = 0
       if (c.shot) c.shotD += (shotSpeed[c.shot] || 0) * Math.min(0.16, age)
       c.castTime = Math.max(0, (c.sample.state[13] || 0) - age)
       c.air = Math.max(0, c.air)

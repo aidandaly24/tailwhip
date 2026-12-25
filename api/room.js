@@ -64,7 +64,7 @@ async function commit(room, prior, me, control) {
 const valid = (s) => typeof s === 'string' && /^[a-f0-9]{32}$/.test(s)
 const fail = (error) => ({ error, now: now() })
 function clean(a) {
-  if (!Array.isArray(a) || ![7, 14, 30].includes(a.length) || !a.every(Number.isFinite)) return null
+  if (!Array.isArray(a) || ![7, 14, 30, 36].includes(a.length) || !a.every(Number.isFinite)) return null
   const [d, x, v, yaw, boost, done, steer] = a
   if (
     d < -50 ||
@@ -101,8 +101,9 @@ function clean(a) {
     )
       return null
   }
-  if (a.length === 30) {
-    const max = [16, 1, 2, 12, 10, 3, 7, 10000, 18, 255, 12, 12, 5, 12, 12, 15]
+  if (a.length >= 30) {
+    const max = [16, 1, 2, 12, 10, 3, 7, 10000, 18, 255, 12, 12, 5, 12, 12, 16, 12, 2.2, 1.61, 14, 2.2, 255]
+    if (a.length === 36 && ![a[29], a[30], a[35]].every(Number.isInteger)) return null
     if (a.slice(14).some((v, i) => v > max[i] || v < (i === 7 ? -100 : i === 8 ? -18 : 0))) return null
   }
   return a

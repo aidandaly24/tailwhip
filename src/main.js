@@ -1,4 +1,5 @@
-import { canAimBack } from './items.js'
+import * as mobile from './steering.js'
+import { canAimBack, reel, markLeader } from './items.js'
 import { benchmark } from './benchmark.js'
 import { cloudSync } from './sync.js'
 import { courses, courseId, selectCourse, L, ramps } from './courses.js'
@@ -116,6 +117,7 @@ let settings = {
   level: 1,
   quality: 'auto',
   cam: 0,
+  steering: 'buttons',
   color: 0,
   character: 0,
   blur: true,
@@ -124,6 +126,7 @@ let settings = {
   voices: true,
   ...(existing?.settings ?? read('apexPrefs') ?? {}),
 }
+if (!Object.hasOwn(mobile.modes, settings.steering)) settings.steering = 'buttons'
 if (!unlocked(career, crew[settings.character])) settings.character = 0
 settings.looks = driverLooks(career, settings.looks)
 function checkSelection() {
@@ -508,6 +511,7 @@ function clear() {
   queuedRear = queuedItem = queuedTrick = false
   for (const b of pointers.values()) b.classList.remove('held', 'backwards')
   pointers.clear()
+  steering?.pad.classList.remove('active')
   steering = aiming = null
   drag = null
 }
@@ -563,6 +567,25 @@ function change(action) {
     return
   }
   if (!cloud && (kind === 'sync' || kind === 'cloud')) return
+  if (kind === 'practice' && testDrive && mode === 'paused' && !online && !trial) {
+    if (key === 'pick') layer.innerHTML = ui.itemPractice(count <= 0)
+    else if (key === 'back') renderUI()
+    else {
+      const player = cars[0]
+      if (key === 'dodge' && count <= 0) {
+        player.crownCooldown = player.mark = 0
+        markLeader(player, 1.6, 0)
+      } else if (reel.includes(key)) {
+        player.pending = null
+        player.roll = player.wait = 0
+        player.heldUse = false
+        player.item = key
+        player.loot = reel.indexOf(key) + 1
+      } else return
+      pause()
+    }
+    return
+  }
   if (kind === 'chooser' && testDrive && mode === 'paused' && !online) {
     change('home')
     change('races')
@@ -770,6 +793,11 @@ function change(action) {
     settings.color = +key
     save()
   }
+  if (kind === 'steering' && Object.hasOwn(mobile.modes, key)) {
+    clear()
+    settings.steering = key
+    save()
+  }
   if (kind === 'set') {
     settings[key] = key === 'quality' ? val : JSON.parse(val)
     save()
@@ -796,9 +824,14 @@ layer.addEventListener('pointerdown', (e) => {
     e.preventDefault()
     let key = b.dataset.key
     if (key === 'ArrowLeft' || key === 'ArrowRight') {
+      if (steering) return
       const pad = b.closest('.steering'),
         rect = pad.getBoundingClientRect()
-      steering = { id: e.pointerId, center: rect.left + rect.width / 2, range: rect.width * 0.245, pad }
+      steering = {
+        ...mobile.begin('buttons', e.clientX, e.clientY, innerWidth, innerHeight, rect),
+        id: e.pointerId,
+        pad,
+      }
       turnThumb(e)
     } else if (key === 'KeyE' && canAimBack(cars[0]?.item)) {
       aiming = { id: e.pointerId, y: e.clientY, back: false, item: cars[0].item }
@@ -810,16 +843,41 @@ layer.addEventListener('pointerdown', (e) => {
     b.setPointerCapture(e.pointerId)
     pointers.set(e.pointerId, b)
     b.classList.add('held')
+  } else if (
+    !b &&
+    mode === 'race' &&
+    ui.touch &&
+    !bench &&
+    !exitPrompt &&
+    !steering &&
+    count <= 3 &&
+    mobile.canStart(settings.steering, e.clientX, e.clientY, innerWidth, innerHeight)
+  ) {
+    const pad = el('steer-guide')
+    if (!pad) return
+    e.preventDefault()
+    steering = {
+      ...mobile.begin(settings.steering, e.clientX, e.clientY, innerWidth, innerHeight),
+      id: e.pointerId,
+      pad,
+    }
+    pad.style.setProperty('--reach', steering.range + 'px')
+    layer.setPointerCapture(e.pointerId)
+    turnThumb(e)
   } else if (!b && (mode === 'home' || mode === 'garage') && !e.target.closest('.build')) {
     drag = { origin: e.clientX, start: angle, id: e.pointerId }
     layer.setPointerCapture(e.pointerId)
   }
 })
 function turnThumb(e) {
-  const offset = (e.clientX - steering.center) / steering.range
-  const axis = Math.sign(offset) * Math.min(1, Math.max(0, (Math.abs(offset) - 0.11) / 0.82))
-  steering.axis = axis
-  steering.pad.style.setProperty('--turn', axis)
+  mobile.move(steering, e.clientX, e.clientY)
+  const { mode, pad, axis, center, y, dx, dy } = steering
+  if (mode === 'buttons') pad.style.setProperty('--turn', axis)
+  else {
+    pad.style.transform = 'translate3d(' + center + 'px,' + y + 'px,0)'
+    pad.firstElementChild.style.transform = 'translate3d(' + dx + 'px,' + dy + 'px,0)'
+    document.querySelector('.drive-hint')?.remove()
+  }
   steering.pad.classList.add('active')
 }
 layer.addEventListener('pointermove', (e) => {
@@ -834,13 +892,13 @@ layer.addEventListener('pointermove', (e) => {
   }
 })
 function release(e) {
+  if (steering?.id === e.pointerId) {
+    steering.pad.classList.remove('active')
+    steering = null
+  }
   let b = pointers.get(e.pointerId)
   if (b) {
     pointers.delete(e.pointerId)
-    if (steering?.id === e.pointerId) {
-      steering.pad.classList.remove('active')
-      steering = null
-    }
     if (aiming?.id === e.pointerId) {
       if (e.type === 'pointerup' && cars[0]?.item === aiming.item) {
         queuedItem = true
@@ -857,11 +915,13 @@ function release(e) {
 }
 for (const name of ['pointerup', 'pointercancel', 'lostpointercapture']) layer.addEventListener(name, release)
 addEventListener('resize', () => {
+  if (mode === 'race' && ui.touch) clear()
   repaint()
   if (bench) bench = benchmark()
 })
 document.addEventListener('visibilitychange', () => {
   if (bench) bench = benchmark()
+  if (document.hidden) clear()
 })
 addEventListener('keydown', (e) => {
   if (layer.inert) return
@@ -935,18 +995,20 @@ function renderUI() {
     )
     if (scroll && layer.querySelector('.votes')) layer.querySelector('.panel').scrollTop = scroll
   }
-  if (mode === 'controls') layer.innerHTML = ui.controls()
+  if (mode === 'controls') layer.innerHTML = ui.controls(settings)
   if (mode === 'settings') layer.innerHTML = ui.prefs(settings, testDrive)
   if (mode === 'race') {
     if (exitPrompt)
       layer.innerHTML = ui.panel(
         'Leave the race?',
         '<p>The race continues while this menu is open.</p>' +
+          ui.steeringChoices(settings) +
           ui.btn('pause', 'Keep racing', 'play', true) +
           ui.btn('home', 'Leave room', 'home'),
       )
     else {
-      layer.innerHTML = ui.racing(trial, online) + (online ? '<div class="net" id="net"></div>' : '')
+      layer.innerHTML =
+        ui.racing(trial, online, settings) + (online ? '<div class="net" id="net"></div>' : '')
       if (bench)
         layer.insertAdjacentHTML(
           'beforeend',
@@ -958,7 +1020,9 @@ function renderUI() {
   if (mode === 'paused')
     layer.innerHTML = ui.panel(
       'Paused',
-      ui.btn('pause', 'Resume', 'play', true) +
+      ui.steeringChoices(settings) +
+        ui.btn('pause', 'Resume', 'play', true) +
+        (testDrive && !trial && !online ? ui.btn('practice-pick', 'Try a power-up', 'trophy') : '') +
         (testDrive ? ui.btn('chooser', 'Change track', 'flag') : '') +
         ui.btn('restart', 'Restart', 'retry') +
         ui.btn('home', 'Main menu', 'home'),
