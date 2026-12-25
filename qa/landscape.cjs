@@ -26,6 +26,7 @@ const out = process.env.QA_OUT || 'qa'
       if (m.type() === 'error') errors.push(m.text().slice(0, 500))
     })
     await page.addInitScript(() => {
+      localStorage.apexCareerV1 = JSON.stringify({ career: { cups: [1, 1, 0] } })
       let seed = 12590
       Math.random = () => ((seed = Math.imul(seed, 1664525) + 1013904223) >>> 0) / 4294967296
     })

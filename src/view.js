@@ -143,6 +143,7 @@ export async function createView(root, settings, progress, stage) {
     angle = 0,
     count = 0,
     preview = null,
+    concealed = false,
     tryLook = null,
     intro = 1,
     podium = 0,
@@ -156,13 +157,15 @@ export async function createView(root, settings, progress, stage) {
       menu = !race && !results
     const c = menu || results ? menuCar : cars[focusIndex] || cars[0]
     const r = results ? road(10) : road(c.d, c.x)
-    const chosen = menu ? (preview ?? settings.character ?? 0) : c.character
+    const masked = menu && concealed
+    const chosen = menu ? (masked ? 0 : (preview ?? settings.character ?? 0)) : c.character
     const aspect = width / height,
       portrait = aspect < 0.95,
       near = settings.cam === 1
-    const look = menu ? (tryLook ?? settings.looks?.[chosen] ?? 0) : 0
+    const look = masked ? 1 : menu ? (tryLook ?? settings.looks?.[chosen] ?? 0) : 0
     const style = menu
-      ? 65536 * look +
+      ? (masked ? 1 << 20 : 0) +
+        65536 * look +
         4096 * settings.color +
         64 * (settings.body || 0) +
         16 * (settings.outfit || 0) +
@@ -287,7 +290,7 @@ export async function createView(root, settings, progress, stage) {
       const pos = road(car.d, car.x)
       const id = menu ? chosen : car.character
       const appearance = menu ? settings : car
-      const paint = palette[menu ? (preview ?? settings.color) : car.color]
+      const paint = masked ? '#344776' : palette[menu ? (preview ?? settings.color) : car.color]
       g.userData.number.map = (karts[car.slot ?? i] || g).userData.plate
       customize(g, car, appearance, paint, time, menu)
       const far = race && z > (mobile && settings.quality !== 'high' ? 19 : 30) && car !== c
@@ -296,7 +299,7 @@ export async function createView(root, settings, progress, stage) {
         avatar,
         car,
         id,
-        appearance.outfit || 0,
+        masked ? 2 : appearance.outfit || 0,
         time,
         delta,
         menu,
@@ -304,6 +307,7 @@ export async function createView(root, settings, progress, stage) {
         place,
         far,
         menu ? look : car.look,
+        masked,
       )
       const giantSize = 1 + 0.48 * (g.userData.size = motion(g.userData.size || 0, car.giant ? 1 : 0, 10))
       const ramp = rampHeight(car.d, car.x)

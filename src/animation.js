@@ -1,7 +1,7 @@
 import * as T from 'three'
 import { teamPatch, shoulderPatches } from './patches.js'
 import { sculpture, finish } from './characters.js'
-import { V, pi, sphere, rod, torus, box, place, combine, surface, lettering } from './parts.js'
+import { V, pi, sphere, rod, torus, box, place, combine, surface, lettering, canvas } from './parts.js'
 import { clamp, ease, road, mod } from './sim.js'
 
 // Single indexed heads with three matching morph channels, shared across all grid slots.
@@ -271,6 +271,63 @@ export function pilot(low = false, standing = false) {
   }
   return g
 }
+// Both mystery slots use the same anonymous helmet. Construct it only if
+// someone previews a locked secret, and follow the regular driver's pose.
+function mysteryHelmet() {
+  const root = new T.Group()
+  const shell = surface(0x273251, 0.26, 0.46)
+  const gold = surface(0xffb626, 0.28, 0.33)
+  sphere(root, shell, 0, 0.035, 0, 0.407, 0.408, 0.444, 44)
+  box(root, shell, 0, -0.163, -0.065, 0.746, 0.394, 0.807, 0.164)
+  for (const side of [-1, 1]) {
+    torus(root, gold, side * 0.093, 0.036, 0, 0.395, 0.018, pi / 2, 0)
+    rod(root, gloves, 0.09, [side * 0.394, 0.055, -0.045], [side * 0.423, 0.055, -0.045], 24)
+    rod(root, gold, 0.059, [side * 0.42, 0.055, -0.045], [side * 0.431, 0.055, -0.045], 24)
+    for (let i = 0; i < 3; i++)
+      box(
+        root,
+        gloves,
+        side * (0.065 + i * 0.044),
+        -0.241,
+        -0.47,
+        0.022,
+        0.091,
+        0.012,
+        0.005,
+        0,
+        0,
+        side * 0.27,
+      )
+  }
+  const map = canvas(1024, 256, (ctx, w, h) => {
+    const gradient = ctx.createLinearGradient(0, 0, 0, h)
+    gradient.addColorStop(0, '#7994bb')
+    gradient.addColorStop(0.45, '#24305b')
+    gradient.addColorStop(0.51, '#11162c')
+    gradient.addColorStop(1, '#1b2137')
+    ctx.fillStyle = gradient
+    ctx.fillRect(0, 0, w, h)
+    ctx.fillStyle = '#ffe396'
+    ctx.textAlign = 'center'
+    ctx.font = 'italic 800 255px Condensed'
+    ctx.fillText('?', w * 0.5, 218)
+  })
+  const lens = surface(0xffffff, 0.17, 0.24, {
+    map,
+    emissive: 0xffffff,
+    emissiveMap: map,
+    emissiveIntensity: 0.48,
+  })
+  for (const [m, a, b] of [
+    [gold, 1.36, 0.425],
+    [lens, 1.32, 0.377],
+  ]) {
+    const visor = new T.SphereGeometry(1, 52, 18, 1.5 * pi - a, 2 * a, pi / 2 - b, 2 * b)
+    visor.scale(0.431, 0.44, m === lens ? 0.49 : 0.484)
+    place(root, visor, m, 0, 0.052, -0.04)
+  }
+  return combine(root)
+}
 export function animatePilot(
   g,
   car,
@@ -283,6 +340,7 @@ export function animatePilot(
   place = 0,
   far = false,
   look = car.look || 0,
+  concealed = false,
 ) {
   const m = g.userData
   if (m.species !== id || m.menu !== menu) {
@@ -367,6 +425,17 @@ export function animatePilot(
     m.patch.position.set(lean * 0.69, 0.805 + nod, 0.013)
   }
   attachments.visible = !far
+  head.visible = !concealed
+  if (concealed) {
+    if (!m.helmet) {
+      m.helmet = mysteryHelmet()
+      g.add(m.helmet)
+    }
+    m.helmet.position.copy(head.position)
+    m.helmet.quaternion.copy(head.quaternion)
+    attachments.visible = false
+  }
+  if (m.helmet) m.helmet.visible = concealed
   attachments.position.set((id === 0 || id === 9 ? 0.191 : 0) - lean * 0.31, 0.757 + nod * 0.48, 0.368)
   attachments.rotation.set(
     0.087 * pulse - 0.12 * speed - 0.22 * boost,

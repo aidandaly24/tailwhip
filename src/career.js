@@ -16,6 +16,26 @@ export const cups = [
   { name: 'Afterdark Cup', tracks: [1, 3, 4, 5] },
   { name: 'Horizon Cup', tracks: [5, 2, 0, 4] },
 ]
+// The first four tracks follow the Summit Cup. A race record survives difficulty
+// changes, so the same unlocks apply to quick races, trials and championships.
+export const trackOrder = [0, 2, 3, 1, 4, 5]
+export function trackOpen(p, id) {
+  const index = trackOrder.indexOf(id)
+  if (index < 0) return false
+  const finished = (track) =>
+    p.records[track].some(Boolean) || cups.some((cup, i) => p.cups[i] && cup.tracks.includes(track))
+  return index === 0 || finished(id) || finished(trackOrder[index - 1])
+}
+export function cupOpen(p, id, active = null) {
+  if (!Number.isInteger(id) || !cups[id]) return false
+  // Old profiles could start any cup. Honor earned medals and ongoing entries.
+  return id === 0 || (active?.id ?? 0) >= id || (p.cupPass ?? 0) >= id || p.cups.slice(id - 1).some(Boolean)
+}
+export function raceUnlocks(before, after, active) {
+  const cup = cups.findIndex((_, i) => !cupOpen(before, i, active) && cupOpen(after, i))
+  const tracks = trackOrder.filter((id) => !trackOpen(before, id) && trackOpen(after, id))
+  return { cup, tracks }
+}
 export const medals = ['', 'Bronze', 'Silver', 'Gold']
 export const parts = {
   outfit: ['Team', 'Alpine', 'Night Ops', 'Champion'],
@@ -60,6 +80,19 @@ export const prices = {
 }
 export function unlocked(p, k) {
   return k && (k.id === 8 ? p.aerial : k.id === 9 ? p.cups.includes(3) : p.xp >= k.xp)
+}
+export function mystery(p, id) {
+  return !!crew[id]?.secret && !unlocked(p, crew[id])
+}
+// Keep the starting field consistent when a saved cup is resumed. A secret
+// driver only takes a grid slot when the player explicitly races as them.
+export function soloGrid(character) {
+  const ids = [character]
+  for (let i = 1; ids.length < 8 && i < crew.length; i++) {
+    const id = (character + i) % crew.length
+    if (!crew[id].secret) ids.push(id)
+  }
+  return ids
 }
 export function nextDriver(xp) {
   return crew.find((k) => !k.secret && k.xp > xp)
@@ -113,6 +146,7 @@ export function profile(data = {}) {
     races: n(data?.races),
     stars: array(data?.stars, 10, 3),
     cups: array(data?.cups, 3, 3),
+    ...(n(data?.cupPass, cups.length - 1) ? { cupPass: n(data.cupPass, cups.length - 1) } : {}),
     aerial: data?.aerial === true,
     daily: period(data?.daily),
     weekly: period(data?.weekly),
@@ -132,7 +166,7 @@ export function newCup(id, character, level) {
     round: 0,
     totals: Array(8).fill(0),
     last: [],
-    grid: Array.from({ length: 8 }, (_, i) => (character + i) % crew.length),
+    grid: soloGrid(character),
   }
 }
 export function podiumOrder(series) {

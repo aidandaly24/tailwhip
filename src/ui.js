@@ -1,6 +1,10 @@
 import { decals } from './badges.js'
 import {
   canWear,
+  cupOpen,
+  trackOrder,
+  trackOpen,
+  mystery,
   lookNames,
   goals,
   parts,
@@ -70,11 +74,16 @@ export const touch = matchMedia('(pointer:coarse)').matches
 export const face = (id, look = 0) =>
   `<i aria-hidden="true" class="portrait" style="--offset:${(100 * id) / 9}%;--style:${(100 * look) / 3}%"></i>`
 const stars = (n) => '<b class="stars">' + '★'.repeat(n) + '<i>' + '★'.repeat(3 - n) + '</i></b>'
-export function roster(s, p, preview, fresh = []) {
+const clue = (id) => (id === 8 ? 'Make every jump count.' : 'The view is best from the top.')
+export function roster(s, p, preview, fresh = [], inGarage = false) {
   const chosen = crew[preview ?? s.character],
+    hidden = mystery(p, chosen.id),
     next = preview !== null ? chosen : nextDriver(p.xp)
-  const caption =
-    preview !== null
+  const caption = hidden
+    ? inGarage
+      ? 'Racing as ' + crew[s.character].name
+      : clue(chosen.id)
+    : preview !== null
       ? chosen.secret || chosen.xp - p.xp + ' XP needed · Racing as ' + crew[s.character].name
       : next
         ? next.xp - p.xp + ' XP to ' + next.name
@@ -83,7 +92,7 @@ export function roster(s, p, preview, fresh = []) {
           : 'Find the secret drivers'
   return (
     '<div class="roster"><div class="driver-title"><strong>' +
-    chosen.name +
+    (hidden ? '???' : chosen.name) +
     '</strong>' +
     (preview !== null ? icon('lock') : stars(p.stars[chosen.id])) +
     '<span>' +
@@ -92,6 +101,8 @@ export function roster(s, p, preview, fresh = []) {
     crew
       .map((k) => {
         const locked = !unlocked(p, k)
+        if (mystery(p, k.id))
+          return `<button class="driver locked unknown ${chosen.id === k.id ? 'picked' : ''}" data-action="driver-${k.id}" aria-label="Secret driver ${k.id - 7}. ${clue(k.id)}" aria-pressed="${chosen.id === k.id}"><b aria-hidden="true">?</b>${icon('lock')}</button>`
         return (
           '<button aria-label="' +
           k.name +
@@ -166,7 +177,44 @@ export function winnings(reward, saved) {
   <details><summary>XP breakdown</summary>${bonuses.map(([label, n]) => '<div class="result-line">' + label + '<span>+' + n + '</span></div>').join('')}${complete ? '' : '<p>Missed challenge · ' + job.title + '</p>'}</details>
   </div>`
 }
+export function hasRaceUnlock(reward) {
+  return reward.access?.cup >= 0 || !!reward.access?.tracks.length
+}
+// Show all the race rewards on one screen, even when the same finish
+// earns a driver. Keep the shortcuts available on the podium afterwards.
+function raceTickets(reward, interactive = false) {
+  if (!hasRaceUnlock(reward)) return ''
+  const { cup, tracks } = reward.access
+  const ticket = (target, name, photo, isCup) => {
+    const tag = interactive ? 'button' : 'div'
+    return `<${tag} class="ticket" style="${coursePhoto(photo)}" ${interactive ? 'data-action="unlocked-' + target + '"' : ''}>
+      ${isCup ? champion : pennant}
+      <span><small>${isCup ? 'Cup' : 'Track'} unlocked</small><b>${name}</b></span>
+      ${interactive ? icon('right') : ''}
+      </${tag}>`
+  }
+  return (
+    '<div class="race-prizes">' +
+    (cup >= 0 ? ticket('cup', cups[cup].name, cups[cup].tracks[0], true) : '') +
+    tracks.map((id) => ticket(id, courses[id].name, id, false)).join('') +
+    '</div>'
+  )
+}
+function raceReveal(reward) {
+  const { cup, tracks } = reward.access
+  const tournament = cup >= 0 ? cups[cup] : null
+  const first = courses[tournament ? tournament.tracks[0] : tracks[0]]
+  return `<section class="reveal race-reveal" role="dialog" aria-modal="true" aria-labelledby="won" style="--team:${first.accent};${coursePhoto(first.id)}">
+    <div class="reveal-art"><div class="rays"></div><div class="postcard">${tournament ? champion : pennant}</div></div>
+    <div class="reveal-title"><div class="banner">${tournament ? 'Cup' : 'Track'} unlocked</div>
+    <h2 id="won">${tournament ? tournament.name : first.name}</h2>
+    <p>${tournament ? 'Four races · Grand Prix' : first.tagline + ' · ' + (first.length / 1000).toFixed(2) + ' km'}</p>
+    ${raceTickets({ access: { cup: -1, tracks: tournament ? tracks : tracks.slice(1) } })}
+    <button class="stamp" data-action="collect">View results ›</button>
+    </div></section>`
+}
 export function reveal(reward, index, canEquip) {
+  if (!reward.unlocks[index]) return raceReveal(reward)
   const k = reward.unlocks[index],
     many = reward.unlocks.length > 1
   return `<section class="reveal" role="dialog" aria-modal="true" aria-labelledby="won" style="--team:${palette[k.id]}">
@@ -174,6 +222,7 @@ export function reveal(reward, index, canEquip) {
   <div class="reveal-title"><div class="banner">Driver unlocked${many ? ' &nbsp; ' + (index + 1) + ' / ' + reward.unlocks.length : ''}</div>
     <h2 id="won">${k.name}</h2><strong>The ${k.species}</strong>
     <p>${k.secret || 'Reached ' + k.xp + ' XP'} &nbsp; · &nbsp; ${reward.next.xp} XP total</p>
+    ${index === 0 ? raceTickets(reward) : ''}
     ${canEquip ? '<button class="stamp" data-action="wear">Equip ' + k.name + '</button>' : ''}
     <button class="${canEquip ? 'pass' : 'stamp'}" data-action="collect">${index + 1 === reward.unlocks.length ? 'View results' : 'Next unlock'} ›</button>
   </div></section>`
@@ -518,48 +567,37 @@ export const safeName = (str) =>
   String(str || '')
     .replace(/[^a-zA-Z0-9 ._-]/g, '')
     .slice(0, 14)
+const trackGoal = (id) => 'Finish ' + courses[trackOrder[trackOrder.indexOf(id) - 1]].name
+const cupGoal = (id) => 'Top 3 in ' + cups[id - 1].name
+function coursePhoto(id) {
+  return `--tone:${courses[id].accent};--photo:${id * 20}%`
+}
 export function races(s, p, type, selected, active) {
   const cup = type === 'cup',
     trial = type === 'trial'
   const nav = tabs('type', { quick: 'Quick race', cup: 'Grand Prix', trial: 'Time trial' }, type)
-  const cards = courses
-    .map((k) => {
-      const best = p.records[k.id][trial ? 3 : s.level]
-      return (
-        '<button class="route" data-action="track-' +
-        k.id +
-        '" style="--tone:' +
-        k.accent +
-        ';--photo:' +
-        k.id * 20 +
-        '%" aria-pressed="' +
-        (s.track === k.id) +
-        '"><b>' +
-        k.name +
-        '</b><small>' +
-        (best ? clock(best) + ' · ' : '') +
-        (k.length / 1000).toFixed(2) +
-        ' km</small></button>'
-      )
+  const available = cup
+    ? cups.filter((_, i) => cupOpen(p, i, active)).length
+    : trackOrder.filter((id) => trackOpen(p, id)).length
+  const cards = trackOrder
+    .map((id) => {
+      const k = courses[id],
+        open = trackOpen(p, id)
+      const best = p.records[id][trial ? 3 : s.level]
+      return `<button class="route" data-action="track-${id}" style="${coursePhoto(id)}" aria-pressed="${s.track === id}" ${open ? '' : 'disabled'}>
+    ${!open ? '<i class="padlock">' + icon('lock') + '</i>' : id !== 0 && !p.records[id].some(Boolean) ? '<em class="new-route">New</em>' : ''}
+    <b>${k.name}</b><small>${open ? (best ? clock(best) + ' · ' : '') + (k.length / 1000).toFixed(2) + ' km' : trackGoal(id)}</small></button>`
     })
     .join('')
   const trophy = cups
-    .map(
-      (c, i) =>
-        '<button class="cup-row" data-action="cup-' +
-        i +
-        '" aria-pressed="' +
-        (i === selected) +
-        '">' +
-        icon('trophy') +
-        '<div><b>' +
-        c.name +
-        '</b><small>' +
-        c.tracks.map((j) => courses[j].name).join(' · ') +
-        '</small></div><span>' +
-        medals[p.cups[i]] +
-        '</span></button>',
-    )
+    .map((c, i) => {
+      const open = cupOpen(p, i, active)
+      const standing = medals[p.cups[i]] || (active?.id === i ? active.round + 1 + '/4' : '')
+      return `<button class="cup-row" data-action="cup-${i}" style="${coursePhoto(c.tracks[0])}" aria-pressed="${i === selected}" ${open ? '' : 'disabled'}>
+    ${open ? champion : icon('lock')}
+    <div><b>${c.name}</b><small>${open ? c.tracks.map((j) => courses[j].name).join(' · ') : cupGoal(i) + ' overall'}</small></div>
+    ${standing ? '<span>' + standing + '</span>' : ''}</button>`
+    })
     .join('')
   return panel(
     'Solo race',
@@ -582,10 +620,15 @@ export function races(s, p, type, selected, active) {
         !cup || !active,
       ) +
       '<button class="textbtn" data-action="home">Back to menu</button>',
-    crew[s.character].name + ' · ' + (cup ? 'Four races' : 'Three laps'),
+    crew[s.character].name +
+      ' · ' +
+      available +
+      ' / ' +
+      (cup ? cups.length + ' cups' : trackOrder.length + ' tracks') +
+      ' unlocked',
   )
 }
-export function stats(s, p, tab, history, status) {
+export function stats(s, p, tab, history, status, active) {
   const nav = tabs('stats', { goals: 'Challenges', cups: 'Cups', times: 'Records', friends: 'Friends' }, tab)
   const row = (label, right) => '<div class="result-line">' + label + '<span>' + right + '</span></div>'
   let body = ''
@@ -608,31 +651,46 @@ export function stats(s, p, tab, history, status) {
       '<h3>Secret drivers</h3>' +
       crew
         .slice(8)
-        .map((k) => row(face(k.id) + k.name, unlocked(p, k) ? 'Unlocked' : k.secret))
+        .map((k) =>
+          mystery(p, k.id)
+            ? row('<i class="unknown-mark">?</i> ???', clue(k.id))
+            : row(face(k.id) + k.name, 'Unlocked'),
+        )
         .join('')
   } else if (tab === 'cups') {
     body =
-      cups.map((k, i) => row(icon('trophy') + k.name, medals[p.cups[i]] || 'No medal')).join('') +
-      '<p>Finish four races on points. The highest total wins. Ties go to whoever placed higher in the last race.</p>' +
+      cups
+        .map((k, i) =>
+          cupOpen(p, i, active)
+            ? row(
+                icon('trophy') + k.name,
+                medals[p.cups[i]] || (active?.id === i ? 'Round ' + (active.round + 1) + '/4' : 'Open'),
+              )
+            : row(icon('lock') + k.name, cupGoal(i)),
+        )
+        .join('') +
+      '<p>Finish in the top three overall to unlock the next cup on any difficulty. The last race breaks ties.</p>' +
       btn('races-cup', 'Grand Prix', 'flag', true)
   } else if (tab === 'times') {
-    body = courses
-      .map(
-        (k) =>
-          '<h3>' +
-          k.name +
-          '</h3><div class="records">' +
-          ['Easy', 'Sport', 'Pro', 'Trial']
-            .map(
-              (name, i) =>
-                '<span>' +
-                name +
-                '<b>' +
-                (p.records[k.id][i] ? clock(p.records[k.id][i]) : '—') +
-                '</b></span>',
-            )
-            .join('') +
-          '</div>',
+    body = trackOrder
+      .map((id) => courses[id])
+      .map((k) =>
+        !trackOpen(p, k.id)
+          ? row(icon('lock') + k.name, trackGoal(k.id))
+          : '<h3>' +
+            k.name +
+            '</h3><div class="records">' +
+            ['Easy', 'Sport', 'Pro', 'Trial']
+              .map(
+                (name, i) =>
+                  '<span>' +
+                  name +
+                  '<b>' +
+                  (p.records[k.id][i] ? clock(p.records[k.id][i]) : '—') +
+                  '</b></span>',
+              )
+              .join('') +
+            '</div>',
       )
       .join('')
   } else {
@@ -702,6 +760,11 @@ function looks(s, p, k, trying) {
   )
 }
 export function garage(s, p, tab, preview, fresh, trying = null) {
+  if (mystery(p, preview))
+    return `<section class="menu workshop">${btn('home', 'Done', 'left', true)}
+    <article class="build mystery-build"><div><span class="eyebrow">${icon('lock')} Secret driver · ${String(preview + 1).padStart(2, '0')}</span><h2>${clue(preview)}</h2>
+    ${btn('driver-' + s.character, 'Back to ' + crew[s.character].name, 'left')}</div></article>
+    ${roster(s, p, preview, fresh, true)}</section>`
   const k = crew[preview ?? s.character],
     stats = handling[k.id]
   return (
@@ -818,6 +881,8 @@ export function results(cars, ranking, best, reward, saved, series) {
       <div class="timing"><strong>${clock(c.done)}</strong><small>${reward.ghostSaved ? 'Ghost saved' : reward.pb ? 'Personal best' : 'Best ' + clock(best)}</small></div>
     </header>
     <div class="split">${c.times.map((t, i) => '<span>L' + (i + 1) + ' &nbsp;' + clock(t) + '</span>').join('')}</div>
+    ${raceTickets(reward, !more)}
+    ${series?.round === 4 && cups[series.id + 1] && !cupOpen(reward.next, series.id + 1) ? '<p class="cup-retry">Finish in the top 3 overall to unlock ' + cups[series.id + 1].name + '.</p>' : ''}
     ${winnings(reward, saved)}
     ${
       series

@@ -5,6 +5,12 @@ import { courses, courseId, selectCourse, L, ramps } from './courses.js'
 import { recording } from './ghost.js'
 import {
   canWear,
+  cupOpen,
+  trackOpen,
+  raceUnlocks,
+  mystery,
+  soloGrid,
+  validateCup,
   driverLooks,
   newCup,
   scoreCup,
@@ -61,7 +67,17 @@ let fresh = Array.isArray(existing?.fresh)
           k.id > 1 && unlocked(career, k) && !career.stars[k.id] && existing?.settings?.character !== k.id,
       )
       .map((k) => k.id)
-let active = existing?.active || null,
+function loadCup(data) {
+  if (!data) return null
+  try {
+    // Rebuild the field from the player's driver. Older grids included
+    // mystery drivers as CPUs. Keep each opponent's points in the same slot.
+    return validateCup(data, career)
+  } catch {
+    return null
+  }
+}
+let active = loadCup(existing?.active),
   history = existing?.history || [],
   series = null,
   modeChoice = 'quick',
@@ -104,6 +120,11 @@ let settings = {
 }
 if (!unlocked(career, crew[settings.character])) settings.character = 0
 settings.looks = driverLooks(career, settings.looks)
+function checkSelection() {
+  if (!trackOpen(career, settings.track)) settings.track = 0
+  if (!cupOpen(career, selectedCup, active)) selectedCup = active?.id ?? 0
+}
+checkSelection()
 // Persist settings and progress together. Accept newer local progress from other tabs.
 function syncCareer() {
   const current = read(key)
@@ -112,7 +133,8 @@ function syncCareer() {
   settings.looks = driverLooks(career, current.settings?.looks)
   fresh = current.fresh || []
   bests = current.bests
-  if (!series) active = current.active || null
+  if (!series) active = loadCup(current.active)
+  checkSelection()
 }
 addEventListener('storage', (e) => {
   if (e.key !== key) return
@@ -168,6 +190,7 @@ function finish() {
   if (reward || bench) return
   const player = cars[0]
   syncCareer()
+  const before = career
   const medal = series ? scoreCup(series, ranking) : 0
   const result = settle(career, player, ranking.indexOf(player) + 1, !!online, raceJob, {
     cup: series?.id,
@@ -181,6 +204,11 @@ function finish() {
     const record = career.records[courseId]
     reward.pb = !record[col] || player.done < record[col]
     if (reward.pb) record[col] = player.done
+    // Preserve pre-progression entries even if a returning player finishes off
+    // the podium. New entries already have the required medal.
+    if (series && !cupOpen(career, series.id)) career.cupPass = series.id
+    reward.access = raceUnlocks(before, career, active)
+    if (reward.access.cup >= 0) selectedCup = reward.access.cup
     if (courseId === 0 && !trial) bests[col] = record[col]
     reward.best = record[col]
     if (series) active = series.round < 4 ? series : null
@@ -342,6 +370,12 @@ function onlineStep(dt) {
 }
 
 function start(kind = 'quick', resume = null) {
+  checkSelection()
+  if (
+    kind === 'cup' &&
+    (!cupOpen(career, resume?.id ?? selectedCup, active) || (resume && resume.round >= 4))
+  )
+    return
   enable()
   preview = reward = null
   trial = kind === 'trial'
@@ -354,9 +388,10 @@ function start(kind = 'quick', resume = null) {
   raceJob = challenge(career, trial)
   focusIndex = podium = 0
   const char = series?.character ?? settings.character
+  const grid = series?.grid ?? soloGrid(char)
   cars = Array.from({ length: trial ? 1 : 8 }, (_, i) => {
     const c = driver(i, (settings.color + i) % 10, trial ? 0 : i === 0 ? 5 : i === 5 ? 0 : i)
-    c.character = series ? series.grid[i] : (char + i) % 10
+    c.character = grid[i]
     c.look = i ? 0 : settings.looks[c.character]
     c.bot = i !== 0
     c.trial = trial
@@ -364,7 +399,7 @@ function start(kind = 'quick', resume = null) {
     if (trial) c.x = 0
     return c
   })
-  tape = trial ? recording(courseId, cars[0]) : null
+  tape = trial ? recording(courseId, cars[0], career) : null
   mode = 'race'
   count = 5.1
   sim = 0
@@ -472,6 +507,10 @@ function clear() {
 function repaint() {
   dirty = 12
 }
+function revealing() {
+  if (mode !== 'results' || !reward) return false
+  return !!reward.unlocks[reward.revealIndex] || (reward.revealIndex === 0 && ui.hasRaceUnlock(reward))
+}
 function change(action) {
   let [kind, key, val] = action.split('-')
   if (kind === 'benchmark' && !online) {
@@ -487,9 +526,9 @@ function change(action) {
     automation = false
     if (query.has('benchmark')) window.history.replaceState(null, '', '/')
   }
-  if (mode === 'results' && reward?.unlocks[reward.revealIndex]) {
+  if (revealing()) {
     if (kind === 'wear' || kind === 'collect') {
-      if (kind === 'wear' && !series && !online) {
+      if (kind === 'wear' && !series && !online && reward.unlocks[reward.revealIndex]) {
         const id = reward.unlocks[reward.revealIndex].id
         choose(id)
         reward.equipped = id
@@ -588,6 +627,17 @@ function change(action) {
     start(trial && mode === 'results' ? 'trial' : 'quick')
     return
   }
+  if (kind === 'unlocked' && mode === 'results' && !online) {
+    if (key === 'cup' && reward.access.cup >= 0) {
+      selectedCup = reward.access.cup
+      change('races-cup')
+    } else if (reward.access.tracks.includes(+key) && trackOpen(career, +key)) {
+      settings.track = +key
+      save()
+      start(trial ? 'trial' : 'quick')
+    }
+    return
+  }
   if (kind === 'restart') {
     start(series ? 'cup' : trial ? 'trial' : 'quick', series)
     return
@@ -610,8 +660,9 @@ function change(action) {
     modeChoice = key || 'quick'
   }
   if (kind === 'type') modeChoice = key
-  if (kind === 'cup') selectedCup = +key
+  if (kind === 'cup' && cupOpen(career, +key, active)) selectedCup = +key
   if (kind === 'track') {
+    if (!trackOpen(career, +key)) return
     settings.track = +key
     save()
   }
@@ -787,7 +838,7 @@ document.addEventListener('visibilitychange', () => {
 })
 addEventListener('keydown', (e) => {
   if (layer.inert) return
-  if (mode === 'results' && reward?.unlocks[reward.revealIndex] && e.target.tagName !== 'BUTTON') {
+  if (revealing() && e.target.tagName !== 'BUTTON') {
     if (!e.repeat && ['Escape', 'Enter', 'Space'].includes(e.code)) {
       e.preventDefault()
       change('collect')
@@ -842,7 +893,7 @@ function renderUI() {
     }
   }
   if (mode === 'races') layer.innerHTML = ui.races(settings, career, modeChoice, selectedCup, active)
-  if (mode === 'stats') layer.innerHTML = ui.stats(settings, career, statsTab, history, cloud.status)
+  if (mode === 'stats') layer.innerHTML = ui.stats(settings, career, statsTab, history, cloud.status, active)
   if (mode === 'sync') layer.innerHTML = cloud.ui()
   if (mode === 'spectate') layer.innerHTML = ui.spectator(cars[focusIndex])
   if (mode === 'lobby' || mode === 'invited' || mode === 'host')
@@ -885,7 +936,7 @@ function renderUI() {
   } else if (mode === 'results') {
     layer.innerHTML = ui.results(cars, ranking, reward.best, reward, saved, series)
   }
-  if (mode === 'results' && reward?.unlocks[reward.revealIndex]) {
+  if (revealing()) {
     for (const el of layer.children) el.inert = true
     layer.insertAdjacentHTML('beforeend', ui.reveal(reward, reward.revealIndex, !series && !online))
     if (!ui.touch) layer.querySelector('.reveal button')?.focus({ preventScroll: true })
@@ -967,7 +1018,7 @@ function frame(now) {
     }
     hud()
   }
-  const unlocking = mode === 'results' && !!reward?.unlocks[reward.revealIndex]
+  const unlocking = revealing()
   if (mode === 'results' && !unlocking) {
     if (!podium && settings.sound && settings.music) podiumMusic()
     podium += dt
@@ -995,6 +1046,7 @@ function frame(now) {
       angle,
       count,
       preview,
+      concealed: mystery(career, preview),
       tryLook: mode === 'garage' ? tryLook : null,
       ranking: podiumGrid(),
       focusIndex,
@@ -1026,6 +1078,7 @@ async function boot() {
       career = data.career
       active = data.active || null
       selectedCup = active?.id ?? 0
+      checkSelection()
       bests = data.bests
       settings.character = data.character
       settings.looks = driverLooks(career, data.looks)

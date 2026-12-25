@@ -1,9 +1,10 @@
 import { driver } from './sim.js'
+import { mystery } from './career.js'
 // One sample every 12 simulation steps. Playback interpolates chassis position and heading.
 // Replay data stays separate from transferable progress so a full store cannot lose XP.
 const fields = ['d', 'x', 'yaw', 'steer', 'air', 'trick', 'hop', 'boost']
 const rate = 10
-export function recording(track, c) {
+export function recording(track, c, career) {
   const key = 'trial.v2.' + track
   let best = null
   try {
@@ -13,6 +14,10 @@ export function recording(track, c) {
     ghost = driver(0, best?.color || 0)
   ghost.character = best?.character ?? 0
   ghost.look = Math.min(3, Math.max(0, best?.look | 0))
+  if (career && mystery(career, ghost.character)) {
+    ghost.character = 0
+    ghost.look = 0
+  }
   return {
     get time() {
       return best?.time

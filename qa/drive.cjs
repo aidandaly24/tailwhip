@@ -97,10 +97,11 @@ const assert = require('node:assert/strict')
     await press('type-cup')
     assert.equal(await page.locator('.cup-row').count(), 3)
     await press('type-trial')
-    await press('track-4')
+    assert(await page.locator('[data-action="track-4"]').isDisabled())
+    await press('track-2')
     await press('launchsolo')
     const trial = await page.evaluate(() => [qa.track, qa.cars.length, qa.cars[0].exhaust, qa.ghost])
-    assert.deepEqual(trial, [4, 1, 1, null])
+    assert.deepEqual(trial, [2, 1, 1, null])
     await page.evaluate(() => qa.auto(true))
     assert.equal((await step(300)).mode, 'results')
     assert(await page.evaluate(() => qa.reward.ghostSaved))
@@ -115,7 +116,7 @@ const assert = require('node:assert/strict')
       await page.evaluate((d) => qa.ghost.d > d && qa.cars[0].v === 0, position),
       'Ghost should move independently of a parked player',
     )
-    console.log('passed garage unlock, mode selection, Orbital Speedway time trial and ghost playback')
+    console.log('passed garage unlock, mode selection, Coconut Coast time trial and ghost playback')
   } finally {
     await browser.close()
   }
