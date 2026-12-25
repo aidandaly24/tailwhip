@@ -3,6 +3,7 @@ import assert from 'node:assert/strict'
 import {
   profile,
   crew,
+  cups,
   cupOpen,
   trackOpen,
   trackOrder,
@@ -25,7 +26,7 @@ test('a fresh or multiplayer-only profile starts with one track and one cup', ()
       [0, 1, 2].filter((i) => cupOpen(p, i)),
       [0],
     )
-    for (const bad of [null, -1, 6, undefined, '1', 0.5, NaN]) {
+    for (const bad of [null, -1, 12, undefined, '1', 0.5, NaN]) {
       assert(!cupOpen(p, bad))
       assert(!trackOpen(p, bad))
     }
@@ -47,8 +48,11 @@ test('solo times open one track at a time in every mode, without repeat rewards'
   }
 })
 test('a podium earns the next championship and solo records persist across upgrades', () => {
-  const p = profile()
-  p.records[4][2] = 100
+  const old = profile()
+  old.records.length = 6
+  old.records[4][2] = 100
+  const p = saved(old).career
+  assert.equal(p.records[4][2], 100)
   assert(trackOpen(p, 4))
   assert(trackOpen(p, 5))
   assert(!trackOpen(p, 1))
@@ -58,7 +62,10 @@ test('a podium earns the next championship and solo records persist across upgra
     assert(!cupOpen(summit, 2))
     const afterdark = profile({ cups: [medal, medal] })
     assert.equal(raceUnlocks(summit, afterdark).cup, 2)
-    assert(trackOrder.every((id) => trackOpen(afterdark, id)))
+    assert.deepEqual(
+      trackOrder.filter((id) => trackOpen(saved(afterdark).career, id)),
+      [0, 2, 3, 1, 4, 5],
+    )
   }
 })
 test('an old advanced cup can resume with the same standings and no mystery CPU drivers', () => {
@@ -89,4 +96,47 @@ test('CPU drivers never spoil a secret, even when the player uses a secret drive
     assert(mystery(before, id))
     assert(!mystery(after, id))
   }
+})
+
+test('every championship has four exclusive circuits with a complete unlock path', () => {
+  assert.equal(cups.length, 3)
+  for (const c of cups) assert.equal(c.tracks.length, 4)
+  assert.deepEqual(
+    [...trackOrder].sort((a, b) => a - b),
+    Array.from({ length: 12 }, (_, i) => i),
+  )
+  const p = profile()
+  p.cups = [3, 3, 3]
+  assert.deepEqual(
+    trackOrder.filter((id) => trackOpen(saved(p).career, id)),
+    [0],
+  )
+})
+
+test('all 512 combinations of old medals and records keep their six-track access through cloud sync', () => {
+  const ids = [0, 2, 3, 1, 4, 5]
+  const schedules = [
+    [0, 2, 3, 1],
+    [1, 3, 4, 5],
+    [5, 2, 0, 4],
+  ]
+  for (let wins = 0; wins < 8; wins++)
+    for (let times = 0; times < 64; times++) {
+      const data = {
+        xp: 0,
+        races: 4,
+        cups: schedules.map((_, i) => Number(Boolean(wins & (1 << i)))),
+        records: ids.map((_, i) => [times & (1 << i) ? 100 : null]),
+      }
+      const old = 'GP2-' + btoa(JSON.stringify([data, 0, 0, [null, null, null], [0, 0, 0, 0], null]))
+      const migrated = decodeSave(old).career
+      const synced = saved(migrated).career
+      const played = (id) =>
+        data.records[id].some(Boolean) || schedules.some((tracks, i) => data.cups[i] && tracks.includes(id))
+      for (const [i, id] of ids.entries()) {
+        const open = i === 0 || played(id) || played(ids[i - 1])
+        assert.equal(trackOpen(migrated, id), open)
+        assert.equal(trackOpen(synced, id), open)
+      }
+    }
 })

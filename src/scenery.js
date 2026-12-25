@@ -1,3 +1,4 @@
+import { districts, buildObstacle, animateObstacle } from './districts.js'
 import * as T from 'three'
 import { pi, canvas, box, rod, torus, place, sphere, surface, combine } from './parts.js'
 import { courseId, L, road, hazards, hazardAt, branchWidth } from './courses.js'
@@ -26,8 +27,9 @@ export function scenery(c) {
   if (id === 3) forest(context)
   if (id === 4) space(context)
   if (id === 5) volcano(context)
-  if ([1, 2, 5].includes(id)) sea(context)
-  if (id === 0 || id === 3) highlands(context)
+  if (id >= 6) districts(context)
+  if ([1, 2, 5, 10].includes(id)) sea(context)
+  if ([0, 3, 6, 7, 8, 9].includes(id)) highlands(context)
   if (id === 0) resort(context)
   if (id === 2) marina(context)
   if (id === 3) glade(context)
@@ -44,7 +46,7 @@ function highlands({ scene, center, random, tree, plane, instance, grass, id, co
     nz = 80
   const ground = new T.PlaneGeometry(720, 640, nx, nz)
   ground.rotateX(-pi / 2)
-  ground.translate(135, 0, -30)
+  ground.translate(id === 6 || id === 8 ? -155 : 135, 0, -30)
   const { position, uv } = ground.attributes
   for (let i = 0; i < position.count; i++) {
     const x = position.getX(i),
@@ -70,6 +72,7 @@ function highlands({ scene, center, random, tree, plane, instance, grass, id, co
     position.setY(i, y)
     uv.setXY(i, x * 0.049, z * 0.049)
     if (
+      id < 6 &&
       d > 25 &&
       d < 140 &&
       random() < (id === 0 ? 0.57 : 0.37) &&
@@ -842,6 +845,7 @@ function sea({ scene, id, updates, compact }) {
      c+=.6*smoothstep(.754,.85,f);
      if(theme==5.)c=mix(vec3(.15,.007,.003),vec3(2.15,.15,.003),smoothstep(.18,.58,f))+vec3(2.5,.93,.016)*smoothstep(.55,.88,w2);
      if(theme==1.)c=.031*c+vec3(.02,.035,.17)*f+vec3(.435,.02,.27)*smoothstep(.72,.82,f);
+     if(theme==10.)c=vec3(.005,.06,.13)+vec3(.02,.29,.39)*f*f+vec3(.06,.72,.53)*smoothstep(.65,.85,f);
      gl_FragColor=vec4(c,1.);
     }`,
   })
@@ -850,7 +854,7 @@ function sea({ scene, id, updates, compact }) {
     new T.PlaneGeometry(1050, 1050, compact ? 38 : 90, compact ? 38 : 90),
     water,
     110,
-    lava ? -6 : id === 1 ? -2 : -1.13,
+    lava ? -6 : id === 1 || id === 10 ? -2 : -1.13,
     0,
     -pi / 2,
   )
@@ -1018,7 +1022,8 @@ function obstacles({ id, scene, prop, rock, dark, white, orange, plane, updates,
     stamp.scale.set(w, 3.28, 1)
     stamp.castShadow = false
     const sparks = []
-    if (id === 0) {
+    if (id >= 6) buildObstacle(id, moving, w, { dark, white, orange, hazard, heart, crust, field })
+    else if (id === 0) {
       sphere(moving, white, 0, 0, 0, 1.49, 1.49, 1.49, 16)
       for (let j = 0; j < 13; j++) {
         let a = j * 2.4,
@@ -1071,6 +1076,7 @@ function obstacles({ id, scene, prop, rock, dark, white, orange, plane, updates,
       if (!mount.visible) continue
       const { x, active, level, phase } = hazardAt(h, time)
       moving.position.set(x, 0, 0)
+      if (id >= 6) animateObstacle(id, moving, time, phase, level, x)
       icon.position.x = x
       icon.visible = active
       for (let i = 0; i < 2; i++) lamps[i].visible = active && Math.sin(time * 13 + pi * i) > -0.25

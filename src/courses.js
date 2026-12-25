@@ -124,6 +124,138 @@ const paths = [
     [16, 0, 126],
     [0, 0, 66],
   ],
+  [
+    [0, 0, 0],
+    [0, 0, -80],
+    [-30, 5, -137],
+    [-106, 16, -154],
+    [-137, 23, -104],
+    [-105, 20, -40],
+    [-151, 13, 3],
+    [-213, 10, -27],
+    [-237, 12, -123],
+    [-312, 15, -136],
+    [-357, 10, -72],
+    [-328, 2, 13],
+    [-251, -4, 74],
+    [-221, 0, 156],
+    [-154, 3, 157],
+    [-106, 3, 106],
+    [-46, 0, 126],
+    [-2, 0, 103],
+    [0, 0, 55],
+  ],
+  [
+    [0, 0, 0],
+    [0, 0, -77],
+    [45, 0, -120],
+    [200, 1, -120],
+    [245, 7, -174],
+    [314, 9, -165],
+    [325, 5, -99],
+    [292, 0, -41],
+    [182, -3, -32],
+    [152, -4, 11],
+    [188, 0, 53],
+    [308, 6, 60],
+    [349, 10, 106],
+    [319, 8, 163],
+    [122, 1, 161],
+    [67, 2, 112],
+    [10, 0, 104],
+    [0, 0, 65],
+  ],
+  [
+    [0, 0, 0],
+    [0, 0, -76],
+    [29, -7, -130],
+    [17, -14, -200],
+    [-41, -17, -214],
+    [-120, -12, -153],
+    [-109, -7, -69],
+    [-53, 3, -12],
+    [-67, 7, 48],
+    [-150, 8, 76],
+    [-219, 0, 45],
+    [-232, -8, -49],
+    [-282, -11, -74],
+    [-331, -7, -22],
+    [-306, 3, 69],
+    [-190, 12, 143],
+    [-96, 3, 134],
+    [-28, 0, 157],
+    [10, 0, 118],
+    [0, 0, 59],
+  ],
+  [
+    [0, 0, 0],
+    [0, 0, -81],
+    [64, 6, -150],
+    [180, 16, -186],
+    [232, 20, -144],
+    [196, 13, -84],
+    [115, 1, -71],
+    [90, -4, -8],
+    [141, -7, 17],
+    [237, -1, -17],
+    [306, 8, 15],
+    [326, 15, 104],
+    [271, 8, 157],
+    [218, 1, 120],
+    [160, 0, 86],
+    [116, 8, 128],
+    [100, 11, 196],
+    [37, 5, 212],
+    [-9, 0, 149],
+    [0, 0, 63],
+  ],
+  [
+    [0, 0, 0],
+    [0, 0, -68],
+    [-45, 4, -129],
+    [-19, 12, -188],
+    [85, 10, -209],
+    [128, 3, -144],
+    [78, 1, -77],
+    [114, 0, -17],
+    [181, 2, -25],
+    [223, 8, -108],
+    [295, 6, -90],
+    [337, 3, -23],
+    [301, 0, 60],
+    [340, 1, 138],
+    [282, 6, 189],
+    [207, 11, 147],
+    [158, 14, 65],
+    [93, 8, 79],
+    [41, 3, 176],
+    [-22, 1, 134],
+    [0, 0, 59],
+  ],
+  [
+    [0, 0, 0],
+    [0, 0, -80],
+    [-82, 11, -150],
+    [-139, 20, -127],
+    [-158, 25, -41],
+    [-115, 14, 35],
+    [-154, 2, 89],
+    [-231, -7, 75],
+    [-277, -12, -31],
+    [-241, -7, -120],
+    [-258, 5, -187],
+    [-338, 13, -197],
+    [-388, 21, -112],
+    [-376, 25, -11],
+    [-319, 15, 41],
+    [-294, 8, 132],
+    [-211, 2, 184],
+    [-126, 6, 154],
+    [-67, 11, 108],
+    [-20, 8, 129],
+    [24, 4, 99],
+    [0, 0, 43],
+  ],
 ]
 const routes = paths.map((points) => {
   const curve = new CatmullRomCurve3(
@@ -152,6 +284,12 @@ export const courses = [
   ['Wildwood', '#95da36', 'The hollow redwoods', 'Forest mist'],
   ['Orbital Speedway', '#46bbff', 'Low gravity', 'Meteor shower'],
   ['Volcano Run', '#ff4b1d', 'The caldera', 'Ashfall'],
+  ['Lantern Pass', '#ff758b', 'Festival switchbacks', 'Cherry blossoms'],
+  ['Gearworks', '#ffb736', 'The piston line', 'Furnace sparks'],
+  ['Midnight Reef', '#18efee', 'The glass trench', 'Bioluminescence'],
+  ['Redrock Rally', '#ff8647', 'Sandstone arches', 'Desert wind'],
+  ['Aurora Fjord', '#43ffb9', 'The icebreaker', 'Northern lights'],
+  ['Sky Regatta', '#ffce51', 'Balloon slalom', 'Cloudburst'],
 ].map(([name, accent, tagline, weather], id) => ({
   id,
   name,
@@ -167,10 +305,50 @@ export function selectCourse(id = 0) {
   courseId = entry.id
   samples = routes[courseId].samples
   L = entry.length
-  gates = [0.038, 0.184, 0.301, 0.425, 0.62, 0.794, 0.89].flatMap((f) =>
+  // Item lines sit before decisions. Boosts lead out of corners onto straights.
+  const [boxes, strips, danger, cuts] =
+    [
+      [
+        [0.036, 0.149, 0.315, 0.453, 0.59, 0.759, 0.914],
+        [0.121, 0.355, 0.534, 0.716, 0.959],
+        [0.199, 0.492, 0.843],
+        [0.16, 0.59],
+      ],
+      [
+        [0.04, 0.155, 0.293, 0.441, 0.549, 0.722, 0.902],
+        [0.115, 0.26, 0.39, 0.621, 0.944],
+        [0.212, 0.495, 0.783],
+        [0.192, 0.628],
+      ],
+      [
+        [0.033, 0.171, 0.299, 0.418, 0.584, 0.777, 0.903],
+        [0.129, 0.367, 0.469, 0.714, 0.965],
+        [0.211, 0.533, 0.831],
+        [0.188, 0.59],
+      ],
+      [
+        [0.036, 0.169, 0.291, 0.404, 0.584, 0.705, 0.892],
+        [0.132, 0.346, 0.555, 0.753, 0.951],
+        [0.23, 0.457, 0.851],
+        [0.187, 0.609],
+      ],
+      [
+        [0.041, 0.154, 0.272, 0.419, 0.568, 0.738, 0.919],
+        [0.13, 0.326, 0.484, 0.699, 0.964],
+        [0.223, 0.513, 0.799],
+        [0.177, 0.609],
+      ],
+      [
+        [0.034, 0.151, 0.299, 0.403, 0.62, 0.738, 0.917],
+        [0.116, 0.337, 0.511, 0.717, 0.947],
+        [0.21, 0.457, 0.849],
+        [0.164, 0.613],
+      ],
+    ][courseId - 6] || []
+  gates = (boxes || [0.038, 0.184, 0.301, 0.425, 0.62, 0.794, 0.89]).flatMap((f) =>
     [-4.65, -1.55, 1.55, 4.65].map((x) => ({ d: L * f, x })),
   )
-  pads = [0.14, 0.34, 0.55, 0.741, 0.935].map((f, i) => ({
+  pads = (strips || [0.14, 0.34, 0.55, 0.741, 0.935]).map((f, i) => ({
     d: L * f,
     x: [2.9, -2.7, 2.5, -2.6, 2.8][(i + courseId) % 5],
   }))
@@ -183,18 +361,38 @@ export function selectCourse(id = 0) {
     [0.817, -1],
     [0.096, 1],
     [0.8, -1],
+    [0.369, -1],
+    [0.858, 1],
+    [0.371, 1],
+    [0.786, -1],
+    [0.367, 1],
+    [0.785, -1],
   ][courseId]
   ramps = [{ d: L * position, x: side * 9.58, w: 4.72, side }]
   if (courseId === 2) ramps.push({ d: L * 0.373, x: -3.27, w: 4.9 })
   if (courseId === 4) ramps.push({ d: L * 0.579, x: 0, w: 11.6 })
-  hazards = [0.234, 0.502, 0.699].map((f, i) => ({
+  if (courseId === 11) ramps.push({ d: L * 0.555, x: 2.93, w: 5.3 })
+  hazards = (danger || [0.234, 0.502, 0.699]).map((f, i) => ({
     d: L * f,
     x: i % 2 ? -2 : 2,
-    w: [3.1, 4.9, 4.6, 3.35, 3.25, 3.35][courseId],
-    kind: ['avalanche', 'bridge', 'wave', 'log', 'plasma', 'lava'][courseId],
+    w: [3.1, 4.9, 4.6, 3.35, 3.25, 3.35, 3.2, 4.1, 3.45, 3.05, 3.7, 3.65][courseId],
+    kind: [
+      'avalanche',
+      'bridge',
+      'wave',
+      'log',
+      'plasma',
+      'lava',
+      'drum',
+      'press',
+      'jelly',
+      'tumbleweed',
+      'ice',
+      'balloon',
+    ][courseId],
     phase: i * 2.1,
   }))
-  shortcuts = [0.193, 0.637].map((f, i) => {
+  shortcuts = (cuts || [0.193, 0.637]).map((f, i) => {
     const start = f * L,
       end = start + Math.min(132, 0.1 * L)
     let angle = 0
@@ -205,16 +403,66 @@ export function selectCourse(id = 0) {
 }
 export function wetness(time = 0) {
   const cycle = 0.5 + 0.5 * Math.sin(time * 0.086 + courseId)
-  return [0.4 + 0.54 * cycle, 0.76 + 0.24 * cycle, 0.2 + 0.31 * cycle, 0.08 + 0.6 * cycle, 0, 0][courseId]
+  return [
+    0.4 + 0.54 * cycle,
+    0.76 + 0.24 * cycle,
+    0.2 + 0.31 * cycle,
+    0.08 + 0.6 * cycle,
+    0,
+    0,
+    0.25 + 0.5 * cycle,
+    0.09,
+    0.68 + 0.24 * cycle,
+    0,
+    0.55 + 0.33 * cycle,
+    0.16,
+  ][courseId]
 }
 export function hazardAt(h, elapsed) {
-  const t = h.phase + elapsed * [1.06, 0.72, 0.96, 0.85, 1.19, 1.02][courseId]
+  const t =
+    h.phase + elapsed * [1.06, 0.72, 0.96, 0.85, 1.19, 1.02, 0.95, 1.37, 0.77, 1.41, 1.08, 0.87][courseId]
   const wave = 0.5 + 0.5 * Math.sin(t)
-  const x = [5.25 * Math.sin(t), h.x * 1.48, h.x * 1.52, 4.37 * Math.sin(t), 4.95 * Math.cos(t), h.x * 1.33][
-    courseId
-  ]
+  let x
+  switch (h.kind) {
+    case 'avalanche':
+      x = 5.25 * Math.sin(t)
+      break
+    case 'bridge':
+      x = h.x * 1.48
+      break
+    case 'wave':
+      x = h.x * 1.52
+      break
+    case 'log':
+      x = 4.37 * Math.sin(t)
+      break
+    case 'plasma':
+      x = 4.95 * Math.cos(t)
+      break
+    case 'lava':
+      x = h.x * 1.33
+      break
+    case 'drum':
+      x = 4.8 * Math.sin(t)
+      break
+    case 'press':
+      x = h.x * 1.42
+      break
+    case 'jelly':
+      x = 4.5 * Math.sin(t)
+      break
+    case 'tumbleweed':
+      x = 5.25 * Math.cos(t)
+      break
+    case 'ice':
+      x = h.x * 1.56
+      break
+    case 'balloon':
+      x = 4.76 * Math.cos(t)
+      break
+  }
   const alpha = Math.min(1, Math.max(0, (wave - 0.11) * 1.8))
-  const level = courseId === 0 || courseId === 3 || courseId === 4 ? 1 : alpha * alpha * (3 - 2 * alpha)
+  const level = [0, 3, 4, 6, 8, 9, 11].includes(courseId) ? 1 : alpha * alpha * (3 - 2 * alpha)
   return { x, w: h.w, active: level > 0.27, level, phase: t }
 }
 export function jumpWidth(d, side) {

@@ -87,7 +87,7 @@ function build(scene, prev) {
     red = surface(id ? spec.accent : 0xf4280b, 0.49),
     white = surface(0xf4f3e9, 0.56),
     orange = surface(spec.accent, 0.36)
-  if (id === 1 || id === 4 || id === 5) {
+  if ([1, 4, 5, 7, 8, 10].includes(id)) {
     orange.emissive.set(spec.accent)
     orange.emissiveIntensity = 1.4
   }
@@ -98,7 +98,20 @@ function build(scene, prev) {
     label(
       spec.name.toUpperCase(),
       '#ffffff',
-      ['#e33607', '#7e119a', '#008888', '#015c46', '#1348ab', '#ba3007'][id],
+      [
+        '#e33607',
+        '#7e119a',
+        '#008888',
+        '#015c46',
+        '#1348ab',
+        '#ba3007',
+        '#b12743',
+        '#ad5102',
+        '#155a88',
+        '#b94810',
+        '#164899',
+        '#276cbe',
+      ][id],
     ),
   ]
   const asphalt = prev.asphalt || surface(0x4c4d50, 0.86, 0, { side: T.DoubleSide })
@@ -233,7 +246,7 @@ function build(scene, prev) {
       1,
       (i) => (i % 2 ? red.color : white.color),
     )
-    if (id !== 4)
+    if (id !== 4 && id !== 11)
       strip(
         grass,
         pts([
@@ -244,7 +257,7 @@ function build(scene, prev) {
                 [18, -1.5],
                 [29, -8],
               ]
-            : id === 1 || id === 5
+            : [1, 5, 10].includes(id)
               ? [
                   [9, -0.12],
                   [11, -7],
@@ -347,7 +360,22 @@ function build(scene, prev) {
   const flag = label(
     ' TAILWHIP ',
     '#fff',
-    id ? ['', '#b312a6', '#008781', '#207537', '#093e97', '#c63905'][id] : '#ff3e07',
+    id
+      ? [
+          '',
+          '#b312a6',
+          '#008781',
+          '#207537',
+          '#093e97',
+          '#c63905',
+          '#c41d47',
+          '#aa4c00',
+          '#186cad',
+          '#ae370e',
+          '#134ca0',
+          '#2354b4',
+        ][id]
+      : '#ff3e07',
   )
   const arrow = surface(0xffffff, 0.41, 0.08, {
     side: T.DoubleSide,
@@ -561,8 +589,13 @@ function build(scene, prev) {
       geo.setAttribute('uv', new T.Float32BufferAttribute(uv, 2))
       geo.setIndex(index)
       geo.computeVertexNormals()
-      const infield = (id === 4 || id === 5 ? rock : grass).clone()
-      infield.color.set([0x9ee04b, 0x438f91, 0xd7df67, 0x98d747, 0x779af8, 0x963821][id])
+      const infield = (id >= 4 ? rock : grass).clone()
+      infield.color.set(
+        [
+          0x9ee04b, 0x438f91, 0xd7df67, 0x98d747, 0x779af8, 0x963821, 0x914051, 0x8f6237, 0x369abb, 0xff9c54,
+          0xb5fbff, 0x588baa,
+        ][id],
+      )
       infield.userData.infield = id
       infield.side = T.DoubleSide
       place(world, geo, infield).castShadow = false

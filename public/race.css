@@ -87,7 +87,7 @@
   inset: 0;
   background:
     linear-gradient(0deg, #050912ed, transparent 88%),
-    url(/routes.jpg) center var(--photo) / 100% 600%;
+    var(--photo) no-repeat;
   z-index: -1;
   transition: transform 0.35s;
 }
@@ -634,7 +634,7 @@ details small {
     width: min(94vw, 740px);
   }
   .routes {
-    grid-template-columns: repeat(3, 1fr);
+    grid-template-columns: repeat(4, minmax(0, 1fr));
   }
   .route {
     height: 74px;

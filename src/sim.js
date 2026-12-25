@@ -407,6 +407,12 @@ function events(c, last, elapsed, notify, cars) {
             log: 'Timber!',
             plasma: 'Plasma!',
             lava: 'Lava!',
+            drum: 'Rolling drum!',
+            press: 'Crushed!',
+            jelly: 'Stung!',
+            tumbleweed: 'Tumbleweed!',
+            ice: 'Ice spike!',
+            balloon: 'Balloon strike!',
           }[h.kind]
       }
     }

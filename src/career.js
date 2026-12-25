@@ -13,18 +13,34 @@ export const crew = [
 export const prizes = [15, 12, 10, 8, 6, 4, 2, 1]
 export const cups = [
   { name: 'Summit Cup', tracks: [0, 2, 3, 1] },
-  { name: 'Afterdark Cup', tracks: [1, 3, 4, 5] },
-  { name: 'Horizon Cup', tracks: [5, 2, 0, 4] },
+  { name: 'Afterdark Cup', tracks: [6, 7, 8, 4] },
+  { name: 'Horizon Cup', tracks: [9, 10, 11, 5] },
 ]
-// The first four tracks follow the Summit Cup. A race record survives difficulty
-// changes, so the same unlocks apply to quick races, trials and championships.
-export const trackOrder = [0, 2, 3, 1, 4, 5]
+// Stable course IDs key local ghosts, cloud records and room votes.
+export const trackOrder = cups.flatMap((cup) => cup.tracks)
 export function trackOpen(p, id) {
   const index = trackOrder.indexOf(id)
   if (index < 0) return false
-  const finished = (track) =>
-    p.records[track].some(Boolean) || cups.some((cup, i) => p.cups[i] && cup.tracks.includes(track))
-  return index === 0 || finished(id) || finished(trackOrder[index - 1])
+  return (
+    index === 0 ||
+    !!(p.legacyTracks & (1 << id)) ||
+    p.records[id].some(Boolean) ||
+    p.records[trackOrder[index - 1]].some(Boolean)
+  )
+}
+// Old saves awarded access for medals as well as times. Carry those exact
+// six-course entitlements forward without fabricating times for the new tracks.
+function previousUnlocks(data) {
+  if (data?.records?.length > 6) return n(data.legacyTracks, 63)
+  const order = [0, 2, 3, 1, 4, 5]
+  const old = [order.slice(0, 4), [1, 3, 4, 5], [5, 2, 0, 4]]
+  const finished = (id) =>
+    (Array.isArray(data?.records?.[id]) &&
+      data.records[id].some((t) => Number.isFinite(t) && t > 0 && t < 86400)) ||
+    old.some((tracks, i) => n(data?.cups?.[i]) && tracks.includes(id))
+  let mask = 0
+  for (const [i, id] of order.entries()) if (i && (finished(id) || finished(order[i - 1]))) mask |= 1 << id
+  return mask
 }
 export function cupOpen(p, id, active = null) {
   if (!Number.isInteger(id) || !cups[id]) return false
@@ -141,7 +157,9 @@ const n = (v, max = 1e8) => (Number.isSafeInteger(v) && v > 0 ? Math.min(max, v)
 const array = (v, len, cap) => Array.from({ length: len }, (_, i) => n(v?.[i], cap))
 const period = (g) => ({ id: n(g?.id), n: n(g?.n) })
 export function profile(data = {}) {
+  const legacyTracks = previousUnlocks(data)
   return {
+    ...(legacyTracks ? { legacyTracks } : {}),
     xp: n(data?.xp),
     races: n(data?.races),
     stars: array(data?.stars, 10, 3),
@@ -150,7 +168,7 @@ export function profile(data = {}) {
     aerial: data?.aerial === true,
     daily: period(data?.daily),
     weekly: period(data?.weekly),
-    records: Array.from({ length: 6 }, (_, i) =>
+    records: Array.from({ length: trackOrder.length }, (_, i) =>
       Array.from({ length: 4 }, (_, j) => {
         const t = data?.records?.[i]?.[j]
         return Number.isFinite(t) && t > 0 && t < 86400 ? t : null
@@ -241,7 +259,6 @@ export function settle(before, car, rank, online, job = challenge(before), optio
 export function encodeSave(p, s, bests, active = null) {
   const equipped = Object.keys(parts).map((k) => s[k] || 0)
   const looks = driverLooks(p, s.looks)
-  // Preserve byte-for-byte equality with existing linked saves until a style changes.
   const data = [profile(p), s.character, s.color, bests, equipped, active]
   if (looks.some(Boolean)) data.push(looks)
   return 'GP2-' + btoa(JSON.stringify(data))

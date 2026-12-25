@@ -3,7 +3,7 @@ import assert from 'node:assert/strict'
 import * as T from 'three'
 import { advance, cpu, driver, collide } from '../src/sim.js'
 import { powerTick, strike, netFields } from '../src/items.js'
-import { L, selectCourse, ramps, shortcuts, hazards, hazardAt } from '../src/courses.js'
+import { courses, L, selectCourse, ramps, shortcuts, hazards, hazardAt } from '../src/courses.js'
 import { weapons } from '../src/weapons.js'
 
 const dt = 1 / 120,
@@ -20,8 +20,8 @@ function cast(c, cars, item) {
   powerTick(c, { use: true }, dt, cars, silent)
 }
 
-test('all six circuits require steering, recover from a rail, and support item-free time trials', () => {
-  for (let course = 0; course < 6; course++) {
+test('all circuits require steering, recover from a rail, and support item-free time trials', () => {
+  for (let course = 0; course < courses.length; course++) {
     selectCourse(course)
     for (const touch of [false, true]) {
       const c = driver(0, 0, 5)

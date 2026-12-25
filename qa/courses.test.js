@@ -18,7 +18,7 @@ import {
   wetness,
 } from '../src/courses.js'
 
-test('six distinct connected loops, unique sectors and lane geometry', () => {
+test('twelve distinct connected loops, unique sectors and lane geometry', () => {
   const shapes = new Set()
   try {
     for (const course of courses) {
@@ -50,7 +50,7 @@ test('six distinct connected loops, unique sectors and lane geometry', () => {
         assert.deepEqual(limits(start + 8), limits(start + 8 + L))
       }
     }
-    assert.equal(shapes.size, 6)
+    assert.equal(shapes.size, 12)
   } finally {
     selectCourse(0)
   }
@@ -65,7 +65,7 @@ test('weather, jumps, pickups and dynamic hazards match the selected loop', () =
         assert(Math.abs(entry.x) < 6)
       }
       assert.equal(gates.length, 28)
-      assert.equal(ramps.length, [2, 4].includes(courseId) ? 2 : 1)
+      assert.equal(ramps.length, [2, 4, 11].includes(courseId) ? 2 : 1)
       assert.equal(ramps.filter((r) => r.side).length, 1)
       for (const r of ramps) {
         assert(r.d > 0 && r.d < L)
@@ -95,7 +95,7 @@ test('weather, jumps, pickups and dynamic hazards match the selected loop', () =
         assert(samples.some((s) => s.level !== samples[0].level || s.x !== samples[0].x))
       }
     }
-    assert.equal(themes.size, 6)
+    assert.equal(themes.size, 12)
   } finally {
     selectCourse(0)
   }

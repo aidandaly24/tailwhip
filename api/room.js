@@ -1,3 +1,4 @@
+import { trackOrder } from '../src/career.js'
 import http from 'node:http'
 
 import { WebSocketServer } from 'ws'
@@ -112,10 +113,10 @@ function cleanBots(a) {
     .filter((k) => k && slots.includes(k.slot) && k.slot > 0 && clean(k.state))
     .map(({ slot, state }) => ({ slot, state }))
 }
-const pick = (x, hi = 5) => Math.max(0, Math.min(hi, x | 0))
+const pick = (x, hi = trackOrder.length - 1) => Math.max(0, Math.min(hi, x | 0))
 const kit = (m) => Array.from({ length: m?.[4] ? 5 : 4 }, (_, i) => pick(m?.[i], 3))
 function vote(grid) {
-  const counts = Array(6).fill(0)
+  const counts = Array(trackOrder.length).fill(0)
   for (const p of grid) if (!p.bot) counts[p.vote]++
   return grid.find((p) => !p.bot && counts[p.vote] === Math.max(...counts)).vote
 }

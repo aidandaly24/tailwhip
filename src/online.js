@@ -1,6 +1,6 @@
 import { standings, roomOrder } from './scores.js'
 import { courses } from './courses.js'
-import { prizes } from './career.js'
+import { prizes, trackOrder } from './career.js'
 import { netFields, reel, strike, shotSpeed } from './items.js'
 import { crew } from './career.js'
 import { btn, panel, icon, face, safeName } from './ui.js'
@@ -114,7 +114,8 @@ export function onlineUI(room, phase, cars, extra = '', nickname = '', boardTab 
   if (phase === 'results') return raceBoard(room, cars, extra, boardTab)
   const score = standings(room)
   const counts = courses.map((c) => room.members.filter((m) => m.vote === c.id).length)
-  const votes = courses
+  const votes = trackOrder
+    .map((id) => courses[id])
     .map(
       (c) =>
         '<button class="vote ' +

@@ -96,16 +96,17 @@ async function checkSocket(bots) {
   }
 }
 try {
-  const a = await send(host, 'create', { vote: 0, character: 9 })
+  const a = await send(host, 'create', { vote: 11, character: 9 })
   assert.equal(a.slot, 0)
   assert.equal(a.fill, true)
-  const b = await send(guest, 'join', { vote: 2, character: 8 })
+  const b = await send(guest, 'join', { vote: 8, character: 8 })
   assert.equal(b.slot, 1)
-  assert.equal(b.course, 0)
+  assert.equal(b.course, 11)
   const rejected = await send(guest, 'sync', { fill: false })
   assert.equal(rejected.fill, true)
   const first = await send(host, 'start', { expected: [0, 1] })
   record(first)
+  assert.equal(first.course, 11)
   assert(epoch > 0)
   assert.equal(first.grid.length, 8)
   assert.equal(first.members.length, 2)
@@ -179,9 +180,7 @@ try {
     [101, 102, 105, 106, 107, 108, 109, 110],
   )
   console.log('Pass: bot results survive omitted bundles in both heartbeat and lobby reset.')
-  console.log(
-    'Pass: bot points, same-course rematch, stale reset ignored, bot fill off/on, legacy frames.',
-  )
+  console.log('Pass: bot points, same-course rematch, stale reset ignored, bot fill off/on, legacy frames.')
 } finally {
   await send(guest, 'leave').catch(() => {})
   await send(host, 'leave').catch(() => {})

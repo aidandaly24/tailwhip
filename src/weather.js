@@ -11,6 +11,12 @@ const climates = [
   [0xa4c8a9, 0x61733f, 0.86, 0xffdf8a, 3.7, 0x64795d, 0.012, 0.69, 0xa6a091, 0x85b847, 0x9fa57b],
   [0x87afff, 0x5453a6, 1.03, 0xcadfff, 2.26, 0x171644, 0.0031, 0.48, 0x68739c, 0x41428b, 0x7790c5],
   [0xc6789a, 0xff5824, 0.85, 0xff9561, 3.25, 0x53272c, 0.0037, 0.61, 0xad8e89, 0x452d37, 0x604d54],
+  [0xbaa3ff, 0xba6375, 1.05, 0xffae73, 2.46, 0x8b516d, 0.008, 0.62, 0xac93a5, 0x583a54, 0x847496],
+  [0xffc490, 0xd0724c, 0.89, 0xffae49, 2.85, 0xa26644, 0.009, 0.54, 0x907f70, 0x664b37, 0x786452],
+  [0x56e9ff, 0x466bd8, 1.34, 0x6efff9, 2.65, 0x035574, 0.013, 0.62, 0x7abfcb, 0x337484, 0x466686],
+  [0xa8d7ff, 0xffb57e, 0.99, 0xffd6a4, 4.38, 0xe79d70, 0.005, 0.88, 0xcbac9c, 0xffb265, 0xd67d55],
+  [0x7ddcff, 0x6567ff, 1.22, 0xbddfff, 2.63, 0x154961, 0.0058, 0.65, 0xa0c4f5, 0xd6faff, 0xa6e7ff],
+  [0xa9eaff, 0xffdabc, 0.92, 0xffefd6, 3.63, 0x62aff0, 0.0046, 1, 0xdddbe4, 0x94d67c, 0xbda199],
 ]
 export function tune({ scene, sky, sun, track }, dome, clock) {
   const [hem, earth, intensity, light, power, haze, density, environment, road, grass, rock] =
@@ -91,6 +97,45 @@ void main(){
  c=mix(c,vec3(.026,.21,.52),smoothstep(.87,1.03,t))*1.24;
  if(theme==4.){
    c=cosmos(v);
+ }else if(theme>=6.){
+   float y=max(v.y,0.);
+   float haze=exp(-5.*y);
+   vec2 sky=v.xz/(.16+y);
+   if(theme==6.){
+     c=mix(vec3(.085,.021,.25),vec3(1.46,.38,.19),haze);
+     c+=vec3(.63,.046,.136)*smoothstep(.33,.8,noise2(sky*vec2(.8,2.5)+clock*.012))*haze;
+     c+=vec3(1.,.51,.36)*(2.8*pow(sun,70.)+6.*smoothstep(.993,.994,sun));
+     c+=stars(sky*67.)*.33*y;
+   }else if(theme==7.){
+     float smoke=noise2(sky*1.8+clock*.05)*.65+noise2(sky*5.-clock*.021)*.35;
+     c=mix(vec3(.025,.038,.07),vec3(.86,.30,.035),haze)*(.4+smoke);
+     c+=vec3(1.,.38,.081)*pow(sun,28.)*(1.-smoke);
+   }else if(theme==8.){
+     float rays=noise2(vec2(u*125.+clock*.08,y*1.6))+noise2(vec2(u*39.-clock*.04,y));
+     float ripples=noise2(sky*8.+clock*.13)+noise2(sky*16.-clock*.15);
+     c=mix(vec3(.001,.019,.066),vec3(.01,.62,.74),smoothstep(.03,.95,y)*(.32+.5*ripples));
+     c+=vec3(.02,.26,.3)*rays*rays*(.19+sun*sun)*smoothstep(.0,.25,y);
+   }else if(theme==9.){
+     c=mix(vec3(.045,.32,.72),vec3(1.6,.91,.47),haze);
+     c+=vec3(.8,.6,.43)*smoothstep(.6,.95,noise2(sky*vec2(.8,5.)+clock*.018))*.46;
+     c+=vec3(1.,.79,.46)*(1.8*pow(sun,23.)+14.*pow(sun,2600.));
+   }else if(theme==10.){
+     c=vec3(.002,.009,.057)+vec3(.037,.13,.21)*haze+stars(sky*68.)*.73;
+     float a=atan(v.x,v.z);
+     for(int j=0;j<2;j++){
+       float p=a*3.+float(j)*2.+clock*.048;
+       float wave=.22+.09*sin(p)+.048*sin(p*3.+clock*.14)+.22*float(j);
+       float band=y-wave;
+       float striae=.58+.28*sin(p*21.)+.12*sin(p*67.);
+       vec3 aurora=mix(vec3(.02,1.57,.64),vec3(.46,.08,1.06),smoothstep(.0,.29,band));
+       c+=aurora*striae*exp(-7.*max(0.,band))*smoothstep(-.054,.012,band);
+     }
+   }else{
+     c=mix(vec3(.009,.168,.56),vec3(.19,.74,1.27),exp(-6.2*y));
+     float puffs=noise2(sky*2.+clock*.033)+.35*noise2(sky*6.+clock*.055);
+     c=mix(c,vec3(1.25,1.4,1.6),smoothstep(.79,1.12,puffs));
+     c+=vec3(1.,.86,.64)*(1.4*pow(sun,35.)+11.*pow(sun,3200.));
+   }
  }else{
    if(theme==1.){
     c=vec3(.006,.013,.073)+vec3(.23,.027,.22)*pow(1.-abs(v.y),12.)+c*.049;
@@ -116,6 +161,12 @@ const systems = [
   [455, 0xeaff83, 0.26, 0.047, 0.81],
   [260, 0x9deaff, 3.1, 0.064, 0.75],
   [670, 0xff7626, -2.38, 0.064, 0.8],
+  [645, 0xff97bd, 1.6, 0.12, 0.9],
+  [430, 0xff9924, -2.12, 0.069, 0.83],
+  [710, 0x73faff, -1.41, 0.083, 0.68],
+  [290, 0xffd470, 0.42, 0.055, 0.5],
+  [970, 0xb9feff, 1.6, 0.078, 0.78],
+  [285, 0xfff7da, 1.11, 0.061, 0.56],
 ]
 export function atmosphere(scene, compact = false) {
   const id = courseId,
@@ -153,7 +204,7 @@ export function atmosphere(scene, compact = false) {
         size: size * 1.37,
         sizeAttenuation: true,
       })
-  if (id === 5 || id === 3) material.color.multiplyScalar(2.45)
+  if ([3, 5, 6, 7, 8, 10].includes(id)) material.color.multiplyScalar(2.45)
   const weather = trails ? new T.LineSegments(geo, material) : new T.Points(geo, material)
   weather.frustumCulled = false
   scene.add(weather)

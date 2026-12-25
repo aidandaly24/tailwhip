@@ -21,7 +21,7 @@
 
 Time your revs during the countdown for a launch boost. Mobile auto-acceleration works even when you skip REV.
 
-Steer into a bend and hold Drift. Keep steering to tighten the line, ease off to maintain the slide or steer against it to swing wider. The kart keeps its original drift direction when you countersteer. Watch the sparks and the three bars. Release on blue, orange or violet for progressively stronger boosts. Time a hop to clear a trap or break a seeker's line. Follow closely behind a moving kart to catch its slipstream. Orange strips accelerate the kart. Green arrows mark two faster routes per circuit. Follow AIR signs to an optional jump off the racing line on each circuit. Coconut Coast and Orbital Speedway also have a jump on the road.
+Steer into a bend and hold Drift. Keep steering to tighten the line, ease off to maintain the slide or steer against it to swing wider. The kart keeps its original drift direction when you countersteer. Watch the sparks and the three bars. Release on blue, orange or violet for progressively stronger boosts. Time a hop to clear a trap or break a seeker's line. Follow closely behind a moving kart to catch its slipstream. Orange strips accelerate the kart. Green arrows mark two faster routes per circuit. Follow AIR signs to an optional jump off the racing line on each circuit. Coconut Coast, Orbital Speedway and Sky Regatta also have a jump on the road.
 
 ## Race modes
 
@@ -31,11 +31,21 @@ Quick Race and Grand Prix offer Easy, Sport and Pro. Each cup awards 15, 12, 10,
 
 ### Unlock tracks and cups
 
-Start with Alpine GP and the Summit Cup. Finish a track in Quick Race, Time Trial or Grand Prix to open the next one. Any finishing position counts. The track order is Alpine GP → Coconut Coast → Wildwood → Neon Harbor → Orbital Speedway → Volcano Run.
+Start with Alpine GP and the Summit Cup. Finish a track in Quick Race, Time Trial or Grand Prix to open the next one. Any finishing position counts. Each Grand Prix has four exclusive courses. Quick Race and Time Trial follow the same order across all twelve.
+
+| Cup | Round 1 | Round 2 | Round 3 | Round 4 |
+| --- | --- | --- | --- | --- |
+| Summit | Alpine GP | Coconut Coast | Wildwood | Neon Harbor |
+| Afterdark | Lantern Pass | Gearworks | Midnight Reef | Orbital Speedway |
+| Horizon | Redrock Rally | Aurora Fjord | Sky Regatta | Volcano Run |
+
+![Afterdark’s Lantern Pass, Gearworks and Midnight Reef above Horizon’s Redrock Rally, Aurora Fjord and Sky Regatta](public/grand-prix.jpg)
+
+In Afterdark, dodge rolling festival drums, time your line through the piston presses and watch the drifting jellyfish on the dive into Midnight Reef. Horizon brings fast sandstone canyons, ice spikes that rise from the fjord and a high-altitude balloon slalom.
 
 Finish in the top three **overall** in Summit Cup to open Afterdark Cup. A top-three finish in Afterdark opens Horizon Cup. Easy, Sport and Pro all count. Each locked entry shows its requirement. The podium lists new unlocks. After a standalone race you can jump straight into your new track.
 
-Previous solo records, cup medals and ongoing cups count. Friends can vote for any circuit in a private room, regardless of solo progress. Private races still award XP and driver progress.
+Existing saves keep their unlocked tracks, best times, medals and points. Resuming an older cup puts you in the same round on the new schedule. Friends can vote for any circuit in a private room, regardless of solo progress. Private races still award XP and driver progress.
 
 ## Garage and rewards
 

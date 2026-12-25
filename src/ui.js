@@ -570,21 +570,32 @@ export const safeName = (str) =>
 const trackGoal = (id) => 'Finish ' + courses[trackOrder[trackOrder.indexOf(id) - 1]].name
 const cupGoal = (id) => 'Top 3 in ' + cups[id - 1].name
 function coursePhoto(id) {
-  return `--tone:${courses[id].accent};--photo:${id * 20}%`
+  const image =
+    id < 6
+      ? `url(/routes.jpg) center ${id * 20}% / 100% 600%`
+      : `url(/grand-prix.jpg) ${(id % 3) * 50}% ${id < 9 ? 0 : 100}% / 300% 200%`
+  return `--tone:${courses[id].accent};--photo:${image}`
 }
-export function races(s, p, type, selected, active) {
+export function races(s, p, type, selected, active, page = 0) {
   const cup = type === 'cup',
     trial = type === 'trial'
   const nav = tabs('type', { quick: 'Quick race', cup: 'Grand Prix', trial: 'Time trial' }, type)
   const available = cup
     ? cups.filter((_, i) => cupOpen(p, i, active)).length
     : trackOrder.filter((id) => trackOpen(p, id)).length
+  const tabsByCup = cups
+    .map((c, i) => {
+      const count = c.tracks.filter((id) => trackOpen(p, id)).length
+      return `<button data-action="page-${i}" aria-label="${c.name}, ${count} of 4 tracks unlocked" aria-pressed="${page === i}">${c.name.replace(' Cup', '')}<i>${count}/4</i></button>`
+    })
+    .join('')
+  const browsingLocked = !cup && !cups[page].tracks.some((id) => trackOpen(p, id))
   const cards = trackOrder
     .map((id) => {
       const k = courses[id],
         open = trackOpen(p, id)
       const best = p.records[id][trial ? 3 : s.level]
-      return `<button class="route" data-action="track-${id}" style="${coursePhoto(id)}" aria-pressed="${s.track === id}" ${open ? '' : 'disabled'}>
+      return `<button class="route" ${cups[page].tracks.includes(id) ? '' : 'hidden'} data-action="track-${id}" style="${coursePhoto(id)}" aria-pressed="${s.track === id}" ${open ? '' : 'disabled'}>
     ${!open ? '<i class="padlock">' + icon('lock') + '</i>' : id !== 0 && !p.records[id].some(Boolean) ? '<em class="new-route">New</em>' : ''}
     <b>${k.name}</b><small>${open ? (best ? clock(best) + ' · ' : '') + (k.length / 1000).toFixed(2) + ' km' : trackGoal(id)}</small></button>`
     })
@@ -602,7 +613,13 @@ export function races(s, p, type, selected, active) {
   return panel(
     'Solo race',
     nav +
-      (cup ? trophy : '<div class="routes">' + cards + '</div>') +
+      (cup
+        ? trophy
+        : '<div class="track-pages" role="group" aria-label="Browse tracks by cup">' +
+          tabsByCup +
+          '</div><div class="routes">' +
+          cards +
+          '</div>') +
       (trial
         ? '<p>Three laps. No rivals or pickups. Beat your best time to save a new ghost on this device.</p>'
         : '<div class="difficulty"><span>Rivals</span>' +
@@ -611,14 +628,20 @@ export function races(s, p, type, selected, active) {
       (cup && active
         ? btn('continue', 'Resume ' + cups[active.id].name + ' · ' + (active.round + 1) + '/4', 'play', true)
         : '') +
-      btn(
-        'launchsolo',
-        cup
-          ? (active ? 'Replace cup with ' : 'Start ') + cups[selected].name
-          : 'Race ' + courses[s.track].name,
-        'flag',
-        !cup || !active,
-      ) +
+      (browsingLocked
+        ? btn(
+            'returnpage-' + cups.findIndex((c) => c.tracks.includes(s.track)),
+            'Back to ' + courses[s.track].name,
+            'left',
+          )
+        : btn(
+            'launchsolo',
+            cup
+              ? (active ? 'Replace cup with ' : 'Start ') + cups[selected].name
+              : 'Race ' + courses[s.track].name,
+            'flag',
+            !cup || !active,
+          )) +
       '<button class="textbtn" data-action="home">Back to menu</button>',
     crew[s.character].name +
       ' · ' +

@@ -81,6 +81,7 @@ let active = loadCup(existing?.active),
   history = existing?.history || [],
   series = null,
   modeChoice = 'quick',
+  trackPage = 0,
   selectedCup = active?.id ?? 0,
   garageTab = 'look',
   tryLook = null,
@@ -658,8 +659,18 @@ function change(action) {
     mode = 'races'
     preview = null
     modeChoice = key || 'quick'
+    trackPage = Math.max(
+      0,
+      cups.findIndex((c) => c.tracks.includes(settings.track)),
+    )
   }
   if (kind === 'type') modeChoice = key
+  if ((kind === 'page' || kind === 'returnpage') && cups[+key]) {
+    trackPage = +key
+    const list = cups[trackPage].tracks
+    const open = list.find((id) => trackOpen(career, id))
+    if (open !== undefined && !list.includes(settings.track)) settings.track = open
+  }
   if (kind === 'cup' && cupOpen(career, +key, active)) selectedCup = +key
   if (kind === 'track') {
     if (!trackOpen(career, +key)) return
@@ -892,11 +903,13 @@ function renderUI() {
         rail.scrollLeft = selected.offsetLeft - rail.clientWidth / 2 + selected.offsetWidth / 2
     }
   }
-  if (mode === 'races') layer.innerHTML = ui.races(settings, career, modeChoice, selectedCup, active)
+  if (mode === 'races')
+    layer.innerHTML = ui.races(settings, career, modeChoice, selectedCup, active, trackPage)
   if (mode === 'stats') layer.innerHTML = ui.stats(settings, career, statsTab, history, cloud.status, active)
   if (mode === 'sync') layer.innerHTML = cloud.ui()
   if (mode === 'spectate') layer.innerHTML = ui.spectator(cars[focusIndex])
-  if (mode === 'lobby' || mode === 'invited' || mode === 'host')
+  if (mode === 'lobby' || mode === 'invited' || mode === 'host') {
+    const scroll = layer.querySelector('.panel:has(.votes)')?.scrollTop
     layer.innerHTML = onlineUI(
       online,
       mode,
@@ -904,6 +917,8 @@ function renderUI() {
       mode === 'invited' || mode === 'host' ? ui.roster(settings, career, preview) : '',
       racingName ?? settings.nickname,
     )
+    if (scroll && layer.querySelector('.votes')) layer.querySelector('.panel').scrollTop = scroll
+  }
   if (mode === 'controls') layer.innerHTML = ui.controls()
   if (mode === 'settings') layer.innerHTML = ui.prefs(settings)
   if (mode === 'race') {
@@ -1164,6 +1179,13 @@ async function boot() {
   loader.remove()
   layer.inert = false
   document.body.dataset.ready = '1'
+  // Decode previews after the first frame so paging between cups stays instant.
+  for (const src of ['/routes.jpg', '/grand-prix.jpg']) {
+    const preview = new Image()
+    preview.fetchPriority = 'low'
+    preview.src = src
+    preview.decode().catch(() => {})
+  }
   if (mode === 'home' && query.get('benchmark') === '1') change('benchmark')
   else if (mode === 'home') cloud.resume()
 }

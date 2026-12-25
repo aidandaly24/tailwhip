@@ -46,11 +46,23 @@ const assert = require('node:assert/strict')
     const wait = (p, k) => p.locator('[data-action="' + k + '"]').waitFor()
     const stored = (p, num) =>
       p.waitForFunction((n) => JSON.parse(localStorage.tailwhipAccountV2 || '{}').revision === n, num)
+    // A pre-expansion medal unlocks Afterdark. Its new races must survive
+    // a full sync and resume across two independent devices.
+    await a.evaluate(() => {
+      const save = JSON.parse(localStorage.apexCareerV1)
+      save.career.cups[0] = 1
+      save.career.records.length = 6
+      localStorage.apexCareerV1 = JSON.stringify(save)
+    })
+    await a.reload()
+    await a.waitForSelector('body[data-ready]', { state: 'attached' })
     await click(a, 'garage')
     await click(a, 'look-1')
     await click(a, 'home')
     await click(a, 'races-cup')
+    await click(a, 'cup-1')
     await click(a, 'launchsolo')
+    assert.equal(await a.evaluate(() => qa.track), 6)
     await a.evaluate(() => {
       qa.auto()
       qa.step(290, 0)
@@ -92,6 +104,8 @@ const assert = require('node:assert/strict')
     await click(b, 'races-cup')
     await click(b, 'continue')
     assert.equal(await b.evaluate(() => qa.series.round), 1)
+    assert.equal(await b.evaluate(() => qa.track), 7)
+    assert(await b.evaluate(() => qa.career.records[6].some(Boolean)))
     await b.evaluate(() => {
       qa.auto()
       qa.step(280, 0)
@@ -101,6 +115,7 @@ const assert = require('node:assert/strict')
     await click(a, 'cloud-refresh')
     await stored(a, 2)
     assert.equal(await a.evaluate(() => qa.career.races), 2)
+    assert(await a.evaluate(() => qa.career.records[7].some(Boolean)))
     console.log('Created profile, synced a cup across two browser stores and back')
     await click(a, 'home')
     await click(a, 'driver-1')

@@ -71,7 +71,7 @@ test('Alpine start straight, full lock can charge violet from center and exit wi
 test('on real bends after turn-in, countersteer widens the arc while the body stays pointed into the corner', () => {
   for (const track of courses) {
     selectCourse(track.id)
-    const d = [705, 645, 750, 585, 545, 810][track.id]
+    const d = [705, 645, 750, 585, 545, 810, 590, 740, 840, 640, 870, 850][track.id]
     const dir = Math.sign(bend(d + 30, 40))
     const [outer, mid, inner] = [-1, 0, 1].map((axis) => slide(d, -1.5 * dir, dir, axis, 120, true, 0.25))
     for (const car of [outer, mid, inner]) {

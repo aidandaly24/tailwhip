@@ -89,7 +89,7 @@ const base = process.env.URL || 'http://localhost:' + (process.env.QA_PORT || 41
     await page.reload()
     await verify()
     await page.locator('[data-action=races]').click()
-    assert.equal(await page.locator('[data-action^=track-]').count(), 6)
+    assert.equal(await page.locator('[data-action^=track-]').count(), 12)
     await page.locator('[data-action=launchsolo]').click()
     assert.equal(await page.evaluate(() => qa.mode), 'race')
     assert.deepEqual(errors, [])
