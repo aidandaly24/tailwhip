@@ -1,0 +1,1136 @@
+import { canAimBack } from './items.js'
+import { benchmark } from './benchmark.js'
+import { cloudSync } from './sync.js'
+import { courses, courseId, selectCourse, L, ramps } from './courses.js'
+import { recording } from './ghost.js'
+import {
+  canWear,
+  driverLooks,
+  newCup,
+  scoreCup,
+  podiumOrder,
+  cups,
+  unlocked,
+  parts,
+  prices,
+  prizes,
+} from './career.js'
+import { crew, profile, settle, encodeSave, decodeSave, challenge } from './career.js'
+import { Online, onlineUI, invite, standings } from './online.js'
+import * as ui from './ui.js'
+import { revGrid } from './start.js'
+import { enable, drive, podiumMusic } from './sound.js'
+import { createView } from './view.js'
+import { driver, advance, order, cpu, collide, mod } from './sim.js'
+const el = (id) => document.getElementById(id),
+  layer = el('layer')
+const query = new URLSearchParams(location.search),
+  test = query.has('qa')
+let cloud,
+  bench = null,
+  report = null,
+  queuedRear = false,
+  steering = null,
+  aiming = null
+let saved = true,
+  preview = null,
+  reward = null,
+  incoming = null,
+  queuedItem = false,
+  raceJob
+function read(key) {
+  try {
+    return JSON.parse(localStorage.getItem(key))
+  } catch {
+    return null
+  }
+}
+const key = 'apexCareerV1'
+const existing = read(key)
+
+let career = profile(existing?.career)
+// Returning players from the previous build can still spot drivers they've earned
+// but have never raced with. Thereafter the badge clears on selection.
+let fresh = Array.isArray(existing?.fresh)
+  ? existing.fresh
+  : crew
+      .filter(
+        (k) =>
+          k.id > 1 && unlocked(career, k) && !career.stars[k.id] && existing?.settings?.character !== k.id,
+      )
+      .map((k) => k.id)
+let active = existing?.active || null,
+  history = existing?.history || [],
+  series = null,
+  modeChoice = 'quick',
+  selectedCup = active?.id ?? 0,
+  garageTab = 'look',
+  tryLook = null,
+  statsTab = 'goals',
+  trial = false,
+  tape = null,
+  focusIndex = 0,
+  podium = 0,
+  menuTime = 0,
+  queuedTrick = false,
+  automation = false
+let bests = existing?.bests ?? [0, 1, 2].map((i) => read('personalBest' + i))
+if (!existing?.career?.records) {
+  for (let i = 0; i < 3; i++) {
+    const t = bests?.[i]
+    if (Number.isFinite(t) && t > 0 && t < 86400) career.records[0][i] = t
+  }
+}
+let settings = {
+  track: 0,
+  outfit: 0,
+  body: 0,
+  wheels: 0,
+  exhaust: 0,
+  nickname: '',
+  fill: true,
+  level: 1,
+  quality: 'auto',
+  cam: 0,
+  color: 0,
+  character: 0,
+  blur: true,
+  sound: true,
+  music: true,
+  voices: true,
+  ...(existing?.settings ?? read('apexPrefs') ?? {}),
+}
+if (!unlocked(career, crew[settings.character])) settings.character = 0
+settings.looks = driverLooks(career, settings.looks)
+// Persist settings and progress together. Accept newer local progress from other tabs.
+function syncCareer() {
+  const current = read(key)
+  if (!current?.career || current.career.races <= career.races) return
+  career = profile(current.career)
+  settings.looks = driverLooks(career, current.settings?.looks)
+  fresh = current.fresh || []
+  bests = current.bests
+  if (!series) active = current.active || null
+}
+addEventListener('storage', (e) => {
+  if (e.key !== key) return
+  syncCareer()
+  if (mode === 'home' || mode === 'invited') renderUI()
+})
+function save() {
+  try {
+    localStorage.setItem(key, JSON.stringify({ career, settings, bests, active, history, fresh }))
+    saved = true
+  } catch {
+    saved = false
+  }
+  cloud?.saved()
+}
+save()
+function choose(id) {
+  tryLook = null
+  if (!crew[id]) return
+  if (!unlocked(career, crew[id])) {
+    preview = id
+    return
+  }
+  preview = null
+  fresh = fresh.filter((x) => x !== id)
+  settings.character = settings.color = id
+  if (mode === 'garage' || mode === 'home') view.greet(menuTime)
+
+  save()
+}
+function archive() {
+  if (!online || !cars.length) return
+  const entries = ranking
+    .filter((c) => !c.bot && c.done)
+    .map((c) => ({
+      name: c.name,
+      character: c.character,
+      time: c.done,
+      you: !c.i,
+      points: prizes[ranking.indexOf(c)],
+    }))
+  const epoch = online.epoch
+  const scores = standings(online, true).map((s) => ({
+    name: s.seat === cars[0].seat ? 'You' : s.name,
+    points: s.points,
+  }))
+  history = [
+    { epoch, scores, course: courseId, round: online.log.length + 1, entries },
+    ...history.filter((r) => r.epoch !== epoch),
+  ].slice(0, 48)
+}
+function finish() {
+  if (reward || bench) return
+  const player = cars[0]
+  syncCareer()
+  const medal = series ? scoreCup(series, ranking) : 0
+  const result = settle(career, player, ranking.indexOf(player) + 1, !!online, raceJob, {
+    cup: series?.id,
+    medal,
+  })
+  career = result.next
+  fresh = [...new Set([...fresh, ...result.unlocks.map((k) => k.id)])]
+  reward = { ...result, medal, revealIndex: 0 }
+  if (!online) {
+    const col = trial ? 3 : (series?.level ?? settings.level)
+    const record = career.records[courseId]
+    reward.pb = !record[col] || player.done < record[col]
+    if (reward.pb) record[col] = player.done
+    if (courseId === 0 && !trial) bests[col] = record[col]
+    reward.best = record[col]
+    if (series) active = series.round < 4 ? series : null
+    if (tape) reward.ghostSaved = tape.finish()
+  } else archive()
+  save()
+  podium = 0
+  mode = 'results'
+  if (online && cars.some((c) => c.i && !c.done && !c.offline)) {
+    mode = 'spectate'
+    focusIndex = ranking.find((c) => !c.done && !c.offline).i
+  }
+  renderUI()
+}
+function pickTrack(id) {
+  if (courseId === id) return
+  selectCourse(id)
+  view.setCourse(id)
+}
+function spectate(dir) {
+  const rivals = cars.filter((c) => c.i && !c.done && !c.offline)
+  if (!rivals.length) {
+    focusIndex = 0
+    mode = 'results'
+    archive()
+    save()
+  } else focusIndex = rivals[mod(rivals.indexOf(cars[focusIndex]) + dir, rivals.length)].i
+  renderUI()
+}
+let view,
+  mode = 'home',
+  cars = [],
+  time = 0,
+  angle = 0,
+  count = 0,
+  last = 0,
+  sim = 0,
+  toast = '',
+  until = 0,
+  ranking = []
+const inputs = new Set()
+let online = null,
+  exitPrompt = false
+function openRoom(join) {
+  enable()
+  mode = 'lobby'
+  preview = null
+  let lastScore = ''
+  online = new Online(
+    join,
+    settings.color,
+    {
+      refresh() {
+        if (mode === 'lobby') renderUI()
+      },
+      error() {
+        mode = 'lobby'
+        cars = []
+        renderUI()
+        el('problem').textContent = online.error
+      },
+      score() {
+        if (mode === 'results') {
+          const score = cars.map((c) => c.done || c.offline || 0).join('/')
+          if (score !== lastScore) {
+            archive()
+            save()
+            renderUI()
+          }
+          lastScore = score
+        }
+      },
+      lobby() {
+        mode = 'lobby'
+        cars = []
+        renderUI()
+      },
+      race(players) {
+        pickTrack(online.course)
+        focusIndex = podium = 0
+        trial = false
+        tape = series = null
+        reward = null
+        raceJob = challenge(career)
+        lastScore = ''
+        cars = players
+        mode = 'race'
+        count = Math.max(0, (online.epoch - online.now()) / 1000)
+        sim = 0
+        time = 0
+        until = 0
+        toast = ''
+        acc = 0
+        exitPrompt = false
+        ranking = [...cars].sort(order)
+        clear()
+        renderUI()
+      },
+    },
+    settings.character,
+    settings,
+  )
+  renderUI()
+}
+function leave() {
+  online?.close()
+  online = null
+  exitPrompt = false
+  if (invite()) window.history.replaceState(null, '', '/')
+}
+async function copyLink() {
+  const field = el('link'),
+    button = el('copy')
+  try {
+    await navigator.clipboard.writeText(online.url)
+    button.textContent = 'Copied!'
+  } catch {
+    field.focus()
+    field.select()
+    if (document.execCommand('copy')) button.textContent = 'Copied!'
+    else button.textContent = 'Select link'
+  }
+}
+function onlineStep(dt) {
+  count = (online.epoch - online.now()) / 1000
+  if (count > 5.7) count = 5.7
+  if (mode === 'race' && !cars[0].launched) revGrid(cars[0], count, revPressed(), dt)
+  if (count > 0) {
+    hud()
+    return
+  }
+  const behind = -count - sim
+  if (behind > 0.45) sim += behind - 0.2
+  acc = Math.max(0, -count - sim)
+  while (acc >= 1 / 120 && online?.epoch) {
+    lapTick(1 / 120)
+    acc -= 1 / 120
+  }
+  online.move(dt)
+  ranking = [...cars].sort(order)
+  if (cars[0].done && mode === 'race') {
+    finish()
+    return
+  }
+  if (mode === 'spectate') {
+    if (cars[focusIndex]?.done || cars[focusIndex]?.offline) spectate(1)
+    return
+  }
+  if (mode === 'results') return
+  const status = el('net')
+  if (status)
+    status.textContent = online.retrying
+      ? 'Reconnecting…'
+      : cars.some((c) => c.offline)
+        ? 'Driver disconnected'
+        : ''
+  if (!exitPrompt) hud()
+}
+
+function start(kind = 'quick', resume = null) {
+  enable()
+  preview = reward = null
+  trial = kind === 'trial'
+  series = kind === 'cup' ? (resume ?? newCup(selectedCup, settings.character, settings.level)) : null
+  if (series) {
+    active = series
+    save()
+  }
+  pickTrack(bench ? 0 : series ? cups[series.id].tracks[series.round] : settings.track)
+  raceJob = challenge(career, trial)
+  focusIndex = podium = 0
+  const char = series?.character ?? settings.character
+  cars = Array.from({ length: trial ? 1 : 8 }, (_, i) => {
+    const c = driver(i, (settings.color + i) % 10, trial ? 0 : i === 0 ? 5 : i === 5 ? 0 : i)
+    c.character = series ? series.grid[i] : (char + i) % 10
+    c.look = i ? 0 : settings.looks[c.character]
+    c.bot = i !== 0
+    c.trial = trial
+    for (const k of Object.keys(parts)) c[k] = i ? (i + c.character) % 4 : settings[k] || 0
+    if (trial) c.x = 0
+    return c
+  })
+  tape = trial ? recording(courseId, cars[0]) : null
+  mode = 'race'
+  count = 5.1
+  sim = 0
+  time = 0
+  toast = ''
+  until = 0
+  ranking = [...cars].sort(order)
+  clear()
+  acc = 0
+  renderUI()
+}
+function revPressed() {
+  return (
+    !automation &&
+    (inputs.has('KeyW') || inputs.has('ArrowUp') || inputs.has('Rev')) &&
+    !inputs.has('ArrowDown') &&
+    !inputs.has('KeyS')
+  )
+}
+function lapTick(dt) {
+  if (mode !== 'race' && !(online && online.epoch && ['spectate', 'results'].includes(mode))) return
+  const player = cars[0]
+  if (count > 0) {
+    count -= dt
+    revGrid(player, count, revPressed(), dt)
+    return
+  }
+  sim += dt
+  time = sim
+  const controls = {
+    gas: ui.touch || inputs.has('ArrowUp') || inputs.has('KeyW'),
+    brake: inputs.has('ArrowDown') || inputs.has('KeyS'),
+    steer:
+      steering?.axis ??
+      +(inputs.has('ArrowRight') || inputs.has('KeyD')) - +(inputs.has('ArrowLeft') || inputs.has('KeyA')),
+    drift: inputs.has('Space') || queuedTrick,
+    trick: queuedTrick && player.air > 0,
+    touch: ui.touch,
+    rear: queuedRear || inputs.has('KeyQ'),
+    use:
+      queuedItem ||
+      inputs.has('KeyQ') ||
+      inputs.has('ShiftLeft') ||
+      inputs.has('ShiftRight') ||
+      inputs.has('KeyE'),
+  }
+  queuedRear = queuedItem = queuedTrick = false
+  for (const c of cars) {
+    if (c.local === false || c.done) continue
+    const input = c.i || automation ? cpu(c, player.d, series?.level ?? settings.level) : controls
+    advance(
+      c,
+      input,
+      dt,
+      sim,
+      c.i
+        ? undefined
+        : (msg) => {
+            toast = msg
+            until = sim + 1.08
+          },
+      cars,
+    )
+  }
+  if (trial) tape.record(sim)
+  for (let i = 0; i < cars.length; i++)
+    for (let j = i + 1; j < cars.length; j++) {
+      const a = cars[i],
+        b = cars[j]
+      if (!a.offline && !b.offline && (a.local || b.local)) collide(a, b)
+    }
+  if (!online && player.done) {
+    ranking = [...cars].sort(order)
+    finish()
+  }
+}
+function pause() {
+  if (bench) {
+    change('home')
+    return
+  }
+  if (online && mode === 'race') {
+    exitPrompt = !exitPrompt
+    clear()
+    renderUI()
+    return
+  }
+  if (mode === 'paused' || mode === 'race') {
+    mode = mode === 'race' ? 'paused' : 'race'
+    clear()
+    renderUI()
+  }
+}
+let drag = null,
+  dirty = 16
+const pointers = new Map()
+function clear() {
+  inputs.clear()
+  queuedRear = queuedItem = queuedTrick = false
+  for (const b of pointers.values()) b.classList.remove('held', 'backwards')
+  pointers.clear()
+  steering = aiming = null
+  drag = null
+}
+function repaint() {
+  dirty = 12
+}
+function change(action) {
+  let [kind, key, val] = action.split('-')
+  if (kind === 'benchmark' && !online) {
+    report = null
+    clear()
+    bench = benchmark()
+    automation = true
+    start()
+    return
+  }
+  if (kind === 'home' && (bench || report)) {
+    bench = report = null
+    automation = false
+    if (query.has('benchmark')) window.history.replaceState(null, '', '/')
+  }
+  if (mode === 'results' && reward?.unlocks[reward.revealIndex]) {
+    if (kind === 'wear' || kind === 'collect') {
+      if (kind === 'wear' && !series && !online) {
+        const id = reward.unlocks[reward.revealIndex].id
+        choose(id)
+        reward.equipped = id
+      }
+      reward.revealIndex++
+      renderUI()
+    }
+    return
+  }
+  if (
+    kind === 'prize' &&
+    mode === 'results' &&
+    reward?.styles?.includes(+key) &&
+    canWear(career, reward.driver, +key)
+  ) {
+    settings.looks[reward.driver] = +key
+    reward.worn = +key
+    if (!online) cars[0].look = +key
+    save()
+    renderUI()
+    return
+  }
+  if (kind === 'cloud') {
+    cloud.run(key)
+    return
+  }
+  if (kind === 'sync') {
+    mode = 'sync'
+    renderUI()
+    cloud.run('refresh')
+    return
+  }
+  if (mode === 'sync') cloud.reset()
+  if (kind === 'friends') {
+    openRoom(null)
+    return
+  }
+  if (kind === 'join') {
+    openRoom(invite())
+    return
+  }
+  if (kind === 'launch') {
+    online.start()
+    return
+  }
+  if (kind === 'reset') {
+    online.reset()
+    return
+  }
+  if (kind === 'copy') {
+    copyLink()
+    return
+  }
+  if (kind === 'vote') {
+    online.vote = +key
+    online.pump()
+  }
+  if (kind === 'bots') {
+    online.fill = !online.fill
+    settings.fill = online.fill
+    online.pump()
+    save()
+  }
+  if (kind === 'rematch') {
+    online.rematch()
+    return
+  }
+  if (kind === 'watch') {
+    spectate(key === 'prev' ? -1 : 1)
+    return
+  }
+  if (kind === 'standings') {
+    mode = 'results'
+    focusIndex = 0
+    archive()
+    save()
+    renderUI()
+    return
+  }
+  if (kind === 'solo' || kind === 'newrace') {
+    start(trial && mode === 'results' ? 'trial' : 'quick')
+    return
+  }
+  if (kind === 'restart') {
+    start(series ? 'cup' : trial ? 'trial' : 'quick', series)
+    return
+  }
+  if (kind === 'cupnext') {
+    start('cup', series)
+    return
+  }
+  if (kind === 'continue' && active) {
+    start('cup', active)
+    return
+  }
+  if (kind === 'launchsolo') {
+    start(modeChoice)
+    return
+  }
+  if (kind === 'races') {
+    mode = 'races'
+    preview = null
+    modeChoice = key || 'quick'
+  }
+  if (kind === 'type') modeChoice = key
+  if (kind === 'cup') selectedCup = +key
+  if (kind === 'track') {
+    settings.track = +key
+    save()
+  }
+  if (kind === 'garage') {
+    mode = 'garage'
+    garageTab = 'look'
+    tryLook = null
+    preview = null
+    angle = 0
+  }
+  if (kind === 'category') {
+    tryLook = null
+    garageTab = key
+  }
+  if (kind === 'look' && mode === 'garage' && garageTab === 'look' && /^[0-3]$/.test(key)) {
+    const id = preview ?? settings.character
+    if (canWear(career, id, +key)) {
+      settings.looks[id] = +key
+      tryLook = null
+      save()
+    } else tryLook = +key
+  }
+  if (kind === 'kit' && prices[garageTab]?.[+key] <= career.xp) {
+    settings[garageTab] = +key
+    save()
+  }
+  if (kind === 'stats') {
+    mode = 'stats'
+    statsTab = key || 'goals'
+  }
+  if (kind === 'skip' && count > 3 && !online) count = 3
+  if (kind === 'rename') {
+    settings.nickname = el('nickname')
+      .value.replace(/[^a-zA-Z0-9 _.-]/g, '')
+      .trim()
+      .slice(0, 14)
+    save()
+  }
+
+  if (kind === 'sound') {
+    settings.sound = !settings.sound
+    if (settings.sound) enable()
+    save()
+  }
+  if (kind === 'pause') {
+    pause()
+    return
+  }
+  if (kind === 'home') {
+    leave()
+    mode = 'home'
+    cars = []
+    series = tape = reward = null
+    trial = false
+    focusIndex = 0
+    count = 0
+    podium = 0
+    cloud.resume()
+    pickTrack(0)
+    clear()
+    angle = 0
+    preview = null
+  }
+  if (['settings', 'controls', 'career'].includes(kind)) {
+    mode = kind
+    incoming = preview = null
+  }
+  if (kind === 'backup') {
+    const field = el('backup')
+    field.select()
+    navigator.clipboard
+      ?.writeText(field.value)
+      .then(() => {
+        el('saveStatus').textContent = 'Save code copied.'
+      })
+      .catch(() => {})
+    el('saveStatus').textContent = 'Copy the selected code to keep it.'
+    return
+  }
+  if (kind === 'inspect') {
+    try {
+      incoming = decodeSave(el('restore').value)
+    } catch {
+      el('saveStatus').textContent = 'Invalid save code. Check that you pasted the whole code.'
+      return
+    }
+  }
+  if (kind === 'restore' && incoming) {
+    fresh = crew.filter((k) => !unlocked(career, k) && unlocked(incoming.career, k)).map((k) => k.id)
+    career = incoming.career
+    settings.color = incoming.color
+    settings.character = incoming.character
+    settings.looks = driverLooks(career, incoming.looks)
+    bests = incoming.bests
+    active = incoming.active || null
+    for (const k of Object.keys(parts)) settings[k] = incoming.equipment?.[k] || 0
+    incoming = null
+    save()
+  }
+  if (kind === 'driver') {
+    choose(+key)
+    angle = 0
+  }
+  if (kind === 'equip' && reward?.unlocks.length) {
+    choose(reward.unlocks.at(-1).id)
+    change('solo')
+    return
+  }
+  if (kind === 'color') {
+    settings.color = +key
+    save()
+  }
+  if (kind === 'set') {
+    settings[key] = key === 'quality' ? val : JSON.parse(val)
+    save()
+    if ((key === 'sound' || key === 'music') && settings.sound) enable()
+    if (key === 'quality') view.resize()
+  }
+  renderUI()
+}
+layer.addEventListener('click', (e) => {
+  let action = e.target.closest('button')?.dataset.action
+  if (action) change(action)
+})
+layer.addEventListener('pointerdown', (e) => {
+  const b = e.target.closest('button')
+  if (b?.dataset.key) {
+    e.preventDefault()
+    let key = b.dataset.key
+    if (key === 'ArrowLeft' || key === 'ArrowRight') {
+      const pad = b.closest('.steering'),
+        rect = pad.getBoundingClientRect()
+      steering = { id: e.pointerId, center: rect.left + rect.width / 2, range: rect.width * 0.245, pad }
+      turnThumb(e)
+    } else if (key === 'KeyE' && canAimBack(cars[0]?.item)) {
+      aiming = { id: e.pointerId, y: e.clientY, back: false, item: cars[0].item }
+    } else {
+      inputs.add(key)
+      if (key === 'KeyE') queuedItem = true
+    }
+    if (key === 'Space') queuedTrick = true
+    b.setPointerCapture(e.pointerId)
+    pointers.set(e.pointerId, b)
+    b.classList.add('held')
+  } else if (!b && (mode === 'home' || mode === 'garage') && !e.target.closest('.build')) {
+    drag = { origin: e.clientX, start: angle, id: e.pointerId }
+    layer.setPointerCapture(e.pointerId)
+  }
+})
+function turnThumb(e) {
+  const offset = (e.clientX - steering.center) / steering.range
+  const axis = Math.sign(offset) * Math.min(1, Math.max(0, (Math.abs(offset) - 0.11) / 0.82))
+  steering.axis = axis
+  steering.pad.style.setProperty('--turn', axis)
+  steering.pad.classList.add('active')
+}
+layer.addEventListener('pointermove', (e) => {
+  if (steering?.id === e.pointerId) turnThumb(e)
+  if (aiming?.id === e.pointerId) {
+    aiming.back = e.clientY - aiming.y > 22
+    pointers.get(e.pointerId)?.classList.toggle('backwards', aiming.back)
+  }
+  if (drag?.id === e.pointerId) {
+    angle = drag.start + ((e.clientX - drag.origin) / innerWidth) * 5.6
+    repaint()
+  }
+})
+function release(e) {
+  let b = pointers.get(e.pointerId)
+  if (b) {
+    pointers.delete(e.pointerId)
+    if (steering?.id === e.pointerId) {
+      steering.pad.classList.remove('active')
+      steering = null
+    }
+    if (aiming?.id === e.pointerId) {
+      if (e.type === 'pointerup' && cars[0]?.item === aiming.item) {
+        queuedItem = true
+        queuedRear = e.clientY - aiming.y > 22
+      }
+      aiming = null
+    }
+    if (![...pointers.values()].includes(b)) {
+      inputs.delete(b.dataset.key)
+      b.classList.remove('held', 'backwards')
+    }
+  }
+  if (drag?.id === e.pointerId) drag = null
+}
+for (const name of ['pointerup', 'pointercancel', 'lostpointercapture']) layer.addEventListener(name, release)
+addEventListener('resize', () => {
+  repaint()
+  if (bench) bench = benchmark()
+})
+document.addEventListener('visibilitychange', () => {
+  if (bench) bench = benchmark()
+})
+addEventListener('keydown', (e) => {
+  if (layer.inert) return
+  if (mode === 'results' && reward?.unlocks[reward.revealIndex] && e.target.tagName !== 'BUTTON') {
+    if (!e.repeat && ['Escape', 'Enter', 'Space'].includes(e.code)) {
+      e.preventDefault()
+      change('collect')
+    }
+    return
+  }
+  if (e.target.matches('input,textarea') && e.code !== 'Escape') return
+  if (mode === 'home' && ['ArrowLeft', 'ArrowRight'].includes(e.code)) {
+    e.preventDefault()
+    change('driver-' + mod((preview ?? settings.character) + (e.code === 'ArrowLeft' ? -1 : 1), crew.length))
+    return
+  }
+  if (e.target.tagName === 'BUTTON' && ['Enter', 'Space'].includes(e.code) && mode !== 'race') return
+  if (e.code === 'Escape' && !e.repeat) {
+    if (['controls', 'settings', 'career', 'sync', 'garage', 'races', 'stats', 'invited'].includes(mode))
+      change('home')
+    else if (mode === 'spectate') change('standings')
+    else pause()
+  }
+  if (e.code === 'Enter' && !online && ['home', 'results'].includes(mode)) {
+    change(series?.round < 4 ? 'cupnext' : 'solo')
+    return
+  }
+  if (mode === 'race') {
+    if (!e.repeat && e.code === 'Space' && count <= 0) queuedTrick = true
+    e.preventDefault()
+    inputs.add(e.code)
+    if (!e.repeat && ['ShiftLeft', 'ShiftRight', 'KeyE', 'KeyQ'].includes(e.code)) {
+      queuedItem = true
+      queuedRear = e.code === 'KeyQ'
+    }
+  }
+})
+addEventListener('keyup', (e) => inputs.delete(e.code))
+addEventListener('blur', () => {
+  clear()
+  if (mode === 'race' && !test && !online && !bench) pause()
+})
+function renderUI() {
+  repaint()
+  if (mode === 'home') {
+    layer.innerHTML = ui.menu(settings, career, preview, saved, fresh, cloud.badge)
+    if (cloud.alert) document.querySelector('.career')?.classList.add('sync-alert')
+  }
+  if (mode === 'garage') layer.innerHTML = ui.garage(settings, career, garageTab, preview, fresh, tryLook)
+  if (mode === 'home' || mode === 'garage') {
+    const selected = layer.querySelector('.picked')
+    if (selected) {
+      const rail = selected.parentElement
+      if (rail.scrollWidth > rail.clientWidth)
+        rail.scrollLeft = selected.offsetLeft - rail.clientWidth / 2 + selected.offsetWidth / 2
+    }
+  }
+  if (mode === 'races') layer.innerHTML = ui.races(settings, career, modeChoice, selectedCup, active)
+  if (mode === 'stats') layer.innerHTML = ui.stats(settings, career, statsTab, history, cloud.status)
+  if (mode === 'sync') layer.innerHTML = cloud.ui()
+  if (mode === 'spectate') layer.innerHTML = ui.spectator(cars[focusIndex])
+  if (mode === 'career')
+    layer.innerHTML = ui.backup(
+      career,
+      settings,
+      encodeSave(career, settings, bests, active),
+      incoming,
+      saved,
+    )
+  if (mode === 'lobby' || mode === 'invited')
+    layer.innerHTML = onlineUI(
+      online,
+      mode,
+      cars,
+      mode === 'invited' ? ui.roster(settings, career, preview) : '',
+    )
+  if (mode === 'controls') layer.innerHTML = ui.controls()
+  if (mode === 'settings') layer.innerHTML = ui.prefs(settings)
+  if (mode === 'race') {
+    if (exitPrompt)
+      layer.innerHTML = ui.panel(
+        'Leave the race?',
+        '<p>The race continues while this menu is open.</p>' +
+          ui.btn('pause', 'Keep racing', 'play', true) +
+          ui.btn('home', 'Leave room', 'home'),
+      )
+    else {
+      layer.innerHTML = ui.racing(trial, online) + (online ? '<div class="net" id="net"></div>' : '')
+      if (bench)
+        layer.insertAdjacentHTML(
+          'beforeend',
+          '<button class="meter" data-action="home"><b id="runTime">Warming up</b> · Stop test</button>',
+        )
+      hud()
+    }
+  }
+  if (mode === 'paused')
+    layer.innerHTML = ui.panel(
+      'Paused',
+      ui.btn('pause', 'Resume', 'play', true) +
+        ui.btn('restart', 'Restart', 'retry') +
+        ui.btn('home', 'Main menu', 'home'),
+    )
+  if (mode === 'results' && online) {
+    layer.innerHTML = onlineUI(online, mode, cars, ui.winnings(reward, saved))
+  } else if (mode === 'results') {
+    layer.innerHTML = ui.results(cars, ranking, reward.best, reward, saved, series)
+  }
+  if (mode === 'results' && reward?.unlocks[reward.revealIndex]) {
+    for (const el of layer.children) el.inert = true
+    layer.insertAdjacentHTML('beforeend', ui.reveal(reward, reward.revealIndex, !series && !online))
+    if (!ui.touch) layer.querySelector('.reveal button')?.focus({ preventScroll: true })
+  }
+  if (mode === 'report') {
+    const row = (label, v) => '<div class="row">' + label + '<b>' + v + '</b></div>'
+    layer.innerHTML = ui.panel(
+      report.fps + ' FPS',
+      row('Median frame', report.median + ' ms') +
+        row('95th percentile', report.p95 + ' ms') +
+        row('Frames over 25 ms', report.slow + '%') +
+        row('Final resolution', report.res) +
+        '<p>20 seconds on Alpine GP with eight karts. Measured on this device. No XP or records changed.</p>' +
+        ui.btn('benchmark', 'Run again', 'retry') +
+        ui.btn('home', 'Main menu', 'home', true),
+      'Performance · ' + settings.quality,
+    )
+  }
+  updateAudio()
+}
+function updateAudio() {
+  const racing = mode === 'race' || mode === 'spectate'
+  drive(
+    cars[focusIndex],
+    racing,
+    mode === 'results',
+    settings,
+    count,
+    !racing && !['results', 'paused', 'report'].includes(mode),
+  )
+}
+// Mobile browsers require a user gesture. On touch devices the initial
+// pointerdown may precede activation, so also resume at touch release.
+function unlockAudio() {
+  if (!settings.sound) return
+  enable()
+  updateAudio()
+}
+for (const type of ['pointerdown', 'pointerup', 'keydown'])
+  addEventListener(type, unlockAudio, { capture: true, once: true })
+function hud() {
+  ui.update(cars, ranking, sim, count, toast, until, raceJob)
+  updateAudio()
+}
+
+let acc = 0,
+  lastMenuFrame = 0
+function podiumGrid() {
+  if (mode !== 'results') return ranking
+  if (series?.round === 4) return podiumOrder(series).map((i) => cars[i])
+  if (online?.log.length === 3)
+    return standings(online, true)
+      .map((entry) => cars.find((c) => c.seat === entry.seat))
+      .filter(Boolean)
+  return ranking
+}
+function frame(now) {
+  const dt = Math.min(0.25, (now - last) / 1000) || 0.016
+  last = now
+  if (bench && mode === 'race') {
+    const stats = bench(now, count, document.visibilityState === 'visible')
+    if (stats) {
+      const { width, height } = view.renderer.domElement
+      report = { ...stats, res: width + ' × ' + height }
+      bench = null
+      automation = false
+      mode = 'report'
+      cars = []
+      clear()
+      renderUI()
+    }
+  }
+  if (online?.epoch && ['race', 'results', 'spectate'].includes(mode)) onlineStep(dt)
+  else if (mode === 'race') {
+    acc += dt
+    while (acc >= 1 / 120) {
+      lapTick(1 / 120)
+      acc -= 1 / 120
+    }
+    hud()
+  }
+  const unlocking = mode === 'results' && !!reward?.unlocks[reward.revealIndex]
+  if (mode === 'results' && !unlocking) {
+    if (!podium && settings.sound && settings.music) podiumMusic()
+    podium += dt
+  }
+  const inRace = ['race', 'paused', 'spectate', 'results'].includes(mode)
+  if (!inRace) menuTime += dt
+  if (mode === 'race' && !online) ranking = [...cars].sort(order)
+  if (mode === 'spectate') drive(cars[focusIndex], true, false, settings)
+  if (
+    !unlocking &&
+    ((inRace && mode !== 'paused') ||
+      test ||
+      dirty > 0 ||
+      ((mode === 'home' || mode === 'garage') &&
+        document.visibilityState === 'visible' &&
+        now - lastMenuFrame > 32))
+  ) {
+    if (dirty > 0) dirty--
+    if (!inRace) lastMenuFrame = now
+    view.draw({
+      mode,
+      cars,
+      time: inRace ? time : menuTime,
+      dt,
+      angle,
+      count,
+      preview,
+      tryLook: mode === 'garage' ? tryLook : null,
+      ranking: podiumGrid(),
+      focusIndex,
+      podium,
+      intro: Math.min(1, Math.max(0, 1 - (count - 3) / (online ? 2.7 : 2.1))),
+      ghost: tape?.frame(sim) || null,
+    })
+  }
+  if (!test) requestAnimationFrame(frame)
+}
+function progress(percent, label) {
+  el('load-percent').textContent = percent + '%'
+  el('load-track').setAttribute('aria-valuenow', String(percent))
+  el('load-fill').style.transform = 'scaleX(' + percent / 100 + ')'
+  if (label) el('load-stage').textContent = label
+}
+
+async function stage(percent, label) {
+  progress(percent, label)
+  // Give the browser a paint opportunity before synchronous geometry and shader work.
+  await new Promise((resolve) => requestAnimationFrame(() => setTimeout(resolve, 0)))
+}
+
+async function boot() {
+  cloud = cloudSync(
+    () => encodeSave(career, settings, bests, active),
+    (data) => {
+      fresh = crew.filter((k) => !unlocked(career, k) && unlocked(data.career, k)).map((k) => k.id)
+      career = data.career
+      active = data.active || null
+      selectedCup = active?.id ?? 0
+      bests = data.bests
+      settings.character = data.character
+      settings.looks = driverLooks(career, data.looks)
+      settings.color = data.color
+      preview = null
+      for (const k of Object.keys(parts)) settings[k] = data.equipment?.[k] || 0
+      save()
+    },
+    () => ['home', 'stats', 'sync'].includes(mode),
+    () => {
+      if (['sync', 'stats', 'home'].includes(mode)) {
+        renderUI()
+      }
+      if (mode !== 'sync') cloud.reset()
+    },
+  )
+  progress(5)
+  view = await createView(el('stage'), settings, progress, stage)
+  await stage(96, 'Rendering track')
+  if (invite()) mode = 'invited'
+  renderUI()
+  if (test) {
+    window.qa = {
+      view,
+      start,
+      render: (dt = 1 / 60) => frame(last + dt * 1000),
+      get ramps() {
+        return ramps
+      },
+      ceremony: (seconds) => {
+        podium = seconds
+        frame(last + 0.01)
+      },
+      get input() {
+        return steering?.axis ?? 0
+      },
+      settings,
+      auto: (on = true) => {
+        automation = on
+      },
+      get series() {
+        return series
+      },
+      get ghost() {
+        return tape?.frame(sim)
+      },
+      get sim() {
+        return sim
+      },
+      get track() {
+        return courseId
+      },
+      get reward() {
+        return reward
+      },
+      get career() {
+        return career
+      },
+      step: (s = 0, n = 1) => {
+        for (let i = 0; i < s * 120; i++) lapTick(1 / 120)
+        for (let i = 0; i < n; i++) frame(last + 0.001)
+        return { time, count, mode, v: cars[0]?.v, d: cars[0]?.d, rank: ranking.map((k) => k.i) }
+      },
+      get cars() {
+        return cars
+      },
+      get net() {
+        return online
+      },
+      get mode() {
+        return mode
+      },
+      tick: (dt) => onlineStep(dt),
+    }
+  }
+  frame(1)
+  await new Promise(requestAnimationFrame)
+  await stage(100, 'Ready')
+  const loader = el('load')
+  if (!matchMedia('(prefers-reduced-motion: reduce)').matches) {
+    await loader.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 200, easing: 'ease-in' }).finished
+  }
+  loader.remove()
+  layer.inert = false
+  document.body.dataset.ready = '1'
+  if (mode === 'home' && query.get('benchmark') === '1') change('benchmark')
+  else if (mode === 'home') cloud.resume()
+}
+boot().catch((err) => {
+  console.error(err)
+  if (/webgl/i.test(err.message || '')) {
+    el('load-message').textContent = 'Unable to start 3D. Enable WebGL 2 and try again.'
+  }
+  el('load').classList.add('failed')
+})

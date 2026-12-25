@@ -1,0 +1,570 @@
+import * as T from 'three'
+import { teamPatch, shoulderPatches } from './patches.js'
+import { sculpture, finish } from './characters.js'
+import { V, pi, sphere, rod, torus, box, place, combine, surface, lettering } from './parts.js'
+import { clamp, ease, road, mod } from './sim.js'
+
+// Single indexed heads with three matching morph channels, shared across all grid slots.
+const heads = [new Map(), new Map()]
+const avatarHeights = [1, 1.02, 0.94, 1.035, 0.97, 1, 0.97, 0.985, 0.985, 1.055]
+const shoulders = [0.278, 0.31, 0.236, 0.291, 0.254, 0.261, 0.254, 0.283, 0.254, 0.3]
+const helmets = [1, 1, 0.945, 0.988, 0.991, 0.986, 0.935, 0.92, 0.96, 0.896]
+const accents = [
+  0xff6819, 0x21b3ff, 0xffc223, 0x9744ef, 0x71eb55, 0xfffefb, 0xff72a1, 0x34f3ff, 0x695cfb, 0xff9b14,
+]
+const up = V(0, 1, 0)
+const gloves = surface(0x131825, 0.51, 0.15),
+  piping = surface(0xf0f5fa, 0.4, 0.24)
+const ink = 0x191c29
+const skins = new Map()
+const rigLibrary = new Map()
+const waveKeys = [0, 1, 2, 3, 4, 6, 7, 5, 8, 9]
+function headGeometry(id, low, look = 0) {
+  const key = look * 10 + id
+  const map = heads[+low]
+  if (!map.has(key)) map.set(key, sculpture(id, low, look))
+  return map.get(key)
+}
+function template(name, build) {
+  if (!rigLibrary.has(name)) {
+    const root = new T.Group()
+    build(root)
+    rigLibrary.set(name, combine(root))
+  }
+  return rigLibrary.get(name).clone()
+}
+function skin(id) {
+  if (!skins.has(id)) skins.set(id, surface(accents[id], 0.46, 0.08))
+  return skins.get(id)
+}
+function dress(g, id, outfit, look = 0) {
+  const m = g.userData
+  if (m.style === outfit && m.species === id && m.look === look) return
+  m.look = look
+  m.species = id
+  m.style = outfit
+  if (m.patch) {
+    m.patch.material = teamPatch(id)
+    m.patch.scale.x = shoulders[id] / 0.278
+    m.patch.visible = look !== 1
+  }
+  m.knuckles.color.set(
+    look === 1
+      ? 0x131825
+      : look === 3
+        ? 0xffc131
+        : [
+            0xe94615, 0x0e89ec, 0xffb11f, 0x8c38db, 0x74c92d, 0xf1f6ff, 0xff79a7, 0x158992, 0x26205b,
+            0xf19b19,
+          ][id],
+  )
+  m.fabric.color.set([accents[id], 0xe7f5ff, 0x20253b, 0xf5af1c][outfit])
+  const accent = [
+    0x211a23, 0x10365e, 0x201529, 0xff6315, 0xf98721, 0x06b9da, 0x07898f, 0x181e25, 0x14bce6, 0xd88216,
+  ]
+  m.trim.color.set(
+    [look === 3 ? 0xffcf49 : look === 1 ? ink : accent[id], 0x20a3d7, 0x54eadb, 0x63354a][outfit],
+  )
+  m.trim.emissive.set(outfit === 2 ? 0x0c675e : 0)
+  const theme = m.shapes
+  if (m.attachments) m.attachments.visible = false
+  m.attachments = theme[id]
+  m.attachments.visible = true
+  m.head.geometry = headGeometry(id, m.low, look)
+  m.head.scale.setScalar(helmets[id])
+  m.jacket.scale.x = shoulders[id] / 0.278
+  m.jacket.scale.y = avatarHeights[id]
+  m.band.scale.y = [0.8, 1.65, 0.96, 1.3][outfit]
+  for (const limb of m.arms) {
+    limb.upper.scale.x = limb.upper.scale.z = shoulders[id] / 0.28
+  }
+}
+function appendages(root, id) {
+  const m = skin(id)
+  const silver = piping
+  const tail = id === 0 || id === 9
+  if (tail) {
+    const orange = id === 0 ? m : skin(9)
+    sphere(root, orange, 0, 0.055, 0.165, 0.086, 0.094, 0.174, 12).rotation.x = -0.54
+    sphere(root, orange, 0, 0.157, 0.257, 0.097, 0.195, 0.103, 12).rotation.x = 0.43
+    sphere(root, id === 0 ? silver : skin(0), 0, 0.294, 0.309, 0.073, 0.101, 0.079, 12).rotation.x = 0.32
+  } else if (id === 1) {
+    for (const s of [-1, 1]) rod(root, m, 0.092, [0, 0, 0.157], [0, s * 0.196, 0.331], 6, 0.009)
+  } else if (id === 4) {
+    sphere(root, m, 0, 0.085, 0.047, 0.125, 0.098, 0.074, 12)
+    for (const s of [-1, 1]) sphere(root, m, s * 0.13, 0.1, 0.073, 0.073, 0.064, 0.04, 10)
+  } else if (id === 5) {
+    sphere(root, silver, 0, 0.013, 0.141, 0.137, 0.137, 0.142, 16)
+    for (const s of [-1, 1]) sphere(root, silver, s * 0.077, 0.024, 0.145, 0.068, 0.084, 0.085, 10)
+  } else if (id === 7) {
+    box(root, gloves, 0, 0.13, 0.077, 0.245, 0.14, 0.075, 0.018)
+    for (let k = -1; k <= 1; k++) box(root, m, k * 0.06, 0.13, 0.123, 0.028, 0.076, 0.012)
+  } else
+    for (let s of [-1, 1]) {
+      if (id === 2) {
+        sphere(root, silver, s * 0.154, 0.172, 0.12, 0.066, 0.189, 0.046, 14).rotation.z = -s * 0.84
+        sphere(root, skin(1), s * 0.147, 0.06, 0.104, 0.109, 0.066, 0.047, 10)
+      } else if (id === 3) {
+        for (let j = 0; j < 3; j++)
+          rod(
+            root,
+            j ? m : skin(0),
+            0.075,
+            [s * 0.095, 0.094, 0.071],
+            [s * (0.382 - 0.048 * j), 0.31 - 0.122 * j, 0.142],
+            6,
+            0.01,
+          )
+      } else {
+        for (let j = 0; j < 3; j++) {
+          const plume = sphere(
+            root,
+            j === 1 ? skin(id === 8 ? 1 : 6) : m,
+            s * (0.13 + j * 0.056),
+            0.15 - j * 0.046,
+            0.051,
+            0.059,
+            0.154,
+            0.055,
+            10,
+          )
+          plume.rotation.z = -s * (0.47 + 0.32 * j)
+        }
+      }
+    }
+}
+function arm(side, fabric, knuckles) {
+  // Joints bind along +Y. The glove, cuff and thumb share a forearm pivot.
+  const upper = new T.Group(),
+    lower = new T.Group()
+  sphere(upper, fabric, 0, 0, 0, 0.129, 0.139, 0.132, 12)
+  rod(upper, fabric, 0.113, [0, 0.034, 0], [0, 0.266, 0], 12, 0.098)
+  sphere(upper, fabric, 0, 0.252, 0, 0.1, 0.094, 0.1, 10)
+  rod(lower, gloves, 0.101, [0, 0, 0], [0, 0.253, 0], 12, 0.082)
+  rod(lower, knuckles, 0.099, [0, 0.093, 0], [0, 0.133, 0], 12, 0.094)
+  rod(lower, knuckles, 0.083, [0, 0.219, 0], [0, 0.249, 0], 12, 0.085)
+  sphere(lower, knuckles, 0, 0.266, 0, 0.092, 0.101, 0.1, 12)
+  sphere(lower, knuckles, -side * 0.059, 0.249, 0.041, 0.043, 0.068, 0.046, 10)
+  return {
+    side,
+    upper: combine(upper),
+    lower: combine(lower),
+    target: V(),
+    elbow: V(),
+    axis: V(),
+    pole: V(),
+  }
+}
+function reach(limb, dx, dy, dz, raise) {
+  const { side, upper, lower, target, elbow, axis, pole } = limb
+  target.set(dx, dy, dz)
+  axis.subVectors(target, upper.position)
+  const d = Math.max(0.01, axis.length())
+  axis.multiplyScalar(1 / d)
+  // Analytic two-bone IK. The elbow pole moves outward as a fist comes up.
+  pole.set(side * 0.73, -0.93 + 0.69 * raise, 0.11 + 0.27 * raise)
+  pole.addScaledVector(axis, -pole.dot(axis)).normalize()
+  const elbowHeight = Math.sqrt(Math.max(0.00012, 0.267 * 0.267 - d * d * 0.25))
+  elbow
+    .copy(upper.position)
+    .addScaledVector(axis, d * 0.5)
+    .addScaledVector(pole, elbowHeight)
+  lower.position.copy(elbow)
+  axis.subVectors(elbow, upper.position)
+  upper.scale.y = axis.length() / 0.267
+  upper.quaternion.setFromUnitVectors(up, axis.normalize())
+  axis.subVectors(target, elbow)
+  lower.scale.y = axis.length() / 0.267
+  lower.quaternion.setFromUnitVectors(up, axis.normalize())
+}
+function legs(side) {
+  return template('boots' + side, (g) => {
+    rod(g, gloves, 0.122, [side * 0.153, 0.4, 0], [side * 0.18, 0.087, 0], 12, 0.089)
+    rod(g, piping, 0.107, [side * 0.171, 0.236, 0], [side * 0.175, 0.19, 0], 12, 0.101)
+    box(g, gloves, side * 0.18, 0.091, -0.043, 0.217, 0.168, 0.338, 0.073)
+    box(g, piping, side * 0.18, 0.028, -0.043, 0.218, 0.052, 0.345, 0.022)
+  })
+}
+export function pilot(low = false, standing = false) {
+  const g = new T.Group()
+  const fabric = surface(0xffffff, 0.58, 0.03),
+    trim = surface(ink, 0.36, 0.18)
+  const head = place(g, headGeometry(0, low), finish)
+  const jacket = new T.Group()
+  jacket.position.set(0, 0.4, 0.02)
+  sphere(jacket, fabric, 0, 0.282, 0.057, 0.307, 0.325, 0.246, low ? 12 : 24)
+  box(jacket, fabric, 0, 0.349, 0.043, 0.563, 0.28, 0.393, 0.13)
+  for (const s of [-1, 1]) {
+    const seam = box(jacket, trim, s * 0.137, 0.329, -0.163, 0.06, 0.344, 0.031, 0.013)
+    seam.rotation.z = -s * 0.28
+    sphere(jacket, trim, s * 0.269, 0.409, 0.017, 0.107, 0.113, 0.137, 12)
+  }
+  box(jacket, trim, 0, 0.134, 0.055, 0.549, 0.092, 0.402, 0.033)
+  if (!low) {
+    box(jacket, piping, 0.122, 0.364, -0.17, 0.087, 0.052, 0.016, 0.006)
+    box(jacket, trim, 0, 0.279, -0.199, 0.022, 0.341, 0.019, 0.006)
+  }
+  const band = torus(g, trim, 0, 0.924, 0.052, 0.207, 0.05, 0, pi / 2, low ? 15 : 29)
+  const knuckles = surface(0xffffff, 0.54, 0.036)
+  const arms = [arm(-1, fabric, knuckles), arm(1, fabric, knuckles)]
+  g.add(combine(jacket))
+  for (const { side, lower, upper } of arms) g.add(upper, lower)
+  const shapes = Array.from({ length: 10 }, (_, id) => {
+    const part = template('tail' + id, (group) => appendages(group, id))
+    part.visible = false
+    g.add(part)
+    return part
+  })
+  const boots = standing ? [legs(-1), legs(1)] : []
+  if (standing) {
+    sphere(g, gloves, 0, 0.428, 0.019, 0.272, 0.129, 0.188, 16)
+    g.add(...boots)
+  }
+  // Only the near driver and ceremony need open gloves. Fold the fingers
+  // into the existing fist between waves without any additional race draws.
+  const fingers = low
+    ? null
+    : template('wave', (group) => {
+        for (let j = -1; j <= 1; j++) {
+          const digit = sphere(
+            group,
+            gloves,
+            j * 0.052,
+            0.096 - Math.abs(j) * 0.013,
+            0,
+            0.038,
+            0.084,
+            0.052,
+            10,
+          )
+          digit.rotation.z = -j * 0.21
+        }
+        sphere(group, gloves, -0.086, 0.025, 0, 0.044, 0.071, 0.047, 10).rotation.z = 0.72
+      })
+  if (fingers) {
+    fingers.children[0].material = knuckles
+    fingers.visible = false
+    g.add(fingers)
+  }
+  g.userData = {
+    fingers,
+    knuckles,
+    patch: low ? null : shoulderPatches(g),
+    boots,
+    head,
+    arms,
+    jacket,
+    shapes,
+    fabric,
+    trim,
+    band,
+    low,
+    standing,
+    lean: 0,
+    joy: 0,
+    nod: 0,
+    deflect: 0,
+    blink: 0,
+    throwPose: 0,
+    lastUse: 0,
+    lastPlace: 0,
+  }
+  return g
+}
+export function animatePilot(
+  g,
+  car,
+  id,
+  outfit,
+  time,
+  dt,
+  menu,
+  stand = -1,
+  place = 0,
+  far = false,
+  look = car.look || 0,
+) {
+  const m = g.userData
+  if (m.species !== id || m.menu !== menu) {
+    m.lastUse = car.stats?.uses || 0
+    m.lastPlace = place
+    m.lastPerfect = car.stats?.perfect || 0
+    m.nod = m.deflect = m.lean = m.throwPose = m.joy = 0
+    m.menu = menu
+  }
+  dress(g, id, outfit, look)
+  const { arms, head, jacket, band, attachments } = m
+  const podium = stand >= 0
+  const speed = clamp((car.v || 0) / 40, 0, 1)
+  const steering = podium || menu ? 0 : car.steer || 0
+  const trick = podium || !car.trick ? 0 : Math.sin(pi * car.trick)
+  const kick = podium || menu ? 0 : car.stun > 0 ? 1 : clamp((car.hit || 0) * 3, 0, 0.71)
+  const phase = time * (2.78 + 0.061 * id) + id * 1.831
+  const pulse = Math.sin(phase)
+  const tick = Math.sin(phase * 2.62)
+  const bob = podium ? 0.038 * pulse : 0.011 * pulse + 0.009 * tick * speed
+  const blinkCycle = mod(time + 0.301 * id, 3.31 + 0.142 * id)
+  const blink = blinkCycle > 2.23 && blinkCycle < 2.41 ? Math.sin(((blinkCycle - 2.23) * pi) / 0.18) ** 2 : 0
+  const boost = podium ? 0 : car.boost > 0 ? 0.92 : 0
+  const h = avatarHeights[id]
+  const use = car.stats?.uses || 0
+  const perfect = car.stats?.perfect || 0
+  if (!menu && !podium && (use > m.lastUse || (place && place < m.lastPlace) || perfect > m.lastPerfect))
+    m.throwPose = 0.73
+  if (kick) m.throwPose = 0
+  m.lastPerfect = perfect
+  m.lastPlace = place
+  m.lastUse = use
+  const gesture = Math.sin(pi * clamp(m.throwPose / 0.73, 0, 1)) ** 2
+  m.throwPose = Math.max(0, m.throwPose - dt)
+  m.lean = ease(m.lean, steering * (car.drift ? 0.168 : 0.104), 10, dt)
+  // Two sweeps on selection. On the rostrum, give the winner time to
+  // land and recover first. Stagger the other drivers' greetings.
+  const hello = menu ? time - (car.greetAt ?? -10) : podium ? mod(time + 5.9 - 1.48 - stand * 1.45, 5.9) : -1
+  const ramp = (t) => {
+    const v = clamp(t, 0, 1)
+    return v * v * (3 - 2 * v)
+  }
+  const greet = hello > 0 && hello < 1.46 ? ramp(hello / 0.3) * ramp((1.46 - hello) / 0.36) : 0
+  const sweep = Math.sin((hello - 0.22) * (12.2 + (id % 3) * 0.86))
+  if (m.fingers) m.fingers.visible = false
+  m.joy = ease(m.joy, podium ? 0.96 : Math.max(greet, gesture, trick, boost), 9, dt)
+  m.deflect = ease(m.deflect, Math.min(1, boost * 0.48 + speed * 0.32 + kick * 0.9 + trick * 0.42), 12, dt)
+  m.nod = ease(m.nod, kick * 0.27 - 0.088 * boost, 16, dt)
+  const lean = podium ? 0.035 * tick : m.lean
+  const nod = bob + (h - 1) * 0.61
+  head.position.set(lean, 1.209 + nod - kick * 0.05, 0.042 + 0.057 * boost)
+  const wave = waveKeys[id],
+    side = wave % 2 ? 1 : -1
+  const gaze = podium
+    ? 0.19 * Math.sin(phase * 0.63) + (stand === 1 ? -0.18 : stand === 2 ? 0.18 : 0)
+    : menu
+      ? 0.423 + 0.094 * Math.sin(phase * 0.55) + greet * 0.18
+      : -steering * 0.469 + side * gesture * 0.57
+  head.rotation.set(
+    (menu ? -0.041 : 0) + m.nod + 0.023 * pulse + 0.051 * trick + (podium ? 0.043 * tick : 0),
+    gaze,
+    -lean * 0.75 +
+      greet * (0.095 + 0.035 * sweep) +
+      (menu ? -0.056 : 0.013) * pulse +
+      (podium ? 0.053 * tick : 0),
+    'YXZ',
+  )
+  head.morphTargetInfluences[0] = Math.max(blink, kick * 0.79)
+  head.morphTargetInfluences[1] = m.joy
+  head.morphTargetInfluences[2] =
+    m.deflect +
+    (id === 2 ? 0.14 * Math.sin(phase * 3.4) : 0) +
+    0.091 * tick +
+    0.051 * Math.sin(phase * 4.12) +
+    (podium ? 0.26 * pulse : 0)
+  jacket.rotation.z = -lean * 1.35
+  jacket.position.y = 0.4 + bob * 0.6
+  band.position.set(lean * 0.7, 0.917 + nod, 0.049)
+  band.rotation.x = pi / 2 - 0.071 * boost
+  if (m.patch) {
+    m.patch.visible = look !== 1 && (menu || podium)
+    m.patch.position.set(lean * 0.69, 0.805 + nod, 0.013)
+  }
+  attachments.visible = !far
+  attachments.position.set((id === 0 || id === 9 ? 0.191 : 0) - lean * 0.31, 0.757 + nod * 0.48, 0.368)
+  attachments.rotation.set(
+    0.087 * pulse - 0.12 * speed - 0.22 * boost,
+    0.16 * tick - lean * 2 + (id === 2 || id === 3 ? 0.18 * Math.sin(phase * 4) : 0),
+    id === 0 || id === 9 ? -0.99 + 0.27 * pulse : 0.147 * tick,
+  )
+  for (const limb of arms) {
+    const { upper, lower, side: s } = limb
+    lower.visible = upper.visible = !far
+    if (far) continue
+    upper.position.set(s * shoulders[id] + lean * 0.69, 0.805 + nod, 0.013)
+    const turn = steering * s
+    let x = s * 0.191,
+      y = 0.756 - 0.091 * turn,
+      z = -0.358 - 0.037 * turn,
+      raise = trick * 0.87
+    if (podium) {
+      // Species-specific celebration beats share the elbow solver used behind the wheel.
+      const pace = phase * (wave === 2 ? 2.25 : 1.41) + s * (wave === 3 ? 1.57 : 0.27)
+      const beat = 0.5 + 0.5 * Math.cos(pace)
+      const both = wave === 1 || wave === 2 || wave === 3 || wave === 4
+      raise = (stand === 0 ? 1 : 0.77) * (both || s === side ? 0.68 + beat * 0.32 : 0.069)
+      x = s * (0.48 + 0.24 * raise + 0.05 * Math.sin(pace))
+      y = 0.422 + 0.83 * raise
+      z = -0.159 - 0.14 * beat
+      if (wave === 2) {
+        y = 0.98 + 0.145 * Math.sin(pace)
+        x = s * 0.741
+      }
+      if (wave === 5 && s === side) {
+        x = s * 0.38
+        y = 1.272
+        z = -0.334
+      }
+      if (wave === 4) {
+        x = s * 0.713
+        y = 0.917 + 0.16 * tick
+      }
+      if (wave === 6) {
+        x = s * (0.448 + 0.186 * beat)
+        y = 1.196 + 0.11 * tick
+        z = -0.23
+      }
+      if (wave === 7) {
+        x = s * (0.541 + 0.157 * beat)
+        y = 0.97 + s * 0.285 * tick
+        z = -0.291 + 0.19 * s * pulse
+      }
+      if (wave === 8) {
+        x = s * (0.717 + 0.04 * tick)
+        y = 0.94 + 0.182 * pulse
+        z = 0.081
+      }
+      if (wave === 9) {
+        x = s * (0.606 + 0.097 * beat)
+        y = 1.118 + 0.087 * tick
+        z = -0.141
+      }
+    } else {
+      if (s === side) raise = Math.max(raise, gesture)
+      x += (s * 0.687 - x) * raise
+      y += (1.21 - y) * raise
+      z += (-0.131 - z) * raise
+    }
+    if (greet > 0 && s === (menu ? 1 : side)) {
+      raise += (1 - raise) * greet
+      x += (s * (0.619 + 0.099 * sweep) - x) * greet
+      y += (1.203 + 0.055 * Math.cos((hello - 0.22) * 12) - y) * greet
+      z += (-0.247 - z) * greet
+      if (m.fingers && greet > 0.38) {
+        const f = m.fingers
+        f.visible = true
+        f.position.set(x, y, z)
+        f.rotation.set(-0.13, menu ? 0.41 : 0, -s * (0.15 + 0.54 * sweep), 'YXZ')
+        const scale = ramp((greet - 0.38) / 0.62)
+        f.scale.set(-s * scale, scale, scale)
+      }
+    }
+    reach(limb, x, y, z, raise)
+  }
+}
+export function podiumScene(scene) {
+  const root = new T.Group(),
+    podium = new T.Group()
+  const tones = [0xffac14, 0xa6cbd4, 0xc96a34]
+  const champions = []
+  const deck = surface(0x111a29, 0.41, 0.59)
+  for (let i = 0; i < 3; i++) {
+    const x = [0, 1.73, -1.73][i]
+    const y = [1.18, 0.812, 0.57][i]
+    const lip = surface(tones[i], 0.22, 0.73, { emissive: tones[i], emissiveIntensity: 0.29 })
+    box(podium, deck, x, y * 0.5, 0, 1.715, y, 1.47, 0.084)
+    box(podium, lip, x, y - 0.046, 0, 1.723, 0.071, 1.485, 0.022)
+    for (const side of [-1, 1])
+      for (let j = 0; j < 3; j++)
+        box(
+          podium,
+          lip,
+          x + side * (0.526 + j * 0.097),
+          y * 0.47,
+          -0.741,
+          0.051,
+          0.26 * y,
+          0.012,
+          0,
+          0,
+          0,
+          -0.31,
+        )
+    place(
+      podium,
+      new T.PlaneGeometry(0.76, 0.36),
+      lettering(String(i + 1), '#ffffff', '', 1.1),
+      x,
+      (y - 0.072) * 0.5,
+      -0.742,
+      0,
+      pi,
+    )
+    const figure = pilot(false, true)
+    const medal = new T.Group()
+    for (const sign of [-1, 1])
+      rod(medal, gloves, 0.021, [0.161 * sign, 0.912, -0.164], [0, 0.636, -0.237], 7)
+    rod(medal, lip, 0.093, [0, 0.64, -0.221], [0, 0.64, -0.274], 18)
+    torus(medal, lip, 0, 0.64, -0.274, 0.075, 0.009, 0, 0, 18)
+    figure.add(combine(medal))
+    figure.position.set(x, y, 0.06)
+    const contact = new T.Mesh(
+      new T.CircleGeometry(0.41, 24),
+      new T.MeshBasicMaterial({ color: 0x01030c, transparent: true, opacity: 0.42, depthWrite: false }),
+    )
+    contact.rotation.x = -pi / 2
+    contact.position.set(x, y + 0.007, 0.016)
+    root.add(contact)
+    champions.push({ figure, x, y, contact })
+    root.add(figure)
+  }
+  root.add(combine(podium))
+  const papers = new T.InstancedMesh(
+    new T.PlaneGeometry(0.066, 0.103),
+    new T.MeshStandardMaterial({ roughness: 0.41, metalness: 0.26, side: T.DoubleSide }),
+    175,
+  )
+  const temp = new T.Object3D()
+  for (let i = 0; i < papers.count; i++)
+    papers.setColorAt(i, new T.Color([0xffc52a, 0xff6a19, 0x45f5e1, 0xfeebaa, 0xbc66ff][i % 5]))
+  papers.frustumCulled = false
+  root.add(papers)
+  scene.add(root)
+  root.visible = false
+  return (ranking, seconds, dt) => {
+    root.visible = !!ranking?.length
+    if (!root.visible) return
+    const start = road(10)
+    root.position.copy(start.p)
+    root.rotation.y = start.yaw
+    for (let i = 0; i < champions.length; i++) {
+      const { figure, x, y, contact } = champions[i],
+        car = ranking[i]
+      figure.visible = contact.visible = !!car
+      if (!car) continue
+      const id = car.character ?? 0
+      const launch = i === 0 ? Math.max(0, seconds - 0.3) : 1.4
+      const up = clamp((launch - 0.18) / (0.63 + i * 0.043), 0, 1)
+      const compress = launch < 0.18 ? Math.sin((pi * launch) / 0.18) : 0
+      const h = 4 * up * (1 - up) * (i === 0 ? 0.32 : 0) * (id === 4 ? 1.39 : 1)
+      contact.scale.set(1 + h * 0.5, 0.64 + h * 0.4, 1)
+      contact.material.opacity = 0.48 - h * 0.96
+      const landing = clamp((launch - 0.81 - i * 0.043) / 0.215, 0, 1)
+      const squash = compress + 0.81 * Math.sin(pi * landing) ** 2
+      figure.scale.set(1 + 0.024 * squash, 1 - 0.063 * squash, 1 + 0.024 * squash)
+      for (let j = 0; j < 2; j++) {
+        const leg = figure.userData.boots[j],
+          side = j ? 1 : -1
+        leg.rotation.x = -h * (0.52 + side * 0.29)
+        leg.rotation.z = side * h * 0.231
+        leg.position.set(side * h * 0.062, h * 0.19, h * 0.15)
+      }
+      figure.position.set(x + 0.041 * Math.sin(seconds * 3 + i), y + h, 0.06)
+      figure.rotation.set(
+        0.021 * Math.sin(seconds * 4 + i),
+        i === 0 ? 0.19 * Math.sin(seconds * 2) : Math.sign(x) * 0.14,
+        h * 0.22 * Math.sin(5 * seconds + i),
+      )
+      animatePilot(figure, car, id, car.outfit || 0, seconds, dt, false, i)
+    }
+    for (let i = 0; i < papers.count; i++) {
+      const seed = i * 137.5354,
+        t = seconds + i * 0.087
+      temp.position.set(
+        Math.sin(seed) * 3.62 + 0.311 * Math.sin(t * 4),
+        4.92 - mod(t * (1.5 + 0.41 * Math.cos(seed)), 5.5),
+        0.59 + 1.32 * Math.cos(seed * 0.37) + 0.28 * Math.sin(t * 2),
+      )
+      temp.rotation.set(seed + t * 5, seed + t * 2, seed + t * 3)
+      temp.updateMatrix()
+      papers.setMatrixAt(i, temp.matrix)
+    }
+    papers.instanceMatrix.needsUpdate = true
+  }
+}

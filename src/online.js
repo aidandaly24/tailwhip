@@ -1,0 +1,497 @@
+import { courses } from './courses.js'
+import { prizes } from './career.js'
+import { netFields, reel, strike, shotSpeed } from './items.js'
+import { crew } from './career.js'
+import { btn, panel, icon } from './ui.js'
+import { driver, clock, palette, ease, order } from './sim.js'
+const uid = () => crypto.randomUUID().replaceAll('-', '')
+const fmt = (n) => Math.round(n * 1000) / 1000
+export function invite() {
+  const r = new URLSearchParams(location.search).get('room')
+  return /^[0-9a-f]{32}$/.test(r) ? r : null
+}
+export function standings(room, live = false) {
+  const totals = new Map()
+  const rows = room.log.flatMap((r) => r.results)
+  if (live) [...room.cars].sort(order).forEach((c, i) => rows.push({ ...c, points: c.done ? prizes[i] : 0 }))
+  for (const k of rows) {
+    const entry = totals.get(k.seat) || {
+      name: k.bot ? crew[k.character].name : k.name,
+      points: 0,
+      seat: k.seat,
+    }
+    entry.points += k.points
+    totals.set(k.seat, entry)
+  }
+  return [...totals.values()].sort((a, b) => b.points - a.points)
+}
+function linkUi(room) {
+  return (
+    '<div class="share"><input id="link" aria-label="Room link" readonly value="' +
+    room.url +
+    '"><button data-action="copy" id="copy">' +
+    icon('copy') +
+    'Copy link</button></div>'
+  )
+}
+export function onlineUI(room, phase, cars, extra = '') {
+  if (phase === 'invited')
+    return panel(
+      'Join the grid',
+      '<p>Choose a driver and vote on the next track in the lobby.</p>' +
+        extra +
+        btn('join', 'Join room', 'group', true) +
+        btn('home', 'Main menu', 'home'),
+      'Private race',
+    )
+  if (room.error)
+    return panel(
+      'Room unavailable',
+      '<p id="problem"></p>' + btn('home', 'Main menu', 'home'),
+      'Race friends',
+    )
+  if (room.slot === null)
+    return panel(
+      'Connecting…',
+      '<p>Opening the starting grid.</p>' + btn('home', 'Cancel', 'left'),
+      'Race friends',
+    )
+  const host = room.slot === 0
+  const completed = room.log.length
+  if (phase === 'results') {
+    const board = [...cars]
+      .sort(order)
+      .map(
+        (c, i) =>
+          '<div class="result-line ' +
+          (!c.i ? 'self' : '') +
+          '"><b>' +
+          (i + 1) +
+          '</b><i class="dot" style="background:' +
+          palette[c.color] +
+          '"></i>' +
+          (c.i ? (c.bot ? crew[c.character].name + ' · CPU' : c.name) : 'You') +
+          '<span>' +
+          (c.done ? clock(c.done) : c.offline ? 'Offline' : 'Racing') +
+          '</span></div>',
+      )
+      .join('')
+    return (
+      '<section class="finish"><article><small class="eyebrow">' +
+      courses[room.course].name +
+      ' · Round ' +
+      (completed + 1) +
+      '/4</small><h2>' +
+      (completed === 3 ? 'Final standings' : 'Race results') +
+      '</h2>' +
+      '<div class="resultButtons">' +
+      (host
+        ? btn('reset', 'Vote next track', 'play', true) + btn('rematch', 'Rematch', 'retry')
+        : '<p>Waiting for the host to choose the next race.</p>') +
+      '</div>' +
+      extra +
+      '<h3>Championship</h3>' +
+      standings(room, true)
+        .map(
+          (r, i) =>
+            '<div class="result-line">' +
+            (i + 1) +
+            ' · ' +
+            r.name +
+            '<span>' +
+            r.points +
+            ' pts</span></div>',
+        )
+        .join('') +
+      '<h3>Race times</h3>' +
+      board +
+      btn('home', 'Leave room', 'home') +
+      '</article></section>'
+    )
+  }
+  const score = standings(room)
+  const counts = courses.map((c) => room.members.filter((m) => m.vote === c.id).length)
+  const votes = courses
+    .map(
+      (c) =>
+        '<button class="vote ' +
+        (room.vote === c.id ? 'chosen' : '') +
+        '" style="--tone:' +
+        c.accent +
+        '" data-action="vote-' +
+        c.id +
+        '" aria-pressed="' +
+        (room.vote === c.id) +
+        '">' +
+        c.name +
+        '<b>' +
+        counts[c.id] +
+        '</b></button>',
+    )
+    .join('')
+  const list = room.members
+    .map(
+      (p) =>
+        '<div class="result-line ' +
+        (room.slot === p.slot ? 'self' : '') +
+        '"><i class="dot" style="background:' +
+        palette[p.color] +
+        '"></i>' +
+        p.name +
+        (p.slot === room.slot ? ' (you)' : '') +
+        ' · ' +
+        crew[p.character].name +
+        '<span>' +
+        (score.find((s) => s.seat === p.seat)?.points || 0) +
+        ' pts</span></div>',
+    )
+    .join('')
+  return panel(
+    'Race friends',
+    linkUi(room) +
+      '<div class="slot-grid">' +
+      list +
+      '</div><h3>Vote for a track</h3><div class="votes">' +
+      votes +
+      '</div><p id="roomhint">' +
+      (room.retrying
+        ? 'Reconnecting…'
+        : room.members.length === 1
+          ? 'Send the link to a friend to start.'
+          : courses[room.course].name + ' leads · Host breaks ties') +
+      '</p>' +
+      (host
+        ? '<button class="lobby-fill" data-action="bots">' +
+          (room.fill ? '✓ ' : '') +
+          'Fill empty seats with CPU drivers</button>'
+        : '<p>Waiting for the host to start.</p>') +
+      (host && room.members.length > 1 ? btn('launch', 'Start race', 'play', true) : '') +
+      btn('home', 'Leave room', 'left'),
+    room.members.length +
+      ' / 8 friends · ' +
+      (completed === 4 ? 'New championship' : 'Round ' + (completed + 1) + '/4'),
+  )
+}
+function pack(c) {
+  return [
+    c.d,
+    c.x,
+    c.v,
+    c.yaw,
+    c.boost,
+    c.done,
+    c.steer,
+    c.shield,
+    c.comet,
+    c.stun,
+    c.attackSeq,
+    c.effect,
+    c.mask,
+    c.castTime,
+    ...netFields.map((k) => (k === 'loot' ? reel.indexOf(c.item) + 1 : Number(c[k]) || 0)),
+  ].map(fmt)
+}
+export class Online {
+  constructor(join, color, events, character = 0, opts = {}) {
+    this.room = join || uid()
+    this.url = location.origin + '/?room=' + this.room
+    this.token = uid()
+    this.slot = null
+    this.color = color
+    this.character = character
+    this.vote = opts.track || 0
+    this.fill = opts.fill !== false
+    this.kit = ['outfit', 'body', 'wheels', 'exhaust'].map((k) => opts[k] || 0)
+    if (opts.looks?.[character]) this.kit.push(opts.looks[character])
+    this.name = opts.nickname || ''
+    this.course = this.vote
+    this.log = []
+    this.epoch = 0
+    this.rev = 0
+    this.members = []
+    this.cars = []
+    this.events = events
+    this.stopped = false
+    this.fails = 0
+    this.misses = 0
+    this.busy = false
+    this.next = join ? 'join' : 'create'
+    this.offset = 0
+    this.latency = 1e6
+    this.live = false
+    this.recent = new Map()
+    this.pump()
+  }
+  start() {
+    this.expected = this.members.map((x) => x.slot)
+    this.next = 'start'
+    this.pump()
+  }
+  reset() {
+    this.next = 'reset'
+    this.pump()
+  }
+  now() {
+    return Date.now() + this.offset
+  }
+  packet() {
+    const c = this.cars[0]
+    if (!c) return null
+    return pack(c)
+  }
+  bots() {
+    return this.slot === 0 && this.epoch
+      ? this.cars.filter((c) => c.bot && c.local).map((c) => ({ slot: c.slot, state: pack(c) }))
+      : undefined
+  }
+  rematch() {
+    this.next = 'rematch'
+    this.pump()
+  }
+  close() {
+    this.stopped = true
+    clearTimeout(this.timer)
+    clearTimeout(this.retry)
+    clearInterval(this.broadcast)
+    this.socket?.close()
+    if (this.slot !== null)
+      fetch('/api/room', {
+        method: 'POST',
+        keepalive: true,
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ op: 'leave', room: this.room, token: this.token }),
+      }).catch(() => {})
+  }
+  listen() {
+    if (this.stopped) return
+    const ws = (this.socket = new WebSocket(
+      (location.protocol === 'https:' ? 'wss://' : 'ws://') + location.host + '/api/room',
+    ))
+    ws.onopen = () => ws.send(JSON.stringify({ slot: this.slot, room: this.room, token: this.token }))
+    ws.onmessage = (e) => {
+      const p = JSON.parse(e.data)
+      if (p.ready) {
+        this.live = true
+        return
+      }
+      if (p.slot !== this.slot && this.epoch && this.epoch === p.epoch) {
+        this.recent.set(p.slot, Date.now())
+        this.receive(p)
+        if (p.slot === 0) for (const bot of p.bots || []) this.receive({ ...bot, bot: true, seen: p.seen })
+      }
+    }
+    ws.onclose = () => {
+      this.live = false
+      if (!this.stopped) this.retry = setTimeout(() => this.listen(), 4500)
+    }
+  }
+  receive(p) {
+    if (!p.state) return
+    const c = this.cars.find((k) => k.slot === p.slot)
+    if (
+      !c ||
+      c.local ||
+      !!c.bot !== !!p.bot ||
+      (c.done && !p.state[5]) ||
+      (c.sample && p.seen <= c.sample.seen)
+    )
+      return
+
+    // A cast is repeated in snapshots for lossy links. Apply it once per sender per race.
+    const [seq = 0, effect = 0, mask = 0, remaining = 0] = p.state.slice(10)
+    if (seq > c.attackSeq) {
+      c.attackSeq = seq
+      if (effect && remaining * 1000 > this.now() - p.seen) {
+        for (const k of this.cars) if (k.local && mask & (1 << k.slot)) strike(k, effect)
+        c.mask = mask
+        c.effect = effect
+        c.castTime = remaining
+        if (effect === 1) c.wave = 0.58
+        if (effect === 2) c.flash = 0.4
+      }
+    }
+    c.sample = p
+    c.done = p.state[5]
+    c.offline = false
+    if (c.done) c.d = p.state[0]
+  }
+  move(dt) {
+    const now = this.now()
+    for (const c of this.cars) {
+      if (c.local) continue
+      if (!c.sample) {
+        c.offline = now - this.epoch > 12000
+        continue
+      }
+      const [d, x, v, yaw, boost, done, steer] = c.sample.state
+      const age = Math.max(0, (now - c.sample.seen) / 1000)
+      c.offline = age > 6 && !done
+      const target = d + (done ? 0 : v * Math.min(age, 0.36))
+      c.d = Math.abs(c.d - target) > 10 ? target : ease(c.d + v * dt, target, 11, dt)
+      c.x = ease(c.x, x, 16, dt)
+      c.yaw = ease(c.yaw, yaw, 16, dt)
+      c.v = v
+      netFields.forEach((k, i) => {
+        c[k] = c.sample.state[14 + i] || 0
+      })
+      if (c.shot) c.shotD += (shotSpeed[c.shot] || 0) * Math.min(0.16, age)
+      c.castTime = Math.max(0, (c.sample.state[13] || 0) - age)
+      c.air = Math.max(0, c.air)
+      c.shield = Math.max(0, (c.sample.state[7] || 0) - age)
+      c.comet = Math.max(0, (c.sample.state[8] || 0) - age)
+      c.stun = Math.max(0, (c.sample.state[9] || 0) - age)
+      c.wave = Math.max(0, c.wave - dt)
+      c.flash = Math.max(0, c.flash - dt)
+      c.boost = boost
+      c.steer = steer
+    }
+  }
+  async pump() {
+    if (this.busy || this.stopped) return
+    this.busy = true
+    clearTimeout(this.timer)
+    const op = this.next || 'sync'
+    this.next = null
+    let t = Date.now()
+    try {
+      const res = await fetch('/api/room', {
+        method: 'POST',
+        signal: AbortSignal.timeout(8000),
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          op,
+          expected: op === 'start' ? this.expected : undefined,
+          room: this.room,
+          token: this.token,
+          epoch: this.epoch,
+          rev: this.rev,
+          color: this.color,
+          character: this.character,
+          kit: this.kit,
+          vote: this.vote,
+          name: this.name,
+          fill: this.fill,
+          bots: this.bots(),
+          state: this.packet(),
+        }),
+      })
+      if (!res.ok) throw Error('retry')
+      const r = await res.json()
+      if (this.stopped) return
+      if (r.stale || r.rev < this.rev) {
+        if (op === 'start' || op === 'reset' || op === 'rematch') this.next = op
+        if (++this.misses > 12) {
+          if (op === 'start' || op === 'rematch') {
+            this.next = null
+            this.misses = 0
+            this.events.refresh()
+            return
+          }
+          throw Error('stale')
+        }
+        return
+      }
+      this.misses = 0
+      if (r.error) {
+        if (this.slot !== null && op === 'sync' && this.fails < 3) throw Error('retry')
+        if (op === 'start') {
+          this.events.refresh()
+          return
+        }
+        this.error = r.error
+        this.stopped = true
+        this.socket?.close()
+        clearInterval(this.broadcast)
+        this.events.error()
+        return
+      }
+      this.rev = r.rev || 0
+      const rt = Date.now() - t
+      if (rt < this.latency) {
+        this.offset = r.now - t - rt / 2
+        this.latency = rt
+      }
+      if (this.slot === null) {
+        this.slot = r.slot
+        this.listen()
+        this.broadcast = setInterval(() => {
+          if (this.epoch && this.live && this.socket.readyState === 1 && this.socket.bufferedAmount < 16384)
+            this.socket.send(JSON.stringify({ epoch: this.epoch, state: this.packet(), bots: this.bots() }))
+        }, 50)
+      }
+      const stamp = () =>
+        this.members.map((p) => [p.seat, p.vote, p.color].join()).join() + '-' + this.fill + '-' + this.course
+      const old = stamp()
+      this.log = r.log || []
+      this.course = r.course
+      if (this.slot !== 0) this.fill = r.fill
+      this.members = r.members
+      const refresh = this.retrying || old !== stamp()
+      this.retrying = false
+      this.fails = 0
+      if (this.epoch !== r.epoch) {
+        this.epoch = r.epoch
+        this.recent.clear()
+        if (!r.epoch) {
+          this.cars = []
+          this.events.lobby()
+          return
+        }
+        const grid = [...r.grid].sort((a, b) => (b.slot === this.slot) - (a.slot === this.slot))
+        this.cars = grid.map(({ slot, color, character = 0, kit = [], bot = false, seat, name }, i) => {
+          const p = driver(i, color, 0)
+          Object.assign(p, {
+            slot,
+            name,
+            seat,
+            bot,
+            local: slot === this.slot || (bot && this.slot === 0),
+            outfit: kit[0] || 0,
+            body: kit[1] || 0,
+            wheels: kit[2] || 0,
+            exhaust: kit[3] || 0,
+            look: kit[4] || 0,
+          })
+          p.character = character
+          const gridIndex = r.grid.findIndex((g) => g.slot === slot)
+          const width = grid.length <= 3 ? grid.length : 2
+          p.x = ((gridIndex % width) - (width - 1) * 0.5) * 2.97
+          p.d = -5 - 3.65 * Math.floor(gridIndex / width)
+          return p
+        })
+        this.events.race(this.cars)
+      }
+      if (r.epoch) {
+        r.members.forEach((p) => this.receive(p))
+        for (const k of r.bots || [])
+          this.receive({ ...k, bot: true, seen: r.members.find((p) => p.slot === 0)?.seen || r.now })
+        this.events.score()
+      } else if (refresh) this.events.refresh()
+    } catch {
+      if (this.stopped) return
+      this.fails = (this.fails || 0) + 1
+      this.retrying = true
+      if (this.fails >= 5) {
+        this.error = 'Could not reach the room. Check your connection and rejoin.'
+        this.close()
+        this.events.error()
+        return
+      }
+      if (this.slot === null || op === 'reset' || op === 'start' || op === 'rematch') this.next = op
+      this.events.refresh()
+    } finally {
+      this.busy = false
+      if (!this.stopped) {
+        const fast =
+          this.live &&
+          this.cars
+            .slice(1)
+            .filter((c) => !c.bot)
+            .every((p) => Date.now() - (this.recent.get(p.slot) || 0) < 1000)
+        const delay =
+          this.misses > 0 ? 250 : this.next ? 0 : this.retrying ? 1350 : !this.epoch ? 850 : fast ? 950 : 125
+        this.timer = setTimeout(() => this.pump(), delay)
+      }
+    }
+  }
+}

@@ -1,0 +1,12 @@
+{
+  "regions": ["iad1"],
+  "functions": { "api/room.js": { "maxDuration": 300 } },
+  "headers": [
+    {
+      "source": "/(.*)\\.(hdr|webp|woff2|mp3)",
+      "headers": [
+        { "key": "Cache-Control", "value": "public,max-age=604800,stale-while-revalidate=86400" }
+      ]
+    }
+  ]
+}

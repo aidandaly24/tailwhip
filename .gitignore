@@ -11,3 +11,6 @@ qa/*.jpg
 sound-*/
 .work/
 .codex/
+
+qa/*.json
+artwork/

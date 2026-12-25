@@ -1,0 +1,278 @@
+export const crew = [
+  ['Ember', 'Fox', 0],
+  ['Reef', 'Shark', 0],
+  ['Zippy', 'Bee', 100],
+  ['Cinder', 'Dragon', 400],
+  ['Pip', 'Frog', 750],
+  ['Flurry', 'Hare', 1150],
+  ['Bubbles', 'Axolotl', 1650],
+  ['Orbit', 'Robot', 2250],
+  ['Rook', 'Raven', 0, 'Land 3 tricks in a race'],
+  ['Sol', 'Lion', 0, 'Win a Grand Prix cup'],
+].map(([name, species, xp, secret], id) => ({ name, species, xp, id, secret }))
+export const prizes = [15, 12, 10, 8, 6, 4, 2, 1]
+export const cups = [
+  { name: 'Summit Cup', tracks: [0, 2, 3, 1] },
+  { name: 'Afterdark Cup', tracks: [1, 3, 4, 5] },
+  { name: 'Horizon Cup', tracks: [5, 2, 0, 4] },
+]
+export const medals = ['', 'Bronze', 'Silver', 'Gold']
+export const parts = {
+  outfit: ['Team', 'Alpine', 'Night Ops', 'Champion'],
+  body: ['Sprint', 'Aero', 'Rally', 'Formula'],
+  wheels: ['Steel', 'Snow', 'Carbon', 'Gold'],
+  exhaust: ['Ion', 'Flare', 'Plasma', 'Aurora'],
+}
+export const labels = { outfit: 'Suit', body: 'Body', wheels: 'Wheels', exhaust: 'Exhaust' }
+// Looks use the stars already earned for each individual driver.
+export const alternate = [
+  'Rally',
+  'Riptide',
+  'Jetstream',
+  'Frostfire',
+  'Hibiscus',
+  'Rosé',
+  'Lagoon',
+  'Nova',
+  'Scarlet',
+  'Daybreak',
+]
+export function lookNames(id) {
+  return ['Signature', 'Classic', alternate[id], 'Gold']
+}
+export function canWear(p, id, look) {
+  return (
+    !!unlocked(p, crew[id]) &&
+    Number.isInteger(look) &&
+    look >= 0 &&
+    look <= 3 &&
+    (look < 2 || p.stars[id] >= look)
+  )
+}
+export function driverLooks(p, looks) {
+  return crew.map(({ id }) => (canWear(p, id, looks?.[id]) ? looks[id] : 0))
+}
+export const prices = {
+  outfit: [0, 200, 800, 1800],
+  body: [0, 300, 1000, 2250],
+  wheels: [0, 500, 1200, 2400],
+  exhaust: [0, 150, 650, 1450],
+}
+export function unlocked(p, k) {
+  return k && (k.id === 8 ? p.aerial : k.id === 9 ? p.cups.includes(3) : p.xp >= k.xp)
+}
+export function nextDriver(xp) {
+  return crew.find((k) => !k.secret && k.xp > xp)
+}
+const make = ([title, key, target]) => ({ title, key, target })
+const jobs = [
+  ['Use 3 items', 'uses', 3],
+  ['Get 3 drift boosts', 'slides', 3],
+  ['Hit 4 boost strips', 'pads', 4],
+  ['Land a trick', 'tricks', 1],
+  ['Take a shortcut', 'shortcuts', 1],
+  ['Slipstream twice', 'drafts', 2],
+  ['Get 6 drift boosts', 'slides', 6],
+  ['Use 8 items', 'uses', 8],
+].map(make)
+export function challenge(p, trial = false) {
+  const pool = trial ? [jobs[1], jobs[2], jobs[3], jobs[4], jobs[6]] : jobs
+  return pool[p.races % pool.length]
+}
+export function goals(p, now = new Date()) {
+  // Use calendar days rather than fixed 24-hour intervals across DST changes.
+  const day = Math.floor(Date.UTC(now.getFullYear(), now.getMonth(), now.getDate()) / 86400000)
+  const week = Math.floor((day + 3) / 7)
+  const daily = [
+    ['Finish 2 races', 'finishes', 2],
+    ['Use 5 items', 'uses', 5],
+    ['Land 2 tricks', 'tricks', 2],
+    ['Drift boost 5 times', 'slides', 5],
+    ['Hit 6 boost strips', 'pads', 6],
+  ]
+  const weekly = [
+    ['Finish 8 races', 'finishes', 8],
+    ['Drift boost 32 times', 'slides', 32],
+    ['Use 50 items', 'uses', 50],
+    ['Land 10 tricks', 'tricks', 10],
+  ]
+  return [
+    [day, daily, 'daily', 100],
+    [week, weekly, 'weekly', 350],
+  ].map(([id, pool, type, xp]) => {
+    const q = make(pool[id % pool.length])
+    return { ...q, type, id, xp, n: p[type]?.id === id ? Math.min(p[type].n, q.target) : 0 }
+  })
+}
+const n = (v, max = 1e8) => (Number.isSafeInteger(v) && v > 0 ? Math.min(max, v) : 0)
+const array = (v, len, cap) => Array.from({ length: len }, (_, i) => n(v?.[i], cap))
+const period = (g) => ({ id: n(g?.id), n: n(g?.n) })
+export function profile(data = {}) {
+  return {
+    xp: n(data?.xp),
+    races: n(data?.races),
+    stars: array(data?.stars, 10, 3),
+    cups: array(data?.cups, 3, 3),
+    aerial: data?.aerial === true,
+    daily: period(data?.daily),
+    weekly: period(data?.weekly),
+    records: Array.from({ length: 6 }, (_, i) =>
+      Array.from({ length: 4 }, (_, j) => {
+        const t = data?.records?.[i]?.[j]
+        return Number.isFinite(t) && t > 0 && t < 86400 ? t : null
+      }),
+    ),
+  }
+}
+export function newCup(id, character, level) {
+  return {
+    id,
+    level,
+    character,
+    round: 0,
+    totals: Array(8).fill(0),
+    last: [],
+    grid: Array.from({ length: 8 }, (_, i) => (character + i) % crew.length),
+  }
+}
+export function podiumOrder(series) {
+  return series.totals
+    .map((_, i) => i)
+    .sort((a, b) => series.totals[b] - series.totals[a] || series.last.indexOf(a) - series.last.indexOf(b))
+}
+export function scoreCup(series, ranking) {
+  series.last = ranking.map((k) => k.i)
+  ranking.forEach((k, i) => (series.totals[k.i] += prizes[i]))
+  series.round++
+  return series.round === 4 ? Math.max(0, 3 - podiumOrder(series).indexOf(0)) : 0
+}
+export function settle(before, car, rank, online, job = challenge(before), options = {}) {
+  const next = profile(before)
+  const count = { ...car.stats, finishes: 1 }
+  const complete = count[job.key] >= job.target
+  const stars =
+    online || car.trial
+      ? 1 + Number(complete) + Number(complete && count.slides >= 5)
+      : rank === 1
+        ? 3
+        : rank <= 3
+          ? 2
+          : 1
+  const earned = Math.max(0, stars - next.stars[car.character])
+  next.stars[car.character] += earned
+  const bonuses = [
+    ['Finish', 100],
+    ['Items', 5 * Math.min(5, count.uses)],
+    ['Drifts', 5 * Math.min(5, count.slides)],
+    ['Tricks', 10 * Math.min(3, count.tricks || 0)],
+    ['Challenge', complete ? 50 : 0],
+    ['New stars', earned * 20],
+  ].filter((b) => b[1])
+  if (count.tricks >= 3) next.aerial = true
+  if (options.medal) {
+    next.cups[options.cup] = Math.max(options.medal, next.cups[options.cup])
+    bonuses.push([medals[options.medal], options.medal * 60])
+  }
+  for (const g of goals(next, options.now)) {
+    const value = Math.min(g.target, g.n + (count[g.key] || 0))
+    if (value >= g.target && g.n < g.target) bonuses.push([g.type === 'daily' ? 'Daily' : 'Weekly', g.xp])
+    next[g.type] = { id: g.id, n: value }
+  }
+  const gain = bonuses.reduce((a, b) => a + b[1], 0)
+  next.xp += gain
+  next.races++
+  const drops = Object.keys(parts).flatMap((key) =>
+    parts[key]
+      .map((name, i) =>
+        prices[key][i] > before.xp && prices[key][i] <= next.xp
+          ? name + ' ' + labels[key].toLowerCase()
+          : null,
+      )
+      .filter(Boolean),
+  )
+  const styles = [2, 3].filter((i) => before.stars[car.character] < i && next.stars[car.character] >= i)
+  return {
+    styles,
+    driver: car.character,
+    next,
+    gain,
+    bonuses,
+    earned,
+    job,
+    complete,
+    drops,
+    unlocks: crew.filter((k) => !unlocked(before, k) && unlocked(next, k)),
+  }
+}
+export function encodeSave(p, s, bests, active = null) {
+  const equipped = Object.keys(parts).map((k) => s[k] || 0)
+  const looks = driverLooks(p, s.looks)
+  // Preserve byte-for-byte equality with existing linked saves until a style changes.
+  const data = [profile(p), s.character, s.color, bests, equipped, active]
+  if (looks.some(Boolean)) data.push(looks)
+  return 'GP2-' + btoa(JSON.stringify(data))
+}
+export function decodeSave(raw) {
+  const code = raw.trim()
+  const legacy = code.startsWith('APEX1-')
+  if ((!legacy && !code.startsWith('GP2-')) || code.length > 4096) throw Error('Invalid save code')
+  const arr = JSON.parse(atob(code.slice(legacy ? 6 : 4)))
+  if (!Array.isArray(arr)) throw Error('Invalid save code')
+  const [data, character, color, bests, kit, active, looks] = legacy
+    ? [{ xp: arr[0], races: arr[1], stars: arr[2] }, ...arr.slice(3)]
+    : arr
+  const career = profile(data)
+  if (
+    !data ||
+    career.xp !== data.xp ||
+    career.races !== data.races ||
+    !Number.isInteger(character) ||
+    !unlocked(career, crew[character]) ||
+    !Number.isInteger(color) ||
+    color < 0 ||
+    color >= 10 ||
+    !Array.isArray(bests) ||
+    bests.length !== 3 ||
+    !bests.every((t) => t === null || (Number.isFinite(t) && t > 0 && t < 86400))
+  )
+    throw Error('Invalid save code')
+  if (legacy) career.records[0].splice(0, 3, ...bests)
+  const equipment = {}
+  Object.keys(parts).forEach((k, i) => {
+    const id = n(kit?.[i], 3)
+    if (id && prices[k][id] <= career.xp) equipment[k] = id
+  })
+  return {
+    career,
+    character,
+    color,
+    bests,
+    ...(!legacy && Array.isArray(looks) ? { looks: driverLooks(career, looks) } : {}),
+    ...(active ? { active: validateCup(active, career) } : {}),
+    ...(Object.keys(equipment).length ? { equipment } : {}),
+  }
+}
+
+export function validateCup(a, p) {
+  const index = (i, max) => Number.isInteger(i) && i >= 0 && i < max
+  if (
+    !a ||
+    !index(a.id, cups.length) ||
+    !index(a.level, 3) ||
+    !index(a.round, 4) ||
+    !index(a.character, crew.length) ||
+    !unlocked(p, crew[a.character])
+  )
+    throw Error('Invalid cup')
+  if (
+    !Array.isArray(a.totals) ||
+    a.totals.length !== 8 ||
+    !a.totals.every((i) => index(i, a.round * 15 + 1)) ||
+    !Array.isArray(a.last) ||
+    a.last.length !== (a.round ? 8 : 0) ||
+    new Set(a.last).size !== a.last.length ||
+    !a.last.every((i) => index(i, 8))
+  )
+    throw Error('Invalid standings')
+  return { ...newCup(a.id, a.character, a.level), round: a.round, totals: a.totals, last: a.last }
+}

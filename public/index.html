@@ -1,0 +1,69 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta
+      name="viewport"
+      content="width=device-width, initial-scale=1, viewport-fit=cover,user-scalable=no"
+    />
+    <title>Tailwhip — Kart Racing</title>
+    <link rel="preload" href="/barlow-condensed.woff2" as="font" type="font/woff2" crossorigin />
+    <link rel="preload" href="/crew.webp?v=13" as="image" />
+    <link rel="stylesheet" href="/app.css" />
+    <link rel="stylesheet" href="/race.css" />
+    <link rel="stylesheet" href="/grid.css" />
+    <link rel="icon" href="/tailwhip-icon.png" />
+    <link rel="apple-touch-icon" sizes="180x180" href="/tailwhip-icon.png" />
+    <meta name="theme-color" content="#101317" />
+    <meta
+      name="description"
+      content="Race six circuits, unlock ten drivers and chase a Grand Prix trophy. Send a link to race up to seven friends."
+    />
+    <meta property="og:type" content="website" />
+    <meta property="og:site_name" content="Tailwhip" />
+    <meta property="og:title" content="Tailwhip — Kart Racing" />
+    <meta
+      property="og:description"
+      content="Ten drivers. Six circuits. Fifteen power-ups. Pick a kart and race your friends."
+    />
+    <meta property="og:image" content="https://racing.aidan-daly.com/tailwhip-alpine.jpg" />
+    <meta property="og:image:secure_url" content="https://racing.aidan-daly.com/tailwhip-alpine.jpg" />
+    <meta property="og:image:type" content="image/jpeg" />
+    <meta property="og:image:width" content="1200" />
+    <meta property="og:image:height" content="630" />
+    <meta
+      property="og:image:alt"
+      content="Ember drifts past Reef and Zippy on the alpine circuit in Tailwhip."
+    />
+    <meta name="twitter:card" content="summary_large_image" />
+    <meta name="twitter:title" content="Tailwhip — Kart Racing" />
+    <meta name="twitter:description" content="Pick a driver and race your friends through the Alps." />
+    <meta name="twitter:image" content="https://racing.aidan-daly.com/tailwhip-alpine.jpg" />
+    <meta name="twitter:image:alt" content="Ember, Reef and Zippy racing on Alpine GP." />
+  </head>
+  <body>
+    <main id="stage"></main>
+    <div id="layer" inert></div>
+    <div id="load">
+      <div class="loader">
+        <img src="/tailwhip.webp" class="load-logo" alt="Tailwhip" />
+        <div class="load-info">
+          <small id="load-stage" role="status">Loading Alpine GP</small>
+          <strong id="load-percent" aria-hidden="true">0%</strong>
+        </div>
+        <div id="load-track" role="progressbar" aria-label="Loading Alpine GP" aria-valuenow="0">
+          <div id="load-fill"></div>
+        </div>
+      </div>
+      <div class="load-error" role="alert">
+        <p id="load-message">The game couldn’t load. Check your connection and try again.</p>
+        <button onclick="location.reload()">Retry</button>
+      </div>
+    </div>
+    <script
+      type="module"
+      src="/game.js"
+      onerror="document.getElementById('load').classList.add('failed')"
+    ></script>
+  </body>
+</html>

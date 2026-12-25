@@ -1,0 +1,182 @@
+const { chromium } = require('playwright')
+const assert = require('node:assert/strict')
+const base = process.env.URL || 'http://localhost:4173'
+;(async () => {
+  const b = await chromium.launch({
+    proxy:
+      process.env.URL && (process.env.HTTPS_PROXY || process.env.https_proxy)
+        ? { server: process.env.HTTPS_PROXY || process.env.https_proxy }
+        : undefined,
+    executablePath: process.env.CHROME || chromium.executablePath(),
+    args: [
+      '--no-sandbox',
+      '--disable-dev-shm-usage',
+      '--use-gl=angle',
+      '--use-angle=swiftshader',
+      '--enable-unsafe-swiftshader',
+    ],
+  })
+  try {
+    async function open(url) {
+      const p = await b.newPage({
+        ignoreHTTPSErrors: Boolean(process.env.CODEX_PROXY_CERT),
+        viewport: { width: 760, height: 460 },
+      })
+      p.setDefaultTimeout(70000)
+      p.on('console', (e) => {
+        console.log(e.text().slice(0, 190))
+      })
+      p.on('pageerror', (e) => console.log(e))
+      await p.goto(url + (url.includes('?') ? '&' : '?') + 'qa')
+      await p.waitForSelector('body[data-ready]', { state: 'attached' })
+      return p
+    }
+    let press = (p, btn) => p.locator('[data-action="' + btn + '"]').click()
+    const a = await open(base + '/')
+    await press(a, 'garage')
+    await press(a, 'look-1')
+    await press(a, 'home')
+    await press(a, 'friends')
+    const link = await a.locator('#link').inputValue()
+    console.log('created room')
+    const g = await open(link)
+    await press(g, 'driver-1')
+    await press(g, 'join')
+    await a.waitForSelector('[data-action="launch"]')
+    console.log('joined room')
+    await a.locator('#link').waitFor()
+    if (process.argv.includes('--bots')) {
+      await press(a, 'launch')
+      for (const p of [a, g])
+        await p.waitForFunction(() => qa.mode === 'race' && qa.cars.filter((c) => c.bot).length === 6)
+      await a.waitForFunction(() => qa.net.now() > qa.net.epoch + 200)
+      await a.evaluate(() => {
+        qa.tick(0.08)
+        qa.cars[0].d = 3670.81
+        qa.cars[0].lap = 2
+        qa.cars[0].v = 36
+      })
+      await a.waitForFunction(() => {
+        qa.tick(0.1)
+        return qa.mode === 'spectate'
+      })
+      console.log('Spectating after an early finish')
+      const current = await a.locator('.watch b').textContent()
+      await press(a, 'watch-next')
+      assert.notEqual(await a.locator('.watch b').textContent(), current)
+      await press(a, 'standings')
+      assert.equal(await a.evaluate(() => qa.mode), 'results')
+      console.log('Switched watch target. Starting rematch.')
+      while (await a.locator('.reveal').count()) await press(a, 'collect')
+      await press(a, 'rematch')
+      await Promise.all(
+        [a, g].map((p) => p.waitForFunction(() => qa.mode === 'race' && qa.net.log.length === 1)),
+      )
+      assert.equal(await a.evaluate(() => qa.career.races), 1)
+      console.log('Rematch with 6 CPUs started')
+      await a.waitForFunction(() => qa.net.now() >= qa.net.epoch - 2900)
+      for (const p of [g, a]) {
+        await p.evaluate(() => qa.tick(0.05))
+        await press(p, 'pause')
+        await press(p, 'home')
+      }
+      console.log('Bots, spectating, changing live camera, standings and instant rematch passed')
+      return
+    }
+    await press(a, 'bots')
+    await a.waitForFunction(() => !qa.net.fill)
+    await g.waitForFunction(() => !qa.net.fill)
+    await press(a, 'launch')
+    for (let p of [a, g]) await p.waitForFunction(() => qa.mode === 'race')
+    for (const p of [a, g]) {
+      assert.equal(await p.evaluate(() => qa.cars.find((c) => c.slot === 0).look), 1)
+      assert.equal(await p.evaluate(() => qa.cars.find((c) => c.slot === 1).look), 0)
+    }
+    let states = () =>
+      Promise.all(
+        [a, g].map((p) =>
+          p.evaluate(() => ({
+            epoch: qa.net.epoch,
+            slot: qa.net.slot,
+            ws: qa.net.live,
+            age: qa.net.now() - qa.net.epoch,
+            offset: qa.net.offset,
+            ping: qa.net.latency,
+            mode: qa.mode,
+
+            drivers: qa.cars.map((c) => [c.slot, c.d, c.color]),
+          })),
+        ),
+      )
+    let initial = await states()
+    console.log(JSON.stringify(initial))
+    assert.equal(initial[0].epoch, initial[1].epoch)
+    // Sample the shared countdown on both machines. The guest holds early,
+    // the host waits for the second light. Neither is allowed to move yet.
+    await g.keyboard.down('ArrowUp')
+    await g.evaluate(() => qa.tick(0.08))
+    await a.waitForFunction(() => qa.net.epoch - qa.net.now() <= 1800)
+    await a.keyboard.down('w')
+    await Promise.all([a, g].map((p) => p.evaluate(() => qa.tick(0.08))))
+    for (const p of [a, g]) assert.equal(await p.evaluate(() => qa.cars[0].v), 0)
+    await a.waitForFunction(() => qa.net.now() - qa.net.epoch > 0)
+    for (let i = 0; i < 26; i++) {
+      await Promise.all(
+        [a, g].map((p) =>
+          p.evaluate(() => (qa.mode === 'race' ? qa.tick(0.08) : console.log(qa.mode, qa.net?.error))),
+        ),
+      )
+      if (i % 10 === 0) console.log(JSON.stringify(await states()))
+      await new Promise((r) => setTimeout(r, 100))
+    }
+    assert.equal(await a.evaluate(() => qa.cars[0].startGrade), 2)
+    assert.equal(await g.evaluate(() => qa.cars[0].startGrade), 0)
+    console.log('Online start timing validated for both drivers')
+    let current = await states()
+    console.log(JSON.stringify(current))
+    assert(current.every((o) => o.drivers.every((d) => d[1] > -4)))
+    assert.equal(await a.evaluate(() => qa.cars[1].character), 1)
+    await a.evaluate(() => {
+      qa.cars[0].roll = 0
+      qa.cars[0].item = 'pulse'
+    })
+    await a.keyboard.down('e')
+    await a.waitForFunction(() => {
+      qa.tick(0.04)
+      return qa.cars[0].stats.uses === 1
+    })
+    await a.keyboard.up('e')
+    await g.waitForFunction(() => qa.cars[0].stun > 0, null, { timeout: 10000 })
+    console.log('pulse received', await g.evaluate(() => qa.cars[0].stun))
+    for (let p of [a, g])
+      await p.evaluate(() => {
+        qa.cars[0].d = 3670.81
+        qa.cars[0].lap = 2
+        qa.tick(0.1)
+      })
+    for (let p of [a, g])
+      await p.waitForFunction(() => {
+        qa.tick(0.1)
+        return qa.mode === 'results'
+      })
+    for (let p of [a, g]) await p.waitForFunction(() => qa.cars.every((c) => c.done))
+    console.log('both finished')
+    for (const p of [a, g]) assert.equal(await p.evaluate(() => qa.career.races), 1)
+    while (await a.locator('.reveal').count()) await press(a, 'collect')
+    await press(a, 'reset')
+    for (let p of [a, g]) await p.waitForFunction(() => qa.mode === 'lobby')
+    assert.equal(await g.evaluate(() => qa.net.log.length), 1)
+    await press(g, 'vote-2')
+    await press(a, 'vote-2')
+    await a.waitForFunction(() => qa.net.course === 2)
+    console.log('rematch ready')
+    await press(g, 'home')
+    await press(a, 'home')
+    await a.waitForTimeout(500)
+  } finally {
+    await b.close()
+  }
+})().catch((e) => {
+  console.error(e)
+  process.exit(1)
+})

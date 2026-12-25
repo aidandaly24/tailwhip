@@ -1,0 +1,33 @@
+import save from '../api/save.js'
+import room from '../api/room.js'
+import http from 'node:http'
+import { readFile } from 'node:fs/promises'
+import { extname } from 'node:path'
+const server = http.createServer(async (req, res) => {
+  let file = new URL(req.url, 'http://localhost').pathname
+  if (file === '/api/save') return save(req, res)
+  if (file === '/api/room') return room.emit('request', req, res)
+  if (file === '/') file = '/index.html'
+  try {
+    const bytes = await readFile('./dist' + file)
+    res.setHeader(
+      'Content-Type',
+      {
+        '.js': 'text/javascript',
+        '.css': 'text/css',
+        '.html': 'text/html',
+        '.webp': 'image/webp',
+        '.mp3': 'audio/mpeg',
+        '.woff2': 'font/woff2',
+        '.svg': 'image/svg+xml',
+        '.png': 'image/png',
+        '.jpg': 'image/jpeg',
+      }[extname(file)] || 'application/octet-stream',
+    )
+    res.end(bytes)
+  } catch {
+    res.writeHead(404).end()
+  }
+})
+server.on('upgrade', (...args) => room.emit('upgrade', ...args))
+server.listen(Number(process.env.QA_PORT) || 4173)

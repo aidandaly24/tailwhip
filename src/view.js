@@ -1,0 +1,428 @@
+import { animatePilot, podiumScene } from './animation.js'
+import { fracture, rampHeight, courseId } from './courses.js'
+import { weapons } from './weapons.js'
+import { V, pi } from './parts.js'
+import { effects, airflow, trailSystem } from './effects.js'
+import * as T from 'three'
+import { clamp, road, driver, palette, L, mod, ease, gates } from './sim.js'
+import { kart, rival, customize } from './kart.js'
+import { circuit } from './track.js'
+import { sceneryFiles, upgrade } from './pipeline.js'
+const up = V(0, 1, 0)
+function sideHop(car) {
+  const dir = car.local === false ? Math.sign(car.steer) : car.hopDir
+  return (dir || 0) * (car.hop || 0)
+}
+export async function createView(root, settings, progress, stage) {
+  const base = new URLSearchParams(location.search).has('baseline')
+  const scenery = sceneryFiles(base)
+  const fonts = ['italic 800 48px Condensed', '80px Display', '24px Barlow']
+  const portraits = new Image()
+  portraits.src = '/crew.webp?v=13'
+  const files = [...scenery, ...fonts.map((f) => document.fonts.load(f)), portraits.decode()]
+  let loaded = 0
+  // Count completed files, reserving the last quarter for scene construction and GPU work.
+  const assets = await Promise.all(
+    files.map(async (file) => {
+      const asset = await file
+      progress(5 + Math.floor((70 * ++loaded) / files.length))
+      return asset
+    }),
+  )
+  const [sprite, ...textures] = assets.slice(0, scenery.length)
+  await stage(76, 'Building circuit')
+  const renderer = new T.WebGLRenderer({
+    powerPreference: 'high-performance',
+    antialias: false,
+    alpha: false,
+  })
+  root.prepend(renderer.domElement)
+  const scene = new T.Scene(),
+    camera = new T.PerspectiveCamera(57, 1, 0.09, 520)
+  scene.background = new T.Color(0x89bce5)
+  const sky = new T.HemisphereLight(0xffffff, 0x979ca7, 1.92),
+    sun = new T.DirectionalLight(0xfff6ed, 2.05)
+  sun.position.set(32, 38, -12)
+  scene.add(sky, sun, sun.target)
+  const track = circuit(scene)
+  await stage(83, 'Preparing karts')
+  const karts = Array.from({ length: 8 }, (_, i) => (i ? rival(i) : kart()))
+  const fx = karts.map((g) => {
+    const contact = new T.Group()
+    // Keep projected tire contact on the road when the chassis is in flight.
+    for (const mesh of [...g.children])
+      if (mesh.isMesh && mesh.material === g.userData.shadow.material) contact.add(mesh)
+    g.userData.contact = contact
+    scene.add(g, contact)
+    return effects(g, scene)
+  })
+  const podiumUpdate = podiumScene(scene)
+  const weaponUpdate = weapons(scene)
+  const trails = trailSystem(scene)
+  const wind = airflow(scene, camera)
+  const ghostKart = rival(1)
+  const ghostMat = new T.ShaderMaterial({
+    uniforms: { strength: { value: 0 } },
+    transparent: true,
+    depthWrite: false,
+    vertexShader: `#include <morphtarget_pars_vertex>
+    varying float fresnel;varying vec3 objectPoint;
+    void main(){
+     #include <begin_vertex>
+     #include <morphtarget_vertex>
+     vec4 v=modelViewMatrix*vec4(transformed,1.);
+     fresnel=1.-abs(dot(normalize(normalMatrix*normal),normalize(-v.xyz)));
+     objectPoint=(modelMatrix*vec4(transformed,1.)).xyz;gl_Position=projectionMatrix*v;
+    }`,
+    fragmentShader: `varying float fresnel;varying vec3 objectPoint;
+      uniform float strength;
+      void main(){
+        float bands=.75+.25*sin(objectPoint.y*137.);
+        gl_FragColor=vec4(.067,1.72,2.84,strength*bands*(.152+.64*fresnel*fresnel));
+      }`,
+  })
+  ghostKart.traverse((o) => {
+    if (o.isMesh) {
+      o.material = ghostMat
+      o.castShadow = false
+      o.receiveShadow = false
+    }
+  })
+  ghostKart.userData.shadow.visible = false
+  scene.add(ghostKart)
+  sprite.colorSpace = T.SRGBColorSpace
+  track.tree.map = sprite
+  track.tree.alphaTest = 0.43
+  track.tree.color.set(0xffffff)
+  if (!base) await stage(90, 'Setting up lighting')
+  const pipeline = base
+    ? null
+    : upgrade({ renderer, camera, scene, sky, sun, track, karts, settings }, textures)
+  let width,
+    height,
+    fov = 56,
+    lastMode = '',
+    lastCharacter = -1,
+    frames = 0
+  const menuCar = driver(0)
+  menuCar.d = 23
+  menuCar.x = 0
+  function resize() {
+    width = innerWidth
+    height = innerHeight
+    camera.aspect = width / height
+    renderer.setSize(width, height, false)
+    pipeline?.resize()
+  }
+  resize()
+  addEventListener('resize', resize)
+  const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches
+  const mobile = matchMedia('(pointer:coarse)').matches
+  let currentCourse = courseId,
+    lastFocus = -1,
+    lastCar = null,
+    lastDistance = 0,
+    lastStyle = -1
+  let power = 0,
+    bank = 0,
+    altitude = 0,
+    giant = 0,
+    viewYaw = 0
+  function setCourse(id) {
+    if (currentCourse === id) return
+    track.rebuild()
+    currentCourse = courseId
+    lastMode = ''
+    lastCar = null
+  }
+  function draw({
+    mode,
+    cars = [],
+    time = 0,
+    dt = 0.016,
+    angle = 0,
+    count = 0,
+    preview = null,
+    tryLook = null,
+    intro = 1,
+    podium = 0,
+    focusIndex = 0,
+    ghost = null,
+    ranking = [],
+  }) {
+    if (currentCourse !== courseId) setCourse(courseId)
+    const race = ['race', 'paused', 'spectate'].includes(mode) && cars.length > 0,
+      results = mode === 'results' && cars.length > 0,
+      menu = !race && !results
+    const c = menu || results ? menuCar : cars[focusIndex] || cars[0]
+    const r = results ? road(10) : road(c.d, c.x)
+    const chosen = menu ? (preview ?? settings.character ?? 0) : c.character
+    const aspect = width / height,
+      portrait = aspect < 0.95,
+      near = settings.cam === 1
+    const look = menu ? (tryLook ?? settings.looks?.[chosen] ?? 0) : 0
+    const style = menu
+      ? 65536 * look +
+        4096 * settings.color +
+        64 * (settings.body || 0) +
+        16 * (settings.outfit || 0) +
+        4 * (settings.wheels || 0) +
+        (settings.exhaust || 0)
+      : 0
+    const changed =
+      style !== lastStyle ||
+      c !== lastCar ||
+      mode !== lastMode ||
+      chosen !== lastCharacter ||
+      focusIndex !== lastFocus ||
+      Math.abs(c.d - lastDistance) > 21
+    const delta = clamp(dt, 0, 0.095)
+    // Use the same contact envelope for the camera, pilot and suspension.
+    for (let i = 0; i < karts.length; i++) {
+      const car = race ? cars[i] : null
+      const rig = karts[i].userData
+      // Compress before lift, settle once at contact, then unload. This envelope
+      // is sampled from simulation time and is independent of display rate.
+      const load = car?.hopTime ? (car.hopDir ? 0.36 : 0.24) - car.hopTime : 1
+      const t = car?.settle ? 1 - car.settle / 0.18 : 1
+      const squeeze = load < 0.078 ? 0.47 * Math.sin((pi * load) / 0.078) ** 2 : 0
+      const impact =
+        t < 1
+          ? 0.79 * Math.sin(pi * t * 1.64) * Math.exp(-t * 2.3) * (1 - t * t)
+          : car?.landed
+            ? Math.sin((pi * car.landed) / 0.24)
+            : 0
+      rig.compression = squeeze + impact
+      rig.roll = changed ? 0 : ease(rig.roll || 0, car ? -sideHop(car) * 0.38 : 0, 26, delta)
+    }
+    const flyby = race && intro < 1 && !reduced
+    const blend = flyby ? intro * intro * (3 - 2 * intro) : 1
+    const motion = (v, next, k) => (changed ? next : ease(v, next, k, delta))
+    power = motion(power, c.boost && !reduced ? 1 : 0, c.boost ? 10 : 4.7)
+    giant = motion(giant, c.giant ? 1 : 0, 8)
+    altitude = motion(altitude, (c.air || 0) * 0.74 + rampHeight(c.d, c.x) * 0.61, 14)
+    viewYaw = motion(viewYaw, c.yaw || 0, c.hopTime ? 5.5 : 8)
+    bank = motion(bank, reduced ? 0 : -viewYaw * 0.084, 6)
+    const chaseFov = (near ? 65 : 57) + power * 8.1 + c.v * 0.124 + giant * 3
+    const goal = menu ? (portrait ? 45 : 32) : results ? 38 : chaseFov
+    fov = motion(fov, goal, 6)
+    camera.clearViewOffset()
+    camera.fov = flyby ? T.MathUtils.lerp(portrait ? 43 : 34, fov, blend) : fov
+    camera.aspect = aspect
+    if (menu) {
+      const a = -0.68 + angle
+      const dist = portrait
+        ? mode === 'garage'
+          ? Math.max(4.35 / aspect, 8.5)
+          : Math.max(3.86 / aspect, 6)
+        : Math.max(4.63, 8.5 / aspect)
+      camera.position
+        .copy(r.p)
+        .add(V(Math.sin(a) * dist, 0.69 + dist * 0.075, -Math.cos(a) * dist).applyAxisAngle(up, r.yaw))
+      camera.lookAt(r.p.clone().add(V(0, 0.663, 0)))
+      camera.setViewOffset(
+        width,
+        height,
+        portrait ? 0 : -width * 0.154,
+        portrait ? height * (mode === 'garage' ? 0.26 : 0.073) : -height * 0.04,
+        width,
+        height,
+      )
+    } else if (results) {
+      const a = reduced ? -0.09 : -0.265 * Math.exp(-podium * 0.73) + 0.036 * Math.sin(podium * 0.58)
+      const dist =
+        (portrait ? Math.max(9.94, 8.15 / aspect) : Math.max(7.2, 16.8 / aspect)) +
+        (reduced ? 0 : 0.66 * Math.exp(-podium * 2.45))
+      camera.position
+        .copy(r.p)
+        .add(V(Math.sin(a) * dist, 1.35 + dist * 0.105, -Math.cos(a) * dist).applyAxisAngle(up, r.yaw))
+      camera.lookAt(r.p.clone().add(V(0, 1.66, 0)))
+      camera.setViewOffset(
+        width,
+        height,
+        portrait ? 0 : width * 0.235,
+        portrait ? height * 0.269 : 0,
+        width,
+        height,
+      )
+    } else {
+      const back = (near ? (portrait ? 5.3 : 3.81) : portrait ? 6.9 : 5.35) + giant * 1.36 + power * 0.16
+      const kick = (c.hit || 0) > 0 && !reduced ? 0.061 * Math.sin(time * 63) * (c.hit / 0.32) : 0
+      const dip =
+        reduced || c.settle || c.hopTime ? 0 : (karts[focusIndex] || karts[0]).userData.compression * 0.174
+      const x = c.x - viewYaw * 0.91 + kick
+      const eye = road(c.d - back, x, (near ? 1.84 : portrait ? 2.58 : 2.24) + giant * 0.62 + altitude - dip)
+      const target = road(c.d + 6, c.x * 0.874 + viewYaw * 1.37, 1.04 + altitude * 0.66 + giant * 0.374)
+      camera.position.copy(eye.p)
+      if (flyby) {
+        const side = c.x >= 0 ? 1 : -1
+        // A single polar arc keeps the kart centered through the fly-by. Match
+        // chase bearing, distance and elevation exactly at the end of the sweep.
+        const end = eye.p.clone().sub(r.p).applyAxisAngle(up, -r.yaw)
+        const azimuth = side * pi - Math.atan2(end.x, end.z)
+        const a = T.MathUtils.lerp(side * 0.459, azimuth, blend)
+        const radius =
+          T.MathUtils.lerp(portrait ? Math.min(7.48, 3.53 / aspect) : 4.83, Math.hypot(end.x, end.z), blend) +
+          0.62 * Math.sin(pi * blend)
+        const height = T.MathUtils.lerp(1.18, end.y, blend) + 2.39 * Math.sin(pi * blend)
+        camera.position
+          .set(Math.sin(a) * radius, height, -Math.cos(a) * radius)
+          .applyAxisAngle(up, r.yaw)
+          .add(r.p)
+        target.p.lerp(r.p.clone().add(V(0, 0.837, 0)), 1 - T.MathUtils.smoothstep(blend, 0.84, 1))
+      }
+      camera.lookAt(target.p)
+      camera.rotateZ(bank)
+    }
+    camera.updateProjectionMatrix()
+    camera.updateMatrixWorld()
+    karts.forEach((g, i) => {
+      const car = menu ? (i ? null : menuCar) : race ? cars[i] : null
+      const { contact, body, avatar, wheelRefs } = g.userData
+      const z = car ? mod(car.d - c.d + 12, L) - 12 : 0
+      const visible = !!car && z < 170 && (!race || !car.offline)
+      g.visible = contact.visible = visible
+      fx[i](visible && race ? car : null, cars, time)
+      if (!visible) return
+      const pos = road(car.d, car.x)
+      const id = menu ? chosen : car.character
+      const appearance = menu ? settings : car
+      const paint = palette[menu ? (preview ?? settings.color) : car.color]
+      g.userData.number.map = (karts[car.slot ?? i] || g).userData.plate
+      customize(g, car, appearance, paint, time, menu)
+      const far = race && z > (mobile && settings.quality !== 'high' ? 19 : 30) && car !== c
+      const place = menu ? 0 : ranking.indexOf(car) + 1
+      animatePilot(
+        avatar,
+        car,
+        id,
+        appearance.outfit || 0,
+        time,
+        delta,
+        menu,
+        -1,
+        place,
+        far,
+        menu ? look : car.look,
+      )
+      const giantSize = 1 + 0.48 * (g.userData.size = motion(g.userData.size || 0, car.giant ? 1 : 0, 10))
+      const ramp = rampHeight(car.d, car.x)
+      const air = (car.air || ramp) + (car.hop || 0)
+      const launch = (g.userData.launch = motion(
+        g.userData.launch || 0,
+        car.air ? clamp((car.rise || 0) * 0.019, -0.14, 0.178) : ramp ? 0.097 : 0,
+        27,
+      ))
+      const trick = car.trick ? car.trick * car.trick * (3 - 2 * car.trick) : 0
+      const tumble = 2 * pi * trick * (id % 2 ? -1 : 1) + g.userData.roll
+      const slip = car.stun ? car.stun / 0.64 : 0
+      const heading = pos.yaw - car.yaw + (slip ? 2 * pi * slip * (2 - slip) : 0)
+      g.position.copy(pos.p)
+      // Rotate around the centre of the vehicle, never around a tire contact patch.
+      const pivot = 0.742 * giantSize
+      const drop = car.air ? 0 : fracture(car.d, car.x, time)
+      g.position.y += air + pivot + drop
+      g.rotation.set(pos.pitch + launch, heading, tumble, 'YXZ')
+      g.scale.setScalar(giantSize)
+      g.position.sub(V(0, pivot, 0).applyQuaternion(g.quaternion))
+      contact.position.copy(pos.p)
+      contact.position.y += ramp + drop
+      contact.rotation.set(pos.pitch + (ramp ? 0.097 : 0), heading, 0, 'YXZ')
+      contact.scale.setScalar(giantSize * (1 - 0.07 * Math.min(air, 3)))
+      contact.children.forEach((shadow) => (shadow.visible = shadow === g.userData.shadow || air < 0.15))
+      const hit = g.userData.compression
+      const rev = !reduced && car.rev && count > 0 ? car.rev : 0
+      body.position.y = -0.05 * hit + (rev ? 0.006 * rev * Math.sin(count * 84) : 0)
+      body.rotation.z = motion(
+        body.rotation.z,
+        car.drift ? 0.06 * car.driftDir + 0.023 * car.steer : car.steer * 0.035,
+        14,
+      )
+      body.rotation.x =
+        0.048 * sideHop(car) * Math.sign(car.hopDir || 0) + 0.019 * hit - 0.017 * (car.boost ? 1 : 0)
+      for (const ref of wheelRefs) {
+        const { axis, g: wheel, front, side } = ref
+        axis.rotation.y = front
+          ? menu
+            ? -0.22
+            : (car.drift ? 0.24 * car.driftDir * Math.min(1, car.drift / 0.23) : 0) - car.steer * 0.4
+          : 0
+        wheel.rotation.x = (-side * car.d) / (front ? 0.243 : 0.282)
+      }
+    })
+    ghostKart.visible = false
+    if (ghost && race) {
+      const gap = mod(ghost.d - c.d + 7, L) - 7
+      const proximity = Math.hypot(gap, c.x - ghost.x)
+      if (gap < 121 && proximity > 0.38) {
+        const position = road(
+          ghost.d,
+          ghost.x,
+          (ghost.air || rampHeight(ghost.d, ghost.x)) +
+            (ghost.hop || 0) +
+            (ghost.air ? 0 : fracture(ghost.d, ghost.x, time)),
+        )
+        const trick = ghost.air && ghost.trick ? ghost.trick : 0
+        const roll =
+          2 * pi * trick * trick * (3 - 2 * trick) * (ghost.character % 2 ? -1 : 1) -
+          Math.sign(ghost.steer) * Math.max(0, (ghost.hop || 0) - 0.08) * 0.46
+        ghostKart.rotation.set(position.pitch, position.yaw - (ghost.yaw || 0), roll, 'YXZ')
+        ghostKart.position.copy(position.p)
+        ghostKart.position.y += 0.742
+        ghostKart.position.sub(V(0, 0.742, 0).applyQuaternion(ghostKart.quaternion))
+        ghostMat.uniforms.strength.value = 0.61 * T.MathUtils.smoothstep(proximity, 0.38, 1.97)
+        animatePilot(ghostKart.userData.avatar, ghost, ghost.character ?? c.character, 0, time, delta, false)
+        ghostKart.visible = true
+      }
+    }
+    trails(
+      race ? cars : [],
+      karts,
+      time,
+      delta,
+      lastCar !== c && lastMode !== 'spectate' && mode !== 'spectate',
+      mobile || settings.quality === 'fast',
+    )
+    wind(time, race && !flyby ? power : 0, race && !reduced ? c.draft || 0 : 0)
+    weaponUpdate(race ? cars : [], time)
+    podiumUpdate(results ? (ranking.length ? ranking : cars) : null, reduced ? 0 : podium, delta)
+    track.items.forEach((g, i) => {
+      const z = mod(gates[i].d - c.d + 30, L) - 30
+      g.visible =
+        race && !c.trial && z < 140 && z > -5 && !(z <= 0 && c.roll && Math.abs(gates[i].x - c.x) < 1.61)
+      if (g.visible) {
+        g.rotation.y = g.userData.yaw + 0.49 * Math.sin(i + time * 2.6)
+        g.rotation.z = 0.17 * Math.cos(time * 2 + i)
+        g.position.y = g.userData.height + 0.147 * Math.sin(time * 3.4 + i)
+      }
+    })
+    track.lamps.forEach((g, i) => {
+      g.material.emissive.set(count > 0 ? 0xff0900 : 0x1aff6e)
+      g.material.emissiveIntensity = count > 0 ? (Math.abs(i - 2) <= 3 - Math.ceil(count) ? 3 : 0) : 2.5
+    })
+    track.update(time, camera, !race)
+    if (!pipeline) track.cull(camera)
+    if (pipeline) pipeline.render({ focus: r.p, dt, menu, results, cut: changed, car: c })
+    else renderer.render(scene, camera)
+    lastStyle = style
+    lastMode = mode
+    lastFocus = focusIndex
+    lastCharacter = chosen
+    lastDistance = c.d
+    lastCar = c
+    frames++
+  }
+  return {
+    draw,
+    greet(time) {
+      menuCar.greetAt = time
+    },
+    resize,
+    setCourse,
+    camera,
+    renderer,
+    get frames() {
+      return frames
+    },
+  }
+}

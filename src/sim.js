@@ -1,0 +1,577 @@
+import { gridLane } from './start.js'
+import { duration, drawItem, powerTick, strike } from './items.js'
+import {
+  road,
+  L,
+  bend,
+  gates,
+  pads,
+  ramps,
+  hazards,
+  hazardAt,
+  shortcuts,
+  jumpWidth,
+  limits,
+  wetness,
+  courseId,
+} from './courses.js'
+export { road, L, bend, gates, pads }
+export const laps = 3
+export const palette = [
+  '#ff3b08',
+  '#00b9ff',
+  '#ffca08',
+  '#9c46ff',
+  '#42e98c',
+  '#fbf8ef',
+  '#fa2463',
+  '#142132',
+  '#4955e6',
+  '#ff8826',
+]
+export const clamp = (a, b, c) => Math.max(b, Math.min(a, c))
+export const mod = (n, d) => ((n % d) + d) % d
+export const ease = (a, b, k, dt) => a + (b - a) * (1 - Math.exp(-k * dt))
+export const handling = [
+  [3, 3, 3, 3],
+  [4, 2, 2, 4],
+  [2, 5, 4, 1],
+  [4, 2, 3, 4],
+  [2, 4, 5, 2],
+  [3, 5, 2, 2],
+  [2, 4, 4, 3],
+  [4, 2, 3, 5],
+  [3, 3, 5, 2],
+  [5, 1, 2, 5],
+].map(([speed, accel, grip, weight]) => ({ speed, accel, grip, weight }))
+const spec = (c) => handling[c.character] || handling[0]
+const weight = (c) => (c.giant ? 4 : 0.67 + spec(c).weight * 0.11)
+const silent = () => {}
+export function driver(i, color = i, grid = i) {
+  return {
+    i,
+    color,
+    character: color,
+    local: true,
+    d: -4 - 3.65 * grid,
+    x: gridLane(grid),
+    v: 0,
+    revAt: 0,
+    rev: 0,
+    startGrade: 0,
+    launched: false,
+    driftExit: 0,
+    steer: 0,
+    heading: 0,
+    yaw: 0,
+    slide: 0,
+    drift: 0,
+    tier: 0,
+    heldDrift: false,
+    boost: 0,
+    driftDir: 0,
+    air: 0,
+    rise: 0,
+    hop: 0,
+    hopTime: 0,
+    hopPush: 0,
+    hopDir: 0,
+    flight: 0,
+    trick: 0,
+    trickLength: 0,
+    landed: 0,
+    draft: 0,
+    sling: 0,
+    blocked: false,
+    rail: 0,
+    wallLoad: 0,
+    item: null,
+    roll: 0,
+    pending: null,
+    lastItem: null,
+    wait: 0,
+    heldUse: false,
+    shield: 0,
+    comet: 0,
+    stun: 0,
+    immune: 0,
+    wave: 0,
+    flash: 0,
+    effect: 0,
+    mask: 0,
+    castTime: 0,
+    shot: 0,
+    shotD: 0,
+    shotX: 0,
+    giant: 0,
+    warp: 0,
+    tether: 0,
+    blink: 0,
+    iced: 0,
+    guard: 0,
+    loot: 0,
+    attackSeq: 0,
+    incoming: 0,
+    pull: 0,
+    stats: {
+      uses: 0,
+      slides: 0,
+      pads: 0,
+      pickups: 0,
+      tricks: 0,
+      drafts: 0,
+      hits: 0,
+      shortcuts: 0,
+      perfect: 0,
+    },
+    cool: 0,
+    lap: 0,
+    lastLap: 0,
+    times: [],
+    done: 0,
+    hit: 0,
+    pad: false,
+    elapsed: 0,
+    branch: false,
+    slideCool: 0,
+  }
+}
+export function order(a, b) {
+  return a.done && b.done ? a.done - b.done : a.done ? -1 : b.done ? 1 : b.d - a.d
+}
+
+// Look through the next apex. Feed the same steering and throttle inputs as a human;
+// bots get no extra speed cap or hidden teleport when they are behind.
+export function cpu(c, leader, level = 1) {
+  const k = c.slot ?? c.i
+  const t = c.d / L,
+    gap = clamp((leader - c.d) / 60, -1, 1)
+  const preview = bend(c.d + c.v * 0.29, 16),
+    corner = bend(c.d + c.v * 0.65, 24)
+  const error = (2 - level) * 0.39 * Math.sin(t * 63 + k)
+  let line = 2.3 * Math.sin(k * 4.2 + t * 21) + 0.72 * Math.sin(t * 40 + k) + error
+  const nextPad = pads.find((p) => mod(p.d - c.d, L) < 42)
+  if (nextPad && k % 3 !== 2) line = nextPad.x
+  const jump = ramps.find((r) => mod(r.d - c.d, L) < (r.side ? 49 : 32))
+  if (jump && k % 3 === 0 && jump.w < 10) line = jump.x
+  const norm = mod(c.d, L)
+  if (level === 2 && k % 3 === 1) {
+    const route = shortcuts.find((s) => norm > s.start - 18 && norm < s.end - 26)
+    if (route) line = route.side * (norm < route.start + 4 ? 4.5 : 9)
+  }
+  const hazard = hazards.find((h) => mod(h.d - c.d, L) < 38)
+  if (hazard && Math.abs(line) < 7) {
+    const p = hazardAt(hazard, c.elapsed + mod(hazard.d - c.d, L) / Math.max(c.v, 9))
+    if (p.active && Math.abs(p.x - line) < p.w * 0.5 + 1.2) line = p.x > 0 ? -3.05 : 3.05
+  }
+  const desired =
+    ([29, 35, 41][level] - 0.33 * k) * (1 - Math.min(0.31, Math.abs(corner) * 5.65)) + gap * 2.12
+  const turn = clamp((line - c.x) * 0.237 - c.heading * 1.25 - c.slide * 0.019 + preview * c.v * 0.59, -1, 1)
+  const evade =
+    c.incoming > 0 &&
+    c.incoming < 0.37 &&
+    c.incoming > 0.24 &&
+    !c.heldDrift &&
+    !c.slideCool &&
+    level > 0 &&
+    !c.rail &&
+    c.v > 9
+  return {
+    ai: true,
+    evade,
+    gas: c.v < desired || !!c.rail,
+    brake: c.v > desired + 3.5,
+    steer: c.rail ? -c.rail : evade ? (c.x > 0 ? -1 : 1) : turn,
+    use:
+      c.guard > 3.5 || (!!c.item && !c.wait && !c.stun && (c.item !== 'nitro' || Math.abs(corner) < 0.022)),
+    drift: evade || (!c.air && Math.abs(preview) > 0.017 && k % 3 !== 2 && level > 0),
+    trick: c.flight > 0.155 && k % 4 <= level + 1,
+  }
+}
+
+function aerial(c, keys, dt, notify) {
+  if (!c.air) return
+  c.flight += dt
+  const gravity = courseId === 4 ? 10.9 : 21.5
+  const remaining = (c.rise + Math.sqrt(c.rise * c.rise + 2 * gravity * c.air)) / gravity
+  if (!c.trick && !c.stun && (keys.trick || (keys.drift && !c.heldDrift)) && remaining > 0.24) {
+    c.trick = 0.001
+    c.trickLength = Math.min(remaining, 0.69)
+  }
+  if (c.trick) c.trick = Math.min(1, c.trick + dt / c.trickLength)
+  c.air = Math.max(0, c.air + dt * (c.rise - 0.5 * gravity * dt))
+  c.rise -= gravity * dt
+  if (!c.air) {
+    if (c.trick && !c.stun) {
+      c.stats.tricks++
+      c.boost = Math.max(c.boost, 1.24)
+      notify('Trick landing!')
+    }
+    c.settle = 0
+    c.landed = 0.24
+    c.hit = Math.max(c.hit, 0.089)
+    c.flight = c.rise = c.trick = 0
+  }
+}
+export const driftBands = [0.38, 0.89, 1.48]
+function drifting(c, keys, dt, notify) {
+  const pressed = keys.drift && !c.heldDrift
+  c.heldDrift = !!keys.drift
+  if (pressed && !c.slideCool && c.v > 9 && !c.air && !c.stun && !c.comet) {
+    c.hopTime = 0.24
+    c.slideCool = 0.48
+  }
+  // Allow the two buttons to arrive a few frames apart. The impulse fires
+  // once at takeoff, carrying existing sideways momentum through the air.
+  if (c.hopTime > 0.156 && !c.hopDir && Math.abs(keys.steer) >= 0.72 && (!keys.ai || keys.evade)) {
+    c.hopDir = Math.sign(keys.steer)
+    // Load the tires for a few frames, then apply the lateral push over
+    // 75 ms. The integral is independent of refresh rate.
+    c.hopPush = (c.hopDir * (4.48 + 0.066 * c.v)) / Math.sqrt(weight(c))
+    c.hopTime = 0.36 - (0.24 - c.hopTime)
+    c.slideCool = 0.69
+  }
+  if (c.hopTime) {
+    const previous = c.hopTime
+    c.hopTime = Math.max(0, previous - dt)
+    if (c.hopDir && c.hopPush) {
+      const t = clamp((0.36 - previous) / 0.075, 0, 1)
+      const part = Math.min(1, dt / Math.max(0.0001, 0.075 * (1 - t)))
+      c.slide += c.hopPush * part
+      c.hopPush *= 1 - part
+    }
+    // Both hop types share the takeoff curve during the input grace period.
+    const elapsed = (c.hopDir ? 0.36 : 0.24) - c.hopTime
+    const peak = c.hopDir ? 0.256 : 0.149
+    const arc = c.hopDir ? 0.326 : 0.206
+    const t = clamp((elapsed - 0.034) / arc, 0, 1)
+    c.hop = c.hopTime ? 4 * peak * t * (1 - t) : 0
+    if (!c.hopTime) {
+      c.hopPush = c.hopDir = 0
+      c.settle = 0.18
+      c.landed = 0.18
+    }
+  }
+  const drifting =
+    !!keys.drift &&
+    !c.stun &&
+    !c.comet &&
+    !c.rail &&
+    !c.hit &&
+    !c.air &&
+    c.v > 10 &&
+    (Math.abs(c.steer) > 0.12 || !!c.drift)
+  if (drifting) {
+    if (!c.drift) c.driftDir = Math.sign(c.steer)
+    // Start with a steering input, then let the player feather the wheel.
+    // Holding a committed line keeps banking a slower charge in neutral.
+    const effort = Math.min(1, Math.abs(c.steer) * 5.6)
+    const charge = keys.ai ? (Math.abs(c.steer) > 0.125 ? 1 : 0) : 0.62 + 0.38 * effort
+    c.drift = Math.min(3, c.drift + dt * charge * (c.character === 8 ? 1.16 : 1))
+    c.tier = c.drift >= driftBands[2] ? 3 : c.drift >= driftBands[1] ? 2 : c.drift >= driftBands[0] ? 1 : 0
+    c.driftExit = 0
+  } else if (c.drift || c.driftDir) {
+    if (c.tier && !c.hit && !c.rail && !c.stun && !c.air && !keys.drift) {
+      if (!keys.ai) c.driftExit = 0.24
+      c.boost = Math.max(c.boost, [0, 0.66, 1.24, 2.18][c.tier])
+      c.stats.slides++
+      if (c.tier === 3) c.stats.perfect++
+      notify(['', 'Drift boost', 'Super drift', 'Perfect drift!'][c.tier])
+    }
+    c.drift = c.tier = c.driftDir = 0
+  }
+  return drifting
+}
+function slipstream(c, cars, dt, notify) {
+  if (c.sling || c.stun || c.v < 15 || c.air) {
+    c.draft = 0
+    return
+  }
+  const aligned = cars.some(
+    (o) =>
+      o !== c &&
+      !o.done &&
+      !o.offline &&
+      o.v > 15 &&
+      o.d > c.d + 1.6 &&
+      o.d - c.d < 16 &&
+      Math.abs(o.x - c.x) < 1.34,
+  )
+  c.draft = clamp(c.draft + dt * (aligned ? 1.12 : -2.6), 0, 1)
+  if (c.draft >= 1) {
+    c.stats.drafts++
+    c.draft = 0
+    c.sling = 2.45
+    c.boost = Math.max(c.boost, 1.12)
+    notify('Slipstream!')
+  }
+}
+function barrier(c, steer, dt, notify) {
+  const [lo, hi] = limits(c.d)
+  const side = c.x <= lo ? -1 : c.x >= hi ? 1 : 0
+  const protectedCar = c.shield || c.giant
+  if (c.rail) {
+    // Read the actual thumb direction here. Waiting for the wheel to unwind
+    // used to swallow short recovery taps, especially on an analog control.
+    if (steer * c.rail < -0.085 || protectedCar || (c.x > lo + 0.6 && c.x < hi - 0.6)) {
+      c.slide = -c.rail * 3.3
+      c.heading = -c.rail * 0.24
+      c.steer = steer
+      c.wallLoad = c.rail = 0
+      c.blocked = false
+      c.x = clamp(c.x, lo + 0.06, hi - 0.06)
+    } else {
+      c.v = 0
+      c.slide = 0
+      c.x = clamp(c.x, lo, hi)
+      return
+    }
+    return
+  }
+  if (side) {
+    const penetration = side > 0 ? c.x - hi : lo - c.x
+    c.x = side > 0 ? hi - 0.001 : lo + 0.001
+    // A grazing tire should scrub a little speed, while a sideways impact
+    // should drop the boost and kick the kart away from the barrier.
+    const normal = Math.max(
+      0,
+      (penetration - 0.08) * 26,
+      c.slide * side,
+      Math.sin(c.heading) * c.v * side * 0.75,
+    )
+    const severity = clamp(normal / Math.max(7, c.v * 0.35), 0, 1)
+    if (!protectedCar && c.v > 4 && !c.cool) {
+      c.wallLoad += 0.54 + 0.16 * severity
+      c.v *= 0.947 - 0.42 * severity ** 1.35
+      if (severity > 0.24) {
+        c.boost = c.drift = c.driftDir = c.tier = 0
+        c.hit = 0.09 + 0.16 * severity
+        notify('Barrier')
+      }
+      c.cool = 0.4
+    }
+    // Continuing to push into a rail or repeatedly touching it without
+    // correcting the line still requires steering back onto the course.
+    if (!protectedCar && steer * side >= -0.085) c.wallLoad += dt * 5
+    if (!protectedCar && c.wallLoad > 1 && steer * side >= -0.085) {
+      c.rail = side
+      c.blocked = true
+      c.v = c.slide = 0
+      c.heading = side * 0.36
+      notify(side > 0 ? 'Steer left' : 'Steer right')
+    } else {
+      c.slide = -side * (protectedCar ? 3.3 : 1.15 + 1.55 * severity)
+      c.heading = -side * (0.039 + 0.043 * severity)
+    }
+  } else if (c.wallLoad) {
+    const wall = c.x < lo + 0.85 ? -1 : c.x > hi - 0.85 ? 1 : 0
+    if (!wall || steer * wall < -0.085 || protectedCar) c.wallLoad = 0
+    else c.wallLoad = Math.max(0, c.wallLoad + dt * (steer * wall * 1.15 - 0.055))
+  }
+}
+function events(c, last, elapsed, notify, cars) {
+  const distance = c.d - last
+  if (distance <= 0) return
+  if (!c.trial && !c.item && !c.roll) {
+    for (const g of gates) {
+      if (mod(g.d - last, L) >= distance || Math.abs(g.x - c.x) >= 1.57) continue
+      c.pending = drawItem(c, cars)
+      c.roll = duration
+      c.stats.pickups++
+      break
+    }
+  }
+  for (const p of pads)
+    if (mod(p.d - last, L) < distance && Math.abs(p.x - c.x) < 1.95 && c.air < 0.8) {
+      c.boost = Math.max(c.boost, 1.3)
+      c.stats.pads++
+      notify('Boost strip')
+    }
+  for (const r of ramps)
+    if (mod(r.d - last, L) < distance && Math.abs(r.x - c.x) <= r.w * 0.5) {
+      c.air = 0.6
+      c.rise = Math.min(8.6, 2 + c.v * 0.174)
+      c.hopPush = c.hopDir = c.hop = c.hopTime = c.trick = c.flight = 0
+      if (c.rise > 6) notify('Trick in the air!')
+    }
+  if (c.air < 0.86 && !c.shield && !c.giant)
+    for (const h of hazards) {
+      if (mod(h.d - last, L) >= distance) continue
+      const p = hazardAt(h, elapsed)
+      if (p.active && Math.abs(c.x - p.x) < p.w * 0.5 + 0.5) {
+        if (strike(c, 8))
+          c.notice = {
+            avalanche: 'Avalanche!',
+            bridge: 'Bridge lifting!',
+            wave: 'Wipeout!',
+            log: 'Timber!',
+            plasma: 'Plasma!',
+            lava: 'Lava!',
+          }[h.kind]
+      }
+    }
+}
+export function advance(c, keys, dt, elapsed, notify = silent, cars = [c]) {
+  if (c.done || c.local === false) return
+  const last = c.d,
+    specSheet = spec(c)
+  c.elapsed = elapsed
+  for (const k of ['cool', 'hit', 'boost', 'sling', 'slideCool', 'landed', 'settle', 'driftExit'])
+    if (c[k]) c[k] = Math.max(0, c[k] - dt)
+  powerTick(c, keys, dt, cars, notify)
+  aerial(c, keys, dt, notify)
+  const steer = c.stun ? 0 : clamp(keys.steer || 0, -1, 1)
+  // Small thumb movements get a finer steering range. Reversing the wheel
+  // bypasses some of the damping, but the chassis and tires keep momentum.
+  const input = keys.touch ? steer * (0.78 + 0.22 * Math.abs(steer)) : steer
+  const wheelRate = input * c.steer < 0 ? 38 : Math.abs(input) < Math.abs(c.steer) ? 31 : 22
+  c.steer = ease(c.steer, input, wheelRate, dt)
+  const hopping = c.hopDir && c.hopTime
+  const sliding = drifting(c, keys, dt, notify)
+  slipstream(c, cars, dt, notify)
+
+  // Heading is relative to the circuit tangent. Changing road curvature rotates
+  // that tangent beneath the kart. Steering rotates the chassis and lateral
+  // tire grip brings the velocity vector around over a separate response time.
+  const speed = c.v
+  const curve = bend(c.d, 11),
+    gravityGrip = courseId === 4 ? 1.12 : 1
+  const traction = (1 + (specSheet.grip - 3) * 0.047) * (1 - wetness(elapsed) * 0.114) * gravityGrip
+  const topSpeed = 38 + (specSheet.speed - 3) * 1.04
+  const motor = 13.5 + (specSheet.accel - 3) * 0.84 + 4 * Math.max(0, 1 - speed / 10)
+  const load = Math.abs(curve) * speed * speed
+  const drag = c.air ? 0 : Math.max(0, load - (sliding ? 28 : 16) * traction) * 0.55
+  let acc = c.stun
+    ? -6
+    : keys.brake
+      ? -25
+      : c.boost
+        ? 26
+        : keys.gas
+          ? motor - 7 * (speed / topSpeed) ** 2
+          : -5
+  if (!c.boost) acc -= drag + (speed > topSpeed ? 17 : 0)
+  const [lo, hi] = limits(c.d)
+  if ((c.x < lo + 0.19 || c.x > hi - 0.19) && !c.shield) acc -= Math.min(9, speed * 0.55)
+  c.v = clamp(speed + acc * dt, 0, c.boost ? 49 : Math.max(topSpeed, speed - dt * 9))
+  const steeringRate =
+    (sliding ? 1.55 : 1.29) *
+    (1 + (specSheet.grip - 3) * 0.036) *
+    Math.min(1, c.v * 0.5) *
+    (1 + 1.6 * Math.max(0, 1 - c.v / 20))
+  const assist = keys.touch ? 0.57 : 0.42
+  const yawDrag = sliding ? 3.34 : 3.65
+  const throttle = c.v * curve
+  // Limit lateral speed during a boost so identical taps stay predictable.
+  const speedScale = 1 / (1 + Math.max(0, c.v - 28) * 0.016)
+  const desired = c.steer * (c.iced ? 0.54 : 1) * steeringRate * speedScale
+  const counter = clamp(-input * c.slide * 0.65, 0, 1)
+  const controlled = sliding && !keys.ai
+  if (c.comet || c.tether) {
+    const target = c.tether && cars.find((o) => 1 << (o.slot ?? o.i) === c.tether)
+    const line = target?.x || 0
+    c.heading = ease(c.heading, clamp((line - c.x) * 0.082, -0.31, 0.31), 8, dt)
+  } else if (controlled) {
+    // The tires follow a shallow arc while the body points into the turn.
+    // Steering tightens or widens the arc instead of flipping the rear end.
+    const dir = c.driftDir
+    const turn = dir * c.steer
+    const across = dir * (0.51 + turn * (turn > 0 ? 3.03 : 3.29))
+    const wash = clamp(throttle * c.v * 0.044, -3.1, 3.1)
+    const target = (across - wash) / Math.max(31, c.v)
+    c.heading = ease(c.heading, target, turn < 0 ? 18 : 10, dt)
+  } else {
+    const rotational = desired * (1 - (0.64 * c.driftExit) / 0.24) - throttle * (1 - assist)
+    const response = sliding ? 6.1 + 6 * counter : 9 + 4 * counter + 5 * (1 - Math.abs(input))
+    c.heading = clamp(ease(c.heading, rotational / yawDrag, response, dt), -0.72, 0.72)
+  }
+  const roadGrip = controlled ? 12 + counter * 5 : sliding ? 6.9 : 16.4 + Math.max(0, 12 - c.v)
+  const grip = c.air ? 3.3 : c.iced ? 1.7 : roadGrip + 4 * counter
+  // Split the contact tick. A short hop carries its impulse until the tires
+  // actually touch down, even if landing falls between simulation steps.
+  // A short tap carries the full side-hop impulse. On a hold, the
+  // rear tires start taking load before touchdown so the kart settles.
+  const flight = controlled && c.hopTime < 0.245 ? 0 : c.hopDir ? dt : c.air ? 0 : Math.min(hopping, dt)
+  const targetSlide = Math.sin(c.heading) * c.v
+  if (flight) {
+    const start = c.slide
+    c.slide = ease(start, targetSlide, (1.05 + 1.7 * counter) * traction, flight)
+    c.x += (start + c.slide) * 0.5 * flight
+  }
+  c.slide = ease(c.slide, targetSlide, grip * traction, dt - flight)
+  c.x += c.slide * (dt - flight)
+  const slipAngle = controlled ? 0.345 * c.driftDir + 0.108 * c.steer : 0.2 * c.driftDir + 0.08 * c.steer
+  const angle = (sliding ? slipAngle * Math.min(1, c.drift / 0.24) : 0) + c.heading
+  c.yaw = ease(c.yaw, clamp(angle, -0.91, 0.91), 12, dt)
+  barrier(c, steer, dt, notify)
+  const verge = Math.abs(c.x) > 6.58 && jumpWidth(c.d, Math.sign(c.x)) > 0
+  if (verge && !c.air && !c.hop && !c.boost && !c.shield) c.v = Math.max(0, c.v - 5.8 * dt)
+  const branch = Math.abs(c.x) > 7 && !verge
+  if (branch && !c.branch) {
+    c.stats.shortcuts++
+    notify('Shortcut!')
+  }
+  c.branch = branch
+  c.d += ((c.v * dt * Math.cos(c.heading)) / (1 - clamp(curve * c.x, -0.17, 0.17))) * (branch ? 1.35 : 1)
+  events(c, last, elapsed, notify, cars)
+  if (c.warp) {
+    c.d = Math.min(c.d + c.warp, L * laps)
+    c.warp = c.heading = c.slide = c.rail = c.wallLoad = 0
+    c.blocked = false
+    c.x = clamp(c.x, -4.7, 4.7)
+  }
+  const lap = Math.floor(c.d / L)
+  if (lap > c.lap) {
+    const time = elapsed - (c.d - lap * L) / Math.max(0.01, c.v)
+    c.times.push(time - c.lastLap)
+    c.lastLap = time
+    c.lap = lap
+    if (lap === laps) c.done = time
+    else notify(lap === laps - 1 ? 'Final lap' : 'Lap ' + (lap + 1))
+  }
+}
+
+export function collide(a, b, remote = false) {
+  if (a.done || b.done || a.offline || b.offline || Math.abs(a.air - b.air) > 1.15) return
+  const z = mod(b.d - a.d + L * 0.5, L) - L * 0.5,
+    x = b.x - a.x
+  const reach = a.giant || b.giant ? 2.06 : 1.58
+  if (Math.abs(z) > 2.12 || Math.abs(x) > reach) return
+  const localA = a.local !== false,
+    localB = !remote && b.local !== false
+  if (a.giant && !b.giant && localB && !b.immune && strike(b, 8) && localA) a.stats.hits++
+  if (b.giant && !a.giant && localA && !a.immune && strike(a, 8) && localB) b.stats.hits++
+  const wa = weight(a),
+    wb = weight(b)
+  if (Math.abs(z) > 1.45 && Math.abs(x) < 1.18) {
+    const rear = z > 0 ? a : b,
+      front = z > 0 ? b : a
+    if (rear.local !== false && (!remote || rear === a)) {
+      rear.d = Math.max(-38, rear.d - (2.12 - Math.abs(z)))
+      const delta = Math.max(0, rear.v - front.v)
+      const kick = (delta * weight(rear)) / (wa + wb)
+      if (front.local !== false && !remote && !front.rail) front.v = Math.min(49, front.v + kick * 0.65)
+      if (delta > 6) rear.hit = 0.17
+      rear.v = Math.max(0, rear.v - delta * 0.78 - kick * 0.1)
+      rear.slide += Math.sign(rear.x - front.x || 1) * Math.min(2, delta * 0.14)
+    }
+  } else {
+    const side = x < 0 ? -1 : 1,
+      depth = (reach + 0.01 - Math.abs(x)) * side
+    const kick = Math.max(0, (a.slide - b.slide) * side) * 1.36
+    if (localA) {
+      a.x -= depth * (localB ? wb / (wa + wb) : 1)
+      a.slide -= (side * kick * wb) / (wa + wb)
+      if (kick > 4) a.hit = 0.11
+    }
+    if (localB) {
+      b.x += depth * (localA ? wa / (wa + wb) : 1)
+      b.slide += (side * kick * wa) / (wa + wb)
+      if (kick > 4) b.hit = 0.11
+    }
+  }
+}
+export function clock(t) {
+  const centiseconds = Math.max(0, Math.round(t * 100))
+  return Math.floor(centiseconds / 6000) + ':' + ((centiseconds % 6000) / 100).toFixed(2).padStart(5, '0')
+}
