@@ -4,11 +4,13 @@ import { mystery } from './career.js'
 // Replay data stays separate from transferable progress so a full store cannot lose XP.
 const fields = ['d', 'x', 'yaw', 'steer', 'air', 'trick', 'hop', 'boost']
 const rate = 10
+// Practice ghosts last for this tab's current test drive only.
+const practice = new Map()
 export function recording(track, c, career) {
   const key = 'trial.v2.' + track
   let best = null
   try {
-    best = JSON.parse(localStorage.getItem(key))
+    best = career?.testDrive ? practice.get(track) : JSON.parse(localStorage.getItem(key))
   } catch {}
   const history = [],
     ghost = driver(0, best?.color || 0)
@@ -41,16 +43,15 @@ export function recording(track, c, career) {
     finish() {
       if (!c.done || best?.time <= c.done || history.length >= 9000) return false
       try {
-        localStorage.setItem(
-          key,
-          JSON.stringify({
-            color: c.color,
-            character: c.character,
-            look: c.look || 0,
-            time: c.done,
-            data: history,
-          }),
-        )
+        const run = {
+          color: c.color,
+          character: c.character,
+          look: c.look || 0,
+          time: c.done,
+          data: history,
+        }
+        if (career?.testDrive) practice.set(track, run)
+        else localStorage.setItem(key, JSON.stringify(run))
         return true
       } catch {
         return false

@@ -79,17 +79,19 @@ export function roster(s, p, preview, fresh = [], inGarage = false) {
   const chosen = crew[preview ?? s.character],
     hidden = mystery(p, chosen.id),
     next = preview !== null ? chosen : nextDriver(p.xp)
-  const caption = hidden
-    ? inGarage
-      ? 'Racing as ' + crew[s.character].name
-      : clue(chosen.id)
-    : preview !== null
-      ? chosen.secret || chosen.xp - p.xp + ' XP needed · Racing as ' + crew[s.character].name
-      : next
-        ? next.xp - p.xp + ' XP to ' + next.name
-        : unlocked(p, crew[8]) && unlocked(p, crew[9])
-          ? 'Full roster'
-          : 'Find the secret drivers'
+  const caption = p.testDrive
+    ? 'All unlocked'
+    : hidden
+      ? inGarage
+        ? 'Racing as ' + crew[s.character].name
+        : clue(chosen.id)
+      : preview !== null
+        ? chosen.secret || chosen.xp - p.xp + ' XP needed · Racing as ' + crew[s.character].name
+        : next
+          ? next.xp - p.xp + ' XP to ' + next.name
+          : unlocked(p, crew[8]) && unlocked(p, crew[9])
+            ? 'Full roster'
+            : 'Find the secret drivers'
   return (
     '<div class="roster"><div class="driver-title"><strong>' +
     (hidden ? '???' : chosen.name) +
@@ -128,6 +130,8 @@ export function roster(s, p, preview, fresh = [], inGarage = false) {
     '</div></div>'
   )
 }
+const exitDrive =
+  '<button class="cloud-link" data-action="exitdrive">' + icon('left') + 'Exit test drive</button>'
 const champion =
   '<svg class="cupMark" viewBox="0 0 40 40"><path fill="#ffb825" d="M9 4H31V7H38V12Q37 23 27 23L23 26V31H30V36H10V31H17V26L13 23Q2 23 2 12V7H9ZM9 11H6Q6 17 11 19ZM31 11 29 19Q34 17 34 11Z"/><path fill="#fff59b" d="M10 5H29V8H17L16 21 13 18Z"/><path fill="#ca5524" d="M20 9 22 13 27 13 23 16 24 21 20 18 16 21 17 16 13 13 18 13Z"/></svg>'
 const pennant =
@@ -135,15 +139,15 @@ const pennant =
 const helmets =
   '<svg class="helmetMark" viewBox="0 0 48 40"><path fill="#f55729" d="M19 19Q20 4 32 4T47 20L45 32H19Z"/><path fill="#10152a" d="M35 13H46V18L36 20Q31 15 35 13Z"/><path fill="#fff4ce" stroke="#141626" stroke-width="2.6" d="M4 34Q-2 24 6 15T25 11Q35 15 35 34Z"/><path fill="#171a2c" d="M20 18H33L35 25H23Q15 21 20 18Z"/></svg>'
 export function menu(s, p, preview, saved, fresh = [], sync = 'Sign in') {
-  const next = nextDriver(p.xp),
+  const next = p.testDrive ? null : nextDriver(p.xp),
     from = next ? crew[next.id - 1].xp : 0
   const percent = next ? (100 * (p.xp - from)) / (next.xp - from) : 100
   return `<section class="menu start-screen">
     <h1 class="logo"><img src="/tailwhip.webp" alt="Tailwhip" draggable="false"></h1>
-    <div class="tools"><button class="career" data-action="stats" aria-label="Trophies and progress">${champion}<strong>${saved ? p.xp + ' XP' : 'Not saved'}</strong><i style="width:${percent}%"></i></button>
+    <div class="tools"><button class="career" data-action="stats" aria-label="Trophies and progress">${champion}<strong>${p.testDrive ? 'Test drive' : saved ? p.xp + ' XP' : 'Not saved'}</strong><i style="width:${percent}%"></i></button>
     <button class="round" aria-label="${s.sound ? 'Mute' : 'Unmute'}" data-action="sound">${icon(s.sound ? 'volume' : 'mute')}</button>
     <button aria-label="Settings" class="round" data-action="settings">${icon('gear')}</button>
-    <button class="cloud-link" data-action="sync" aria-label="${sync}">${icon('account')}${sync}</button></div>
+    ${p.testDrive ? exitDrive : `<button class="cloud-link" data-action="sync" aria-label="${sync}">${icon('account')}${sync}</button>`}</div>
     ${roster(s, p, preview, fresh)}
     <nav class="grid-choices">
       <button data-action="races" class="start-solo">${pennant}<strong>Solo race</strong></button>
@@ -163,6 +167,7 @@ export function winningDrivers(reward) {
     .join('')
 }
 export function winnings(reward, saved) {
+  if (reward.next.testDrive) return '<div class="payout">Test drive · Results last until you reload.</div>'
   const { next, gain, bonuses, complete, job } = reward,
     goal = nextDriver(next.xp)
   const from = goal ? crew[goal.id - 1].xp : 0
@@ -268,7 +273,7 @@ export function controls() {
       btn('home', 'Back', 'left', true),
   )
 }
-export function prefs(s) {
+export function prefs(s, testDrive = false) {
   const row = (k, name, arr, values = arr.map((a, i) => i)) =>
     '<div class="row">' +
     name +
@@ -328,9 +333,11 @@ export function prefs(s) {
         high: 'Full effects, temporal smoothing and sharper shadows.',
       }[s.quality] +
       '</p>' +
-      '<button class="textbtn save-settings" data-action="sync">' +
-      icon('account') +
-      ' Account</button>' +
+      (testDrive
+        ? btn('exitdrive', 'Exit test drive', 'left')
+        : '<button class="textbtn save-settings" data-action="sync">' +
+          icon('account') +
+          ' Account</button>') +
       '<button class="bench-link" data-action="benchmark">Run a 20-second performance test ›</button>' +
       btn('home', 'Done', 'left', true),
   )
@@ -596,7 +603,7 @@ export function races(s, p, type, selected, active, page = 0) {
         open = trackOpen(p, id)
       const best = p.records[id][trial ? 3 : s.level]
       return `<button class="route" ${cups[page].tracks.includes(id) ? '' : 'hidden'} data-action="track-${id}" style="${coursePhoto(id)}" aria-pressed="${s.track === id}" ${open ? '' : 'disabled'}>
-    ${!open ? '<i class="padlock">' + icon('lock') + '</i>' : id !== 0 && !p.records[id].some(Boolean) ? '<em class="new-route">New</em>' : ''}
+    ${!open ? '<i class="padlock">' + icon('lock') + '</i>' : !p.testDrive && id !== 0 && !p.records[id].some(Boolean) ? '<em class="new-route">New</em>' : ''}
     <b>${k.name}</b><small>${open ? (best ? clock(best) + ' · ' : '') + (k.length / 1000).toFixed(2) + ' km' : trackGoal(id)}</small></button>`
     })
     .join('')
@@ -611,7 +618,7 @@ export function races(s, p, type, selected, active, page = 0) {
     })
     .join('')
   return panel(
-    'Solo race',
+    p.testDrive ? 'Test drive' : 'Solo race',
     nav +
       (cup
         ? trophy
@@ -621,7 +628,9 @@ export function races(s, p, type, selected, active, page = 0) {
           cards +
           '</div>') +
       (trial
-        ? '<p>Three laps. No rivals or pickups. Beat your best time to save a new ghost on this device.</p>'
+        ? p.testDrive
+          ? '<p>Three laps. Ghosts last until you reload.</p>'
+          : '<p>Three laps. No rivals or pickups. Beat your best time to save a new ghost on this device.</p>'
         : '<div class="difficulty"><span>Rivals</span>' +
           tabs('set-level', { 0: 'Easy', 1: 'Sport', 2: 'Pro' }, String(s.level)) +
           '</div>') +
@@ -643,12 +652,14 @@ export function races(s, p, type, selected, active, page = 0) {
             !cup || !active,
           )) +
       '<button class="textbtn" data-action="home">Back to menu</button>',
-    crew[s.character].name +
-      ' · ' +
-      available +
-      ' / ' +
-      (cup ? cups.length + ' cups' : trackOrder.length + ' tracks') +
-      ' unlocked',
+    p.testDrive
+      ? 'All unlocked · Saves off'
+      : crew[s.character].name +
+          ' · ' +
+          available +
+          ' / ' +
+          (cup ? cups.length + ' cups' : trackOrder.length + ' tracks') +
+          ' unlocked',
   )
 }
 export function stats(s, p, tab, history, status, active) {
@@ -739,7 +750,7 @@ export function stats(s, p, tab, history, status, active) {
     body =
       '<div class="nickname"><input class="code" id="nickname" placeholder="Racing name" maxlength="14" value="' +
       safeName(s.nickname) +
-      '"><button data-action="rename">Save</button></div><p>Best times by racing name from up to 48 friend races on this device.</p>' +
+      '"><button data-action="rename">Save</button></div><p>Best times by racing name from up to 48 friend races.</p>' +
       last +
       boards +
       btn('friends', 'Race friends', 'group', true)
@@ -748,14 +759,16 @@ export function stats(s, p, tab, history, status, active) {
     'Progress',
     nav +
       body +
-      btn('sync', status, 'account', true) +
+      (p.testDrive ? btn('exitdrive', 'Exit test drive', 'left') : btn('sync', status, 'account', true)) +
       '<button class="textbtn" data-action="home">Back to menu</button>',
-    p.xp +
-      ' XP · ' +
-      p.races +
-      (p.races === 1 ? ' race · ' : ' races · ') +
-      crew.filter((k) => unlocked(p, k)).length +
-      ' / 10 drivers',
+    p.testDrive
+      ? 'Test drive · This session only'
+      : p.xp +
+          ' XP · ' +
+          p.races +
+          (p.races === 1 ? ' race · ' : ' races · ') +
+          crew.filter((k) => unlocked(p, k)).length +
+          ' / 10 drivers',
   )
 }
 function looks(s, p, k, trying) {
@@ -800,7 +813,9 @@ export function garage(s, p, tab, preview, fresh, trying = null) {
         : trying === 3
           ? 'Preview · Win a race with ' + k.name
           : 'Preview · Top 3 with ' + k.name
-      : 'Garage · ' + p.xp + ' XP') +
+      : p.testDrive
+        ? 'Test drive · All unlocked'
+        : 'Garage · ' + p.xp + ' XP') +
     '</span><h2>' +
     k.name +
     ' <small>' +
@@ -819,7 +834,7 @@ export function garage(s, p, tab, preview, fresh, trying = null) {
       : '<div class="parts">' +
         parts[tab]
           .map((label, i) => {
-            const required = prices[tab][i]
+            const required = p.testDrive ? 0 : prices[tab][i]
             return (
               '<button data-action="kit-' +
               i +
@@ -901,7 +916,7 @@ export function results(cars, ranking, best, reward, saved, series) {
       '</button>'
   return `<section class="finish"><article>
     <header><div><span class="eyebrow">${courses[courseId].name}${series ? ' · ' + cups[series.id].name + ' ' + series.round + '/4' : ''}</span><h2>${title}</h2></div>
-      <div class="timing"><strong>${clock(c.done)}</strong><small>${reward.ghostSaved ? 'Ghost saved' : reward.pb ? 'Personal best' : 'Best ' + clock(best)}</small></div>
+      <div class="timing"><strong>${clock(c.done)}</strong><small>${reward.ghostSaved ? (reward.next.testDrive ? 'Session ghost' : 'Ghost saved') : reward.pb ? 'Personal best' : 'Best ' + clock(best)}</small></div>
     </header>
     <div class="split">${c.times.map((t, i) => '<span>L' + (i + 1) + ' &nbsp;' + clock(t) + '</span>').join('')}</div>
     ${raceTickets(reward, !more)}

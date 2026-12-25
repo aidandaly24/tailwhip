@@ -7,7 +7,7 @@ const server = http.createServer(async (req, res) => {
   let file = new URL(req.url, 'http://localhost').pathname
   if (file === '/api/save') return save(req, res)
   if (file === '/api/room') return room.emit('request', req, res)
-  if (file === '/') file = '/index.html'
+  if (file === '/' || file === '/test-drive') file = '/index.html'
   try {
     const bytes = await readFile('./dist' + file)
     res.setHeader(

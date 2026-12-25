@@ -32,7 +32,8 @@ import { driver, advance, order, cpu, collide, mod } from './sim.js'
 const el = (id) => document.getElementById(id),
   layer = el('layer')
 const query = new URLSearchParams(location.search),
-  test = query.has('qa')
+  test = query.has('qa'),
+  testDrive = location.pathname === '/test-drive'
 let cloud,
   bench = null,
   report = null,
@@ -47,6 +48,7 @@ let saved = true,
   queuedItem = false,
   raceJob
 function read(key) {
+  if (testDrive) return null
   try {
     return JSON.parse(localStorage.getItem(key))
   } catch {
@@ -57,16 +59,19 @@ const key = 'apexCareerV1'
 const existing = read(key)
 
 let career = profile(existing?.career)
+if (testDrive) career.testDrive = true
 // Returning players from the previous build can still spot drivers they've earned
 // but have never raced with. Thereafter the badge clears on selection.
-let fresh = Array.isArray(existing?.fresh)
-  ? existing.fresh
-  : crew
-      .filter(
-        (k) =>
-          k.id > 1 && unlocked(career, k) && !career.stars[k.id] && existing?.settings?.character !== k.id,
-      )
-      .map((k) => k.id)
+let fresh = testDrive
+  ? []
+  : Array.isArray(existing?.fresh)
+    ? existing.fresh
+    : crew
+        .filter(
+          (k) =>
+            k.id > 1 && unlocked(career, k) && !career.stars[k.id] && existing?.settings?.character !== k.id,
+        )
+        .map((k) => k.id)
 function loadCup(data) {
   if (!data) return null
   try {
@@ -101,7 +106,7 @@ if (!existing?.career?.records) {
   }
 }
 let settings = {
-  track: 0,
+  track: testDrive ? cups[1].tracks[0] : 0,
   outfit: 0,
   body: 0,
   wheels: 0,
@@ -143,6 +148,7 @@ addEventListener('storage', (e) => {
   if (mode === 'home' || mode === 'invited') renderUI()
 })
 function save() {
+  if (testDrive) return
   try {
     localStorage.setItem(key, JSON.stringify({ career, settings, bests, active, history, fresh }))
     saved = true
@@ -319,7 +325,7 @@ function leave() {
   online?.close()
   online = null
   exitPrompt = false
-  if (invite()) window.history.replaceState(null, '', '/')
+  if (invite()) window.history.replaceState(null, '', location.pathname)
 }
 async function copyLink() {
   const field = el('link'),
@@ -552,6 +558,16 @@ function change(action) {
     renderUI()
     return
   }
+  if (kind === 'exitdrive' && testDrive) {
+    location.assign('/')
+    return
+  }
+  if (!cloud && (kind === 'sync' || kind === 'cloud')) return
+  if (kind === 'chooser' && testDrive && mode === 'paused' && !online) {
+    change('home')
+    change('races')
+    return
+  }
   if (kind === 'cloud') {
     cloud.run(key)
     return
@@ -696,7 +712,7 @@ function change(action) {
       save()
     } else tryLook = +key
   }
-  if (kind === 'kit' && prices[garageTab]?.[+key] <= career.xp) {
+  if (kind === 'kit' && prices[garageTab]?.[+key] <= (testDrive ? Infinity : career.xp)) {
     settings[garageTab] = +key
     save()
   }
@@ -731,7 +747,7 @@ function change(action) {
     focusIndex = 0
     count = 0
     podium = 0
-    cloud.resume()
+    cloud?.resume()
     pickTrack(0)
     clear()
     angle = 0
@@ -767,7 +783,7 @@ layer.addEventListener('input', (e) => {
 })
 layer.addEventListener('submit', (e) => {
   e.preventDefault()
-  if (e.target.id === 'account-form') cloud.run(e.target.dataset.op)
+  if (e.target.id === 'account-form') cloud?.run(e.target.dataset.op)
   if (e.target.id === 'room-form') change(mode === 'invited' ? 'join' : 'hostroom')
 })
 layer.addEventListener('click', (e) => {
@@ -891,8 +907,8 @@ addEventListener('blur', () => {
 function renderUI() {
   repaint()
   if (mode === 'home') {
-    layer.innerHTML = ui.menu(settings, career, preview, saved, fresh, cloud.badge)
-    if (cloud.alert) document.querySelector('.career')?.classList.add('sync-alert')
+    layer.innerHTML = ui.menu(settings, career, preview, saved, fresh, cloud?.badge)
+    if (cloud?.alert) document.querySelector('.career')?.classList.add('sync-alert')
   }
   if (mode === 'garage') layer.innerHTML = ui.garage(settings, career, garageTab, preview, fresh, tryLook)
   if (mode === 'home' || mode === 'garage') {
@@ -905,7 +921,7 @@ function renderUI() {
   }
   if (mode === 'races')
     layer.innerHTML = ui.races(settings, career, modeChoice, selectedCup, active, trackPage)
-  if (mode === 'stats') layer.innerHTML = ui.stats(settings, career, statsTab, history, cloud.status, active)
+  if (mode === 'stats') layer.innerHTML = ui.stats(settings, career, statsTab, history, cloud?.status, active)
   if (mode === 'sync') layer.innerHTML = cloud.ui()
   if (mode === 'spectate') layer.innerHTML = ui.spectator(cars[focusIndex])
   if (mode === 'lobby' || mode === 'invited' || mode === 'host') {
@@ -920,7 +936,7 @@ function renderUI() {
     if (scroll && layer.querySelector('.votes')) layer.querySelector('.panel').scrollTop = scroll
   }
   if (mode === 'controls') layer.innerHTML = ui.controls()
-  if (mode === 'settings') layer.innerHTML = ui.prefs(settings)
+  if (mode === 'settings') layer.innerHTML = ui.prefs(settings, testDrive)
   if (mode === 'race') {
     if (exitPrompt)
       layer.innerHTML = ui.panel(
@@ -943,6 +959,7 @@ function renderUI() {
     layer.innerHTML = ui.panel(
       'Paused',
       ui.btn('pause', 'Resume', 'play', true) +
+        (testDrive ? ui.btn('chooser', 'Change track', 'flag') : '') +
         ui.btn('restart', 'Restart', 'retry') +
         ui.btn('home', 'Main menu', 'home'),
     )
@@ -1086,34 +1103,40 @@ async function stage(percent, label) {
 }
 
 async function boot() {
-  cloud = cloudSync(
-    () => encodeSave(career, settings, bests, active),
-    (data) => {
-      fresh = crew.filter((k) => !unlocked(career, k) && unlocked(data.career, k)).map((k) => k.id)
-      career = data.career
-      active = data.active || null
-      selectedCup = active?.id ?? 0
-      checkSelection()
-      bests = data.bests
-      settings.character = data.character
-      settings.looks = driverLooks(career, data.looks)
-      settings.color = data.color
-      preview = null
-      for (const k of Object.keys(parts)) settings[k] = data.equipment?.[k] || 0
-      save()
-    },
-    () => ['home', 'stats', 'sync'].includes(mode),
-    () => {
-      if (['sync', 'stats', 'home'].includes(mode)) {
-        renderUI()
-      }
-      if (mode !== 'sync') cloud.reset()
-    },
-  )
+  if (!testDrive)
+    cloud = cloudSync(
+      () => encodeSave(career, settings, bests, active),
+      (data) => {
+        fresh = crew.filter((k) => !unlocked(career, k) && unlocked(data.career, k)).map((k) => k.id)
+        career = data.career
+        active = data.active || null
+        selectedCup = active?.id ?? 0
+        checkSelection()
+        bests = data.bests
+        settings.character = data.character
+        settings.looks = driverLooks(career, data.looks)
+        settings.color = data.color
+        preview = null
+        for (const k of Object.keys(parts)) settings[k] = data.equipment?.[k] || 0
+        save()
+      },
+      () => ['home', 'stats', 'sync'].includes(mode),
+      () => {
+        if (['sync', 'stats', 'home'].includes(mode)) {
+          renderUI()
+        }
+        if (mode !== 'sync') cloud.reset()
+      },
+    )
   progress(5)
   view = await createView(el('stage'), settings, progress, stage)
   await stage(96, 'Rendering track')
   if (invite()) mode = 'invited'
+  else if (testDrive) {
+    mode = 'races'
+    trackPage = 1
+    selectedCup = 1
+  }
   renderUI()
   if (test) {
     window.qa = {
@@ -1187,7 +1210,7 @@ async function boot() {
     preview.decode().catch(() => {})
   }
   if (mode === 'home' && query.get('benchmark') === '1') change('benchmark')
-  else if (mode === 'home') cloud.resume()
+  else if (mode === 'home') cloud?.resume()
 }
 boot().catch((err) => {
   console.error(err)

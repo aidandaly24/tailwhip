@@ -198,7 +198,7 @@ function pack(c) {
 export class Online {
   constructor(join, color, events, character = 0, opts = {}) {
     this.room = join || uid()
-    this.url = location.origin + '/?room=' + this.room
+    this.url = location.origin + location.pathname + '?room=' + this.room
     this.token = uid()
     this.slot = null
     this.color = color

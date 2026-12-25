@@ -22,6 +22,7 @@ export function trackOpen(p, id) {
   const index = trackOrder.indexOf(id)
   if (index < 0) return false
   return (
+    p.testDrive === true ||
     index === 0 ||
     !!(p.legacyTracks & (1 << id)) ||
     p.records[id].some(Boolean) ||
@@ -45,7 +46,13 @@ function previousUnlocks(data) {
 export function cupOpen(p, id, active = null) {
   if (!Number.isInteger(id) || !cups[id]) return false
   // Old profiles could start any cup. Honor earned medals and ongoing entries.
-  return id === 0 || (active?.id ?? 0) >= id || (p.cupPass ?? 0) >= id || p.cups.slice(id - 1).some(Boolean)
+  return (
+    p.testDrive === true ||
+    id === 0 ||
+    (active?.id ?? 0) >= id ||
+    (p.cupPass ?? 0) >= id ||
+    p.cups.slice(id - 1).some(Boolean)
+  )
 }
 export function raceUnlocks(before, after, active) {
   const cup = cups.findIndex((_, i) => !cupOpen(before, i, active) && cupOpen(after, i))
@@ -82,7 +89,7 @@ export function canWear(p, id, look) {
     Number.isInteger(look) &&
     look >= 0 &&
     look <= 3 &&
-    (look < 2 || p.stars[id] >= look)
+    (p.testDrive || look < 2 || p.stars[id] >= look)
   )
 }
 export function driverLooks(p, looks) {
@@ -95,7 +102,9 @@ export const prices = {
   exhaust: [0, 150, 650, 1450],
 }
 export function unlocked(p, k) {
-  return k && (k.id === 8 ? p.aerial : k.id === 9 ? p.cups.includes(3) : p.xp >= k.xp)
+  return (
+    k && (p.testDrive === true || (k.id === 8 ? p.aerial : k.id === 9 ? p.cups.includes(3) : p.xp >= k.xp))
+  )
 }
 export function mystery(p, id) {
   return !!crew[id]?.secret && !unlocked(p, crew[id])
@@ -200,6 +209,8 @@ export function scoreCup(series, ranking) {
 }
 export function settle(before, car, rank, online, job = challenge(before), options = {}) {
   const next = profile(before)
+  // This flag only travels in live race state. profile() never trusts it from a save.
+  if (before.testDrive) next.testDrive = true
   const count = { ...car.stats, finishes: 1 }
   const complete = count[job.key] >= job.target
   const stars =
@@ -257,6 +268,7 @@ export function settle(before, car, rank, online, job = challenge(before), optio
   }
 }
 export function encodeSave(p, s, bests, active = null) {
+  if (p.testDrive) throw Error('Test drives cannot be synced')
   const equipped = Object.keys(parts).map((k) => s[k] || 0)
   const looks = driverLooks(p, s.looks)
   const data = [profile(p), s.character, s.color, bests, equipped, active]
