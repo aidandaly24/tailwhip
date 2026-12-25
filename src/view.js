@@ -5,7 +5,7 @@ import { V, pi } from './parts.js'
 import { effects, airflow, trailSystem } from './effects.js'
 import * as T from 'three'
 import { clamp, road, driver, palette, L, mod, ease, gates } from './sim.js'
-import { kart, rival, customize } from './kart.js'
+import { kart, rival, customize, batchRivals } from './kart.js'
 import { circuit } from './track.js'
 import { sceneryFiles, upgrade } from './pipeline.js'
 const up = V(0, 1, 0)
@@ -46,7 +46,10 @@ export async function createView(root, settings, progress, stage) {
   scene.add(sky, sun, sun.target)
   const track = circuit(scene)
   await stage(83, 'Preparing karts')
-  const karts = Array.from({ length: 8 }, (_, i) => (i ? rival(i) : kart()))
+  const karts = [kart(), rival(1)]
+  for (let i = 2; i < 8; i++) karts.push(rival(i, karts[1]))
+  const ghostKart = rival(1, karts[1])
+  const batches = batchRivals(scene, karts.slice(1))
   const fx = karts.map((g) => {
     const contact = new T.Group()
     // Keep projected tire contact on the road when the chassis is in flight.
@@ -60,7 +63,6 @@ export async function createView(root, settings, progress, stage) {
   const weaponUpdate = weapons(scene)
   const trails = trailSystem(scene)
   const wind = airflow(scene, camera)
-  const ghostKart = rival(1)
   const ghostMat = new T.ShaderMaterial({
     uniforms: { strength: { value: 0 } },
     transparent: true,
@@ -97,7 +99,7 @@ export async function createView(root, settings, progress, stage) {
   if (!base) await stage(90, 'Setting up lighting')
   const pipeline = base
     ? null
-    : upgrade({ renderer, camera, scene, sky, sun, track, karts, settings }, textures)
+    : upgrade({ renderer, camera, scene, sky, sun, track, karts, batches, settings }, textures)
   let width,
     height,
     fov = 56,
@@ -111,6 +113,8 @@ export async function createView(root, settings, progress, stage) {
     width = innerWidth
     height = innerHeight
     camera.aspect = width / height
+    // Reframe immediately across portrait/landscape changes.
+    lastMode = ''
     renderer.setSize(width, height, false)
     pipeline?.resize()
   }
@@ -226,7 +230,8 @@ export async function createView(root, settings, progress, stage) {
       camera.setViewOffset(
         width,
         height,
-        portrait ? 0 : -width * 0.154,
+        // Center the projecting front splitter as the kart turns.
+        portrait ? width * Math.sin(a) * 0.055 : -width * 0.154,
         portrait ? height * (mode === 'garage' ? 0.26 : 0.073) : -height * 0.04,
         width,
         height,
@@ -354,6 +359,7 @@ export async function createView(root, settings, progress, stage) {
         wheel.rotation.x = (-side * car.d) / (front ? 0.243 : 0.282)
       }
     })
+    batches.update()
     ghostKart.visible = false
     if (ghost && race) {
       const gap = mod(ghost.d - c.d + 7, L) - 7

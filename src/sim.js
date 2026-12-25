@@ -421,6 +421,7 @@ export function advance(c, keys, dt, elapsed, notify = silent, cars = [c]) {
   if (c.done || c.local === false) return
   const last = c.d,
     specSheet = spec(c)
+  c.braking = !!keys.brake
   c.elapsed = elapsed
   for (const k of ['cool', 'hit', 'boost', 'sling', 'slideCool', 'landed', 'settle', 'driftExit'])
     if (c[k]) c[k] = Math.max(0, c[k] - dt)

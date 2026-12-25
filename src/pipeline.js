@@ -354,12 +354,12 @@ void main(){
 
 // One instanced caster replaces individual spokes, decals, fittings, fingers,
 // etc. Only the depth pass writes pixels. Ground-contact decals stay independent.
-function fleetCaster(scene, karts) {
+function fleetCaster(scene, karts, batches) {
   const proxy = new T.Group(),
     mat = new T.MeshBasicMaterial({ colorWrite: false, depthWrite: false })
   box(proxy, mat, 0, 0.235, 0, 1.54, 0.25, 2.18)
   box(proxy, mat, 0, 0.51, 0.16, 0.57, 0.51, 0.69)
-  box(proxy, mat, 0, 0.72, 0.95, 1.22, 0.068, 0.25)
+  box(proxy, mat, 0, 0.82, 0.95, 1.47, 0.128, 0.35)
   sphere(proxy, mat, 0, 1.19, 0.04, 0.42, 0.42, 0.4, 9)
   for (const side of [-1, 1])
     for (const z of [-0.68, 0.68]) box(proxy, mat, 0.74 * side, 0.25, z, 0.32, 0.43, 0.42)
@@ -368,7 +368,7 @@ function fleetCaster(scene, karts) {
   mesh.frustumCulled = false
   mesh.instanceMatrix.setUsage(T.DynamicDrawUsage)
   scene.add(mesh)
-  const exact = []
+  const exact = [...batches.meshes]
   for (const g of karts)
     g.traverse((obj) => {
       if (obj.isMesh && obj.castShadow) exact.push(obj)
@@ -430,7 +430,7 @@ export function upgrade(ctx, textures) {
     mixHistory: 0,
     blur: 0,
   })
-  const shadows = fleetCaster(scene, karts)
+  const shadows = fleetCaster(scene, karts, ctx.batches)
   const mobileOutput = pass(mobileSrc, { img: current.texture, pixel, toneMappingExposure: 0.87 })
   const glow = pass(glowSrc, { src: null, axis: new T.Vector2(), extract: 1 }),
     output = pass(displaySrc, {
