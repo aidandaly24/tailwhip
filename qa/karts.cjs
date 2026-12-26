@@ -37,8 +37,8 @@ const shots = requested.length
     img{position:absolute;left:-268px;top:-210px}
    </style><header>BEFORE</header><header>AFTER</header>${frames.join('')}`)
       await page.evaluate(() => document.fonts.ready)
-      fs.mkdirSync('docs', { recursive: true })
-      await page.screenshot({ path: 'docs/karts.jpg', quality: 93 })
+      fs.mkdirSync('docs/qa', { recursive: true })
+      await page.screenshot({ path: 'docs/qa/karts.jpg', quality: 93 })
       return
     }
     const errors = []

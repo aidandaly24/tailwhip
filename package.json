@@ -1,5 +1,25 @@
 {
-  "name": "summit-kart",
+  "name": "tailwhip",
+  "description": "A 3D kart racer for the browser. Chain drifts across 12 circuits, take on Grand Prix rivals, and race up to seven friends by link. Built with Three.js and WebGL 2.",
+  "homepage": "https://racing.aidan-daly.com",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/aidandaly24/tailwhip.git"
+  },
+  "bugs": {
+    "url": "https://github.com/aidandaly24/tailwhip/issues"
+  },
+  "keywords": [
+    "browser-game",
+    "gamepad",
+    "javascript",
+    "kart-racing",
+    "multiplayer-game",
+    "racing-game",
+    "threejs",
+    "webgl2",
+    "websockets"
+  ],
   "private": true,
   "type": "module",
   "scripts": {

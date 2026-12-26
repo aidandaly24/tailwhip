@@ -50,3 +50,13 @@ Rook and Sol only enter a race when the player chooses them. Run `node qa/rival-
 - `node qa/school.cjs` covers touch, keyboard, a release and re-press in the same render frame, the three-star goals and the difference between a preview and equipped gear. It also stalls four consecutive frames for 250 ms each during the blue warning. The shield must still earn three stars. The coach advances up to 50 ms per rendered frame at race speed, or 32.5 ms in slow motion. Competitive races use their own clock.
 - `node qa/studio.cjs` checks the loaded resources, framing after backwards seeks, a canceled export, the downloaded photo and the video duration where a compatible codec is available. The 4.25 s skill clip should have 102 frames at 24 fps. The 3.5 s finish clip should have 84.
 - `KART_MATRIX=1 npm test` runs the physics, progress, renderer and save tests, including the full course and difficulty matrix.
+
+## Visual references
+
+These captures document earlier changes to the renderer and handling. They use matched camera angles and inputs so differences are easier to spot.
+
+- [Kart bodywork](qa/karts.jpg) shows the Sprint from the front and rear on Alpine GP.
+- [Track cues and drift timing](qa/track-comparison.jpg) covers third-lap approaches on Midnight Reef, Neon Harbor and Volcano Run, followed by a timed release on Alpine GP.
+- [Mastery and item effects](qa/mastery-comparison.jpg) shows the garage, projectile collisions, Zap and Foxfire.
+
+See [visual checks](development.md#visual-checks) to capture new reference frames.

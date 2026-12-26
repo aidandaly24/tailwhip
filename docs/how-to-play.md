@@ -1,0 +1,125 @@
+# How to play Tailwhip
+
+[Play now](https://racing.aidan-daly.com) · [Controls](#controls) · [Drifting](#drifting) · [Cups](#tracks-and-cups) · [Items](#items-and-defense) · [Garage](#garage) · [Multiplayer](#race-friends) · [Replays](#replay-studio) · [Saves](#saves)
+
+New to the track? Open [Driving School](https://racing.aidan-daly.com/test-drive?school=1) for a rolling start on Alpine GP. The coach waits for your first input. Practice a gold exit, link two corners and block a Crownshot. Each drill has three stars, instant retries and a 65% speed option. Your stars last for the session. Practice leaves your records and XP alone.
+
+## Controls
+
+| Action | Keyboard | Touch | Standard gamepad |
+| --- | --- | --- | --- |
+| Rev during countdown | W or ↑ | Hold REV | RT |
+| Accelerate | W or ↑ | Automatic | RT |
+| Steer | A / D or ← / → | Buttons, Drag or Thumbstick | Left stick |
+| Brake | S or ↓ | Brake | LT |
+| Hop while steering at speed | Tap Space | Tap Drift | Tap A |
+| Drift through a turn | Hold Space | Hold Drift | Hold A |
+| Trick after takeoff | Space | Drift | A |
+| Use or hold an item | E or Shift | Large item | B |
+| Swap two ready items | X | Smaller item | LB |
+| Throw backward | Q | Swipe down on the item | X |
+| Look behind | Hold R | Hold the mirror under Pause | Hold Y |
+| Pause solo or open the online menu | Esc | Pause icon | — |
+
+**On touch**, choose Steering in Settings or while paused. Press an arrow or slide between the two buttons. With Drag, slide across the road. With Thumbstick, start anywhere in the lower left. The stick follows long swipes. Lift to center. You can adjust sensitivity for Drag and Thumbstick. This device remembers your choice.
+
+## Drifting
+
+1. **Start the slide.** Steer into a bend at speed and hold Drift. Steer harder to tighten the line. Countersteer to swing wider without changing the direction of the slide.
+2. **Charge the boost.** Watch the sparks go from blue to orange to violet. Each stage gives a stronger boost when you release.
+3. **Hit the gold window.** Ease off the steering as the corner opens. Release Drift while the gauge is gold for an extra kick. Drift assist widens that window.
+4. **Link the next corner.** Make another clean exit in the opposite direction within 2.65 seconds. Switchbacks add up to 0.35 seconds of extra boost. A crash breaks the chain.
+
+Time your revs during the countdown for a launch boost. Once moving, follow close behind another kart to catch its slipstream. Orange strips give a boost, green arrows point out shortcuts and AIR signs mark jumps off the main line. Tap Drift in the air to trick.
+
+## Tracks and cups
+
+Start on Alpine GP. Finish a course in Quick Race, Time Trial or Grand Prix to open the next one. Any finishing position counts. In Grand Prix, finish in the top three **overall** to unlock the next cup. Easy, Sport and Pro all count.
+
+| Cup | Round 1 | Round 2 | Round 3 | Round 4 |
+| --- | --- | --- | --- | --- |
+| Summit | Alpine GP | Coconut Coast | Wildwood | Neon Harbor |
+| Afterdark | Lantern Pass | Gearworks | Midnight Reef | Orbital Speedway |
+| Horizon | Redrock Rally | Aurora Fjord | Sky Regatta | Volcano Run |
+
+![Lantern Pass, Gearworks and Midnight Reef above Redrock Rally, Aurora Fjord and Sky Regatta](../public/grand-prix.jpg)
+
+**Read the road.** Each race lasts three laps. The route can change on later laps. Green cues mark openings and amber cues warn of danger. Look for a mountain cut after the Alpine avalanche and a raised bridge at Neon Harbor. On Midnight Reef the manta cue predicts which side will be clear when you arrive.
+
+**Win the cup.** First through eighth place earn 15, 12, 10, 8, 6, 4, 2 and 1 point respectively. The fourth race breaks ties. Resume an unfinished series from Grand Prix.
+
+**Beat your rival.** About 20 seconds into round one, passes, successful hits and time spent side by side help pick your opponent. Follow their marker on the road and minimap. Beat them to the line for 25 extra XP. Pass them late and they may cover the inside in the next round. The rival and score carry over when you resume a cup. Finishing position determines championship points.
+
+## Items and defense
+
+Drive through a question mark to spin for an item. Your position affects the odds. Double pickups can fill both slots. The smaller icon shows what comes next. Swap to get a defense ready without spending your attack.
+
+- **Throw backward** with Seeker, Zap, Ricochet or Frost. A mine or oil slick always drops behind you.
+- **Guard your tail.** Hold a mine, oil slick or Tail guard behind the kart. Release to deploy it. Spend or release a held defense before swapping again.
+- **Perfect block.** Activate Shield or start holding a defense in the last 0.32 seconds before impact. Absorb the hit and get a boost.
+- **Dodge Crownshot.** It locks on to the leader at launch. Watch the gold warning bar and tap Drift just before impact. A Shield or Tail guard works too.
+
+The 16 shared powers are Nitro, Shield, Pulse, Zap, Comet, Seeker, Oil slick, Mine, Grapple, Giant, Magnet, Portal, Tail guard, Frost, Ricochet and Crownshot. Each driver also has a signature power. Ember can burn a pursuer with Foxfire. Zippy can take flight with Wingbeat.
+
+In [Test Drive](https://racing.aidan-daly.com/test-drive), start a solo race, pause and select **Try a power-up**. Pick an item or send yourself a Crownshot to practice. Test Drive leaves your career untouched.
+
+## Garage
+
+Ember and Reef start unlocked. Six more drivers unlock with XP. For clues about the last two, visit **Progress → Challenges**. Driver stats affect speed, acceleration, grip and weight. Kart bodies, wheels, paint, exhaust, outfits and mastery gear are cosmetic.
+
+**Garage → Looks** remembers each driver's outfit. Signature and Classic come with the driver. Earn two stars for the alternate look and three for Gold.
+
+| Mode | Two stars | Three stars |
+| --- | --- | --- |
+| Solo race against rivals | Finish in the top three | Win |
+| Time Trial or friend room | Complete the race challenge | Complete the challenge and earn five drift boosts |
+
+**Garage → Mastery** shows your challenge and next reward. Tap a level to preview a wing, scarf, victory routine, animated trim or crown. Drag to rotate. Complete the challenge in one race for 65 bonus points. After level 6, every 750 points adds a prestige rank. Prestige 2 at 2,400 points unlocks the Champion livery with foil highlights and driver-colored boost trails.
+
+## Race friends
+
+1. Choose **Race friends**, pick your driver and enter a racing name. Leave it blank to use a name based on your driver.
+2. Share the room link with up to seven friends. Anyone with the link can join. The room closes when the host leaves.
+3. Vote on any circuit, including tracks still locked in solo play. The host breaks ties and can fill empty seats with CPUs.
+4. After finishing, follow another kart, check **This race** or open **Championship** for four-race standings. The host can start a rematch or reopen voting.
+
+Friend races award XP and driver progress. **Progress → Friends** keeps up to 48 shared races in this browser.
+
+For a regular group, open **Race friends → Race clubs**. Share the club link once so friends can join the open room, host another race or check standings later. Anyone with the link can see racing names and times. Keep it in the group.
+
+Standings count wins, points and course records from the last 200 club races with at least two human finishers. Sign in before racing and open the same club link to keep your entry across devices. Guests have separate entries in each browser.
+
+## Time trials and ghosts
+
+Race without opponents or item pickups. A negative gap means you're ahead of the ghost. Each lap has three sectors. The split under the clock compares the section you just drove. Results highlight your fastest lap through each sector.
+
+Select **Share ghost** after finishing. The short link lasts 60 days and includes your racing name, course, time and ghost recording. If the service is unavailable, you get a longer link containing the racing line. Friends can open either link as guests. Their personal best stays separate.
+
+Local recordings keep exact split times. Older recordings and shared links estimate splits from the racing line.
+
+## Replay Studio
+
+Select a highlight on the results screen. A tight finish can trigger a slow-motion replay. Reduced motion disables autoplay.
+
+| Key | Action |
+| --- | --- |
+| Space | Play or pause |
+| Arrow keys | Seek |
+| C | Cycle Flyby, Chase, Aerial and Trackside |
+| N | Next highlight |
+| P | Open Replay Studio |
+| Esc | Return |
+
+Tap the camera or press **P**, drag to orbit and zoom, then save a PNG. Browsers with compatible WebCodecs encoders can also export a silent 24 fps MP4 or WebM. Keep the tab visible during export. The game renders the clip locally with the race interface hidden. Save or share your favorites before leaving results.
+
+## Saves
+
+Guest progress saves automatically in this browser. Clearing site data removes local progress. Open the trophy to review challenges, cups, records and friend races.
+
+To switch devices, choose **Sign in → Create account** and enter the six-digit code from your email. **Account** shows sync status and lets you sync immediately. Signing out keeps a local copy. Use **Forgot password?** for a reset code.
+
+Drivers, XP, records, garage choices and unfinished solo cups sync across devices. If saves differ, compare XP, race counts and cups before choosing which to keep. Ghost recordings, settings, racing names and friend history stay local.
+
+## Sound and graphics
+
+Settings has a master sound switch and separate options for music and jump cheers. If racing feels choppy, try Fast quality or run the [20-second device test](https://racing.aidan-daly.com/?benchmark=1). The test leaves XP and records alone.

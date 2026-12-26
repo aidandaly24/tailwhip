@@ -1,0 +1,26 @@
+name: Report a bug
+description: Tell us what went wrong on the track, in a menu or in a friend room.
+body:
+  - type: markdown
+    attributes:
+      value: This report will be public. Leave out private room links, club links, account details and save codes.
+  - type: textarea
+    id: steps
+    attributes:
+      label: How can we reproduce it?
+      description: Include the mode, track, lap and driver if they matter.
+      placeholder: On lap 2 of Alpine GP in Quick Race, I held Drift while turning left…
+    validations:
+      required: true
+  - type: textarea
+    id: result
+    attributes:
+      label: What happened, and what did you expect?
+      description: A screenshot or short clip can help with graphics and control issues.
+    validations:
+      required: true
+  - type: input
+    id: setup
+    attributes:
+      label: What were you playing on?
+      placeholder: iPhone 15, Safari, touch controls, Auto graphics

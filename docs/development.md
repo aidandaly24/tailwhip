@@ -1,0 +1,117 @@
+# Developing Tailwhip
+
+[Local setup](#local-setup) · [Project map](#project-map) · [Testing](#testing) · [Rendering](#rendering) · [Production setup](#production-setup)
+
+## Local setup
+
+Use Node.js 22 or 24. From the repository root, run the following commands.
+
+```sh
+npm ci
+npm run build
+npm start
+```
+
+Open [localhost:4173](http://localhost:4173), [Test Drive](http://localhost:4173/test-drive) or [Driving School](http://localhost:4173/test-drive?school=1) in a WebGL 2 browser. The server reads `dist/` directly. After a change, run `npm run build` in a second terminal and refresh the page. Set `QA_PORT` to change the server port.
+
+Guest play works without an account. With no database configured the local server keeps rooms, ghost links and club standings in memory. Restarting the server clears those entries. Guest progress lives in the browser.
+
+## Project map
+
+| Area | Start here |
+| --- | --- |
+| Startup, menus and input | [main.js](../src/main.js), [ui.js](../src/ui.js), [steering.js](../src/steering.js), [feedback.js](../src/feedback.js) |
+| Physics, drivers and items | [sim.js](../src/sim.js), [dynamics.js](../src/dynamics.js), [rivals.js](../src/rivals.js), [items.js](../src/items.js) |
+| Tracks, models and rendering | [courses.js](../src/courses.js), [track.js](../src/track.js), [characters.js](../src/characters.js), [pipeline.js](../src/pipeline.js) |
+| Progress, training and rivalries | [career.js](../src/career.js), [mastery.js](../src/mastery.js), [school.js](../src/school.js), [duel.js](../src/duel.js) |
+| Ghosts, highlights and exports | [ghost.js](../src/ghost.js), [replay.js](../src/replay.js), [studio.js](../src/studio.js), [clip-encoder.js](../src/clip-encoder.js) |
+| Browser networking | [online.js](../src/online.js), [social.js](../src/social.js), [sync.js](../src/sync.js) |
+| Rooms, clubs and accounts | [room.js](../api/room.js), [paddock.js](../api/paddock.js), [save.js](../api/save.js) |
+| Build, server and assets | [build.mjs](../tools/build.mjs), [serve.mjs](../tools/serve.mjs), [public/](../public/), [credits](credits.md) |
+
+The build copies the assets and font licenses, then bundles the game and the Replay Studio encoder separately with esbuild. The browser loads the encoder on demand.
+
+## Testing
+
+### Simulation
+
+These checks run directly in Node.js without a server.
+
+| Command | Coverage |
+| --- | --- |
+| `npm test` | Physics, progression, save migration, courses, items, animation and replays |
+| `KART_MATRIX=1 npm test` | All standard tests plus eight drivers on every course at every difficulty |
+| `node qa/balance.mjs --level=sport --seeds=3` | Finishing gaps, item use and wins by grid slot. Add `--json` for machine-readable results |
+| `node qa/rival-cups.mjs` | 18 full cups with Rook and Sol, 54 saved cup reloads and a frame check for each replay |
+
+See [race checks](race-checks.md) for the test conditions and measured results.
+
+### Local multiplayer
+
+Keep `npm start` running on port 4173. Run each command from another terminal with the default in-memory storage.
+
+| Command | Coverage |
+| --- | --- |
+| `node qa/eight.mjs` | Room capacity, voting, grid lock, championships and rematches |
+| `node qa/join.mjs` | Simultaneous joins |
+| `node qa/relay.mjs` | HTTP snapshots, WebSocket relay and host-controlled bots |
+| `node qa/social.mjs` | Club rounds, records and shared ghosts |
+
+### Browser checks
+
+The browser scripts use Playwright and Chromium. To install them locally without changing the manifest or lockfile, run the following commands.
+
+```sh
+npm install --no-save --package-lock=false playwright
+npx playwright install chromium
+```
+
+You can also set `CHROME` to an existing Chromium executable. With the local server running, run `node qa/preview.cjs` to check the title, descriptions and artwork for the home page and room links with JavaScript disabled.
+
+For other checks, run each script from the repo root with Node.js, for example `node qa/drive.cjs`.
+
+| Area | Scripts and options |
+| --- | --- |
+| First race and menus | `qa/drive.cjs`, `qa/crew.cjs --touch`, `qa/cup.cjs`, `qa/loading.cjs` |
+| Controls and sound | `qa/launch.cjs` for touch, `DESK=1 node qa/launch.cjs` for keyboard, `qa/steering.cjs` for simultaneous inputs |
+| Unlocks and customization | `qa/progression.cjs`, `qa/roster.cjs`, `qa/looks.cjs`, `qa/tour.cjs` for mastery and rewards |
+| Practice | `qa/school.cjs` for nine stars and liveries, `qa/powerups.cjs` for items, `qa/practice.cjs` for save isolation |
+| Rivals and highlights | `qa/competition.cjs` for saved cups, rivalry and all nine sectors. Repeat with `REDUCED=1` for reduced motion |
+| Replay Studio | `qa/studio.cjs` for cameras, cancellation and photo and video downloads. Set `CAPTURE_DIR` to an existing folder to keep exports |
+| Shared races | `qa/pair.cjs` with two clients, `--bots` for spectators or `--club` for a club rematch. `qa/season.cjs` covers clubs and ghosts. Set `PORTABLE=1` for device-only links |
+| Mobile and performance | `qa/phone.cjs` for touch and viewport changes, `qa/performance.cjs` for asset loading and the normal animation loop |
+
+For account checks, run `node qa/cloud.cjs` after building. It starts a disposable server on port 4199 with a mock identity provider and in-memory saves. It covers verification, password resets, expired sessions and two-browser sync without sending email.
+
+### Visual checks
+
+- Run `node qa/handling.cjs` to capture the Alpine grid, launch, drift entry, held steering and release.
+- Use `node qa/mobile.cjs tuned` and `node qa/ceremony.cjs tuned` for frame counters and podium poses. Use `stock` on the reference build.
+- Run `LIVE=1 node qa/tour.cjs` for real-time replay transitions or `COMPARE=1 node qa/tour.cjs` for staged effects.
+- Capture matching karts on two builds with `node qa/karts.cjs before` and `node qa/karts.cjs after`. Keep both sets of frames in `qa/`. Run `node qa/karts.cjs --compare before after` to refresh the [bodywork reference](qa/karts.jpg).
+- For lighting, run `node qa/capture.cjs beforeGP 1440 900 menu,race,turn 1`, then `node qa/capture.cjs newGP 1440 900 menu,race,turn 3` and `node qa/compare.mjs`. Open the generated HTML to compare renders at matching positions.
+- Run `node qa/motion.cjs` for a staged trick and podium. Frames and stereo PCM go to `/tmp/tailwhip-frames`. After changing driver meshes, run `node qa/portraits.cjs` to refresh all 40 portraits, update the portrait version and rebuild.
+
+## Rendering
+
+The Three.js WebGL renderer uses a filtered HDR environment, a directional light with shadow mapping, normal and roughness maps, contact shading, exponential fog, an alpine background and instanced track details. Planar reflections approximate the local tangent of the wet track. The shader blends those reflections with the surface using roughness and view angle. Distant scenery uses a panorama and crossed cutout trees. Materials use photographed maps or generated microtexture.
+
+A jittered temporal pass reprojects depth and estimated kart translations, clamps history to a local color range, and rejects changes in depth. The velocity estimate drives limited motion blur. The final pass combines a low-resolution bloom buffer with the linear scene, ACES filmic tone mapping, vignette and sRGB output. These are raster techniques. Reflections and motion vectors are approximate, particularly on steep banks, spinning tires and objects that become visible between frames.
+
+**High** uses all race effects. **Auto** adapts resolution to frame time. On touch devices it uses a single spatial edge filter with tone mapping, simplified shadows and no temporal processing, planar reflections or motion blur during races. **Fast** uses the lighter path at a lower resolution. The podium has its own resolution budget and shadows and never uses temporal blending or motion blur.
+
+Run the [20-second device test](https://racing.aidan-daly.com/?benchmark=1) or open it in Settings. It runs eight karts on Alpine GP after the countdown and reports average FPS, median and 95th-percentile frame times, the percentage of frames over 25 ms, and the final drawing buffer size. Results stay on the device. Keep the tab visible. A resize or tab change restarts measurement. The test awards no XP and saves no records.
+
+## Production setup
+
+1. Create a dedicated Postgres database named `racing_saves` and a restricted login named `racing_app`. Review the grants in [saves.sql](../tools/saves.sql) before applying them. The script changes access to the database.
+2. As the database owner, apply [saves.sql](../tools/saves.sql), [rooms.sql](../tools/rooms.sql) and [social.sql](../tools/social.sql) in order on a fresh database. For a deployment without shared clubs and ghost storage, skip the third script and set `sharedTables` to `false` in [social-config.js](../src/social-config.js) before building.
+3. Configure Neon Auth in a separate database, `tailwhip_auth`. Enable email and password sign-in, email code verification and session revocation on password reset. Trust the game origin and configure transactional email.
+4. Set `RACING_DATABASE_URL` to the restricted login's Neon connection string and `NEON_AUTH_BASE_URL` to the branch auth endpoint. Keep both in the server environment and out of version control.
+5. Deploy the Vercel functions with `npm run build` and output directory `dist`. [vercel.json](../vercel.json) defines the Test Drive route, asset caching and room function settings.
+
+### How friend rooms work
+
+A room link invites anyone who holds it. Each seat has a separate key. The database serializes joins and grid changes with a per-room lock. Room entries expire, and opening rooms cleans up expired data. WebSockets relay movement on the same function instance. HTTP snapshots cover other instances and reconnects.
+
+Each client simulates its own kart and reports its time. The host simulates the CPU drivers. This model suits casual races between friends.
