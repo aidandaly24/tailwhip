@@ -64,6 +64,7 @@ const assert = require('node:assert/strict')
       assert.deepEqual(r.slice(0, 4), ['results', index, index, [0, 2, 3, 1][index - 1]])
       assert(r[4] >= 100)
       while (await page.locator('.reveal').count()) await press('collect')
+      if (await page.locator('.film').count()) await press('film-stop')
     }
     await race(1)
     await draw('mobilefinish')

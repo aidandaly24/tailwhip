@@ -1,5 +1,11 @@
+import { sharedTables } from './social-config.js'
+import { deviceClub, teamQuery, packGhost, unpackGhost } from './travel.js'
+import { controller, feedback } from './feedback.js'
+import { finishReel, honors, updatePlaces } from './replay.js'
+import { standing, masteryPage } from './mastery.js'
+import { clubsUI, ghostUI, linkId, memberId, postRace, linkResults } from './social.js'
 import * as mobile from './steering.js'
-import { canAimBack, reel, markLeader } from './items.js'
+import { canAimBack, deck, markLeader } from './items.js'
 import { benchmark } from './benchmark.js'
 import { cloudSync } from './sync.js'
 import { courses, courseId, selectCourse, L, ramps } from './courses.js'
@@ -55,6 +61,129 @@ function read(key) {
   } catch {
     return null
   }
+}
+let film = null,
+  replay = null,
+  gamepad = null,
+  watchCam = 0
+const lowMotion = matchMedia('(prefers-reduced-motion: reduce)').matches
+function resetFilm() {
+  replay = null
+  watchCam = 0
+  film = trial || bench ? null : finishReel(cars)
+}
+function showReplay(clip) {
+  replay = clip
+  if (!clip) {
+    renderUI()
+    return
+  }
+  layer.innerHTML =
+    '<section class="film"><div><small>TAILWHIP &nbsp; / &nbsp; REPLAY</small><b>' +
+    clip.title +
+    '</b></div><button data-action="film-stop">Skip ›</button><i></i></section>'
+}
+let masteryID = 0
+function gear(id) {
+  if ((career.hiddenGear >> id) & 1) return 1
+  return testDrive ? 6 : standing(career.mastery[id]).level
+}
+let club = null,
+  socialStatus = '',
+  socialVersion = 0,
+  ghostRun = null
+const clubList = () =>
+  Array.isArray(read('tw.clubs'))
+    ? read('tw.clubs')
+        .filter((c) => linkId(c?.id))
+        .slice(0, 12)
+    : []
+const cloudLinks =
+  sharedTables || (['localhost', '127.0.0.1'].includes(location.hostname) && !query.has('portable'))
+const member = () => (testDrive ? null : memberId())
+function openChase() {
+  socialVersion++
+  club = null
+  ghostRun = unpackGhost(location.hash.slice(7))
+  mode = 'challengeGhost'
+  socialStatus = ghostRun ? '' : 'This ghost link is incomplete.'
+}
+addEventListener('hashchange', () => {
+  if (
+    !testDrive &&
+    !online &&
+    view &&
+    location.hash.startsWith('#chase=') &&
+    ['home', 'results', 'challengeGhost'].includes(mode)
+  ) {
+    openChase()
+    renderUI()
+  }
+})
+function openDeviceClub(id, title, show = true) {
+  socialVersion++
+  club = deviceClub(id, title, history)
+  socialStatus = ''
+  try {
+    localStorage.setItem(
+      'tw.clubs',
+      JSON.stringify(
+        [{ id, name: club.name, device: true }, ...clubList().filter((c) => c.id !== id)].slice(0, 12),
+      ),
+    )
+  } catch {}
+  if (show) {
+    mode = 'clubs'
+    renderUI()
+  }
+}
+async function socialPage(id, kind, title = null) {
+  const stored = clubList().find((c) => c.id === id)
+  if (kind === 'club' && (stored?.device || !cloudLinks))
+    return openDeviceClub(id || crypto.randomUUID().replaceAll('-', ''), title || stored?.name)
+  const v = ++socialVersion
+  mode = kind === 'ghost' ? 'challengeGhost' : 'clubs'
+  club = null
+  ghostRun = null
+  socialStatus = 'Connecting…'
+  renderUI()
+  try {
+    if (title) id = (await postRace({ op: 'create', name: title })).id
+    const data = await postRace({ op: kind, id, member: member() })
+    if (v !== socialVersion) return
+    if (kind === 'ghost') ghostRun = data
+    else {
+      club = { ...data, id }
+      try {
+        localStorage.setItem(
+          'tw.clubs',
+          JSON.stringify([{ id, name: data.name }, ...clubList().filter((c) => c.id !== id)].slice(0, 12)),
+        )
+      } catch {}
+    }
+    socialStatus = ''
+  } catch (err) {
+    if (v !== socialVersion) return
+    socialStatus =
+      err.message === 'This link has expired.' ? err.message : 'Unable to connect. Try again in a moment.'
+  }
+  renderUI()
+}
+async function shareTimeTrial() {
+  const r = reward
+  if (!r?.shareable || r.sharing || !trial || testDrive) return
+  const run = tape.share()
+  if (!run) return
+  r.sharing = true
+  renderUI()
+  const name = settings.nickname || crew[run.character].name
+  if (cloudLinks)
+    try {
+      r.shared = (await postRace({ op: 'share', run, name })).id
+    } catch {}
+  if (!r.shared) r.shared = packGhost(run, name)
+  r.sharing = false
+  if (r === reward && mode === 'results') renderUI()
 }
 const key = 'apexCareerV1'
 const existing = read(key)
@@ -118,6 +247,9 @@ let settings = {
   quality: 'auto',
   cam: 0,
   steering: 'buttons',
+  sensitivity: 1,
+  driftAssist: false,
+  haptics: true,
   color: 0,
   character: 0,
   blur: true,
@@ -192,7 +324,14 @@ function archive() {
     points: s.points,
   }))
   history = [
-    { epoch, scores, course: courseId, round: online.log.length + 1, entries },
+    {
+      epoch,
+      scores,
+      ...(club?.device ? { team: club.id } : {}),
+      course: courseId,
+      round: online.log.length + 1,
+      entries,
+    },
     ...history.filter((r) => r.epoch !== epoch),
   ].slice(0, 48)
 }
@@ -222,7 +361,11 @@ function finish() {
     if (courseId === 0 && !trial) bests[col] = record[col]
     reward.best = record[col]
     if (series) active = series.round < 4 ? series : null
-    if (tape) reward.ghostSaved = tape.finish()
+    if (tape) {
+      reward.ghostSaved = tape.finish()
+      reward.shareable = !testDrive && !!tape.share()
+      if (ghostRun) reward.versus = player.done - ghostRun.time
+    }
   } else archive()
   save()
   podium = 0
@@ -306,6 +449,7 @@ function openRoom(join) {
         raceJob = challenge(career)
         lastScore = ''
         cars = players
+        resetFilm()
         mode = 'race'
         count = Math.max(0, (online.epoch - online.now()) / 1000)
         sim = 0
@@ -320,15 +464,22 @@ function openRoom(join) {
       },
     },
     settings.character,
-    settings,
+    {
+      ...settings,
+      club: club?.device ? undefined : club?.id,
+      member: club && !club.device ? member() : undefined,
+      gear: gear(settings.character),
+    },
   )
+  if (club?.device) online.url += '&' + teamQuery(club)
   renderUI()
 }
 function leave() {
   online?.close()
   online = null
   exitPrompt = false
-  if (invite()) window.history.replaceState(null, '', location.pathname)
+  if (invite() || query.has('club') || query.has('ghost'))
+    window.history.replaceState(null, '', location.pathname)
 }
 async function copyLink() {
   const field = el('link'),
@@ -394,7 +545,16 @@ function start(kind = 'quick', resume = null) {
     active = series
     save()
   }
-  pickTrack(bench ? 0 : series ? cups[series.id].tracks[series.round] : settings.track)
+  if (!trial) ghostRun = null
+  pickTrack(
+    bench
+      ? 0
+      : trial && ghostRun
+        ? ghostRun.track
+        : series
+          ? cups[series.id].tracks[series.round]
+          : settings.track,
+  )
   raceJob = challenge(career, trial)
   focusIndex = podium = 0
   const char = series?.character ?? settings.character
@@ -403,13 +563,23 @@ function start(kind = 'quick', resume = null) {
     const c = driver(i, (settings.color + i) % 10, trial ? 0 : i === 0 ? 5 : i === 5 ? 0 : i)
     c.character = grid[i]
     c.look = i ? 0 : settings.looks[c.character]
+    c.gear = i ? 1 : gear(c.character)
     c.bot = i !== 0
+    if (series?.round) {
+      const pts = series.totals
+      const close = pts
+        .map((p, q) => ({ q, gap: Math.abs(p - pts[i]) }))
+        .filter((x) => x.q !== i)
+        .sort((a, b) => a.gap - b.gap)[0]
+      c.rival = grid[close.q]
+    }
     c.trial = trial
     for (const k of Object.keys(parts)) c[k] = i ? (i + c.character) % 4 : settings[k] || 0
     if (trial) c.x = 0
     return c
   })
-  tape = trial ? recording(courseId, cars[0], career) : null
+  resetFilm()
+  tape = trial ? recording(courseId, cars[0], career, ghostRun) : null
   mode = 'race'
   count = 5.1
   sim = 0
@@ -424,7 +594,7 @@ function start(kind = 'quick', resume = null) {
 function revPressed() {
   return (
     !automation &&
-    (inputs.has('KeyW') || inputs.has('ArrowUp') || inputs.has('Rev')) &&
+    (gamepad?.gas || inputs.has('KeyW') || inputs.has('ArrowUp') || inputs.has('Rev')) &&
     !inputs.has('ArrowDown') &&
     !inputs.has('KeyS')
   )
@@ -440,16 +610,22 @@ function lapTick(dt) {
   sim += dt
   time = sim
   const controls = {
-    gas: ui.touch || inputs.has('ArrowUp') || inputs.has('KeyW'),
-    brake: inputs.has('ArrowDown') || inputs.has('KeyS'),
+    gas: gamepad?.gas || ui.touch || inputs.has('ArrowUp') || inputs.has('KeyW'),
+    brake: gamepad?.brake || inputs.has('ArrowDown') || inputs.has('KeyS'),
     steer:
-      steering?.axis ??
+      (steering
+        ? steering.mode === 'buttons'
+          ? steering.axis
+          : Math.max(-1, Math.min(1, steering.axis * (settings.sensitivity || 1)))
+        : gamepad?.axis || null) ??
       +(inputs.has('ArrowRight') || inputs.has('KeyD')) - +(inputs.has('ArrowLeft') || inputs.has('KeyA')),
-    drift: inputs.has('Space') || queuedTrick,
+    driftAssist: settings.driftAssist,
+    drift: gamepad?.drift || inputs.has('Space') || queuedTrick,
     trick: queuedTrick && player.air > 0,
     touch: ui.touch,
-    rear: queuedRear || inputs.has('KeyQ'),
+    rear: gamepad?.rear || queuedRear || inputs.has('KeyQ'),
     use:
+      gamepad?.use ||
       queuedItem ||
       inputs.has('KeyQ') ||
       inputs.has('ShiftLeft') ||
@@ -459,7 +635,7 @@ function lapTick(dt) {
   queuedRear = queuedItem = queuedTrick = false
   for (const c of cars) {
     if (c.local === false || c.done) continue
-    const input = c.i || automation ? cpu(c, player.d, series?.level ?? settings.level) : controls
+    const input = c.i || automation ? cpu(c, player.d, series?.level ?? settings.level, cars) : controls
     advance(
       c,
       input,
@@ -481,6 +657,10 @@ function lapTick(dt) {
         b = cars[j]
       if (!a.offline && !b.offline && (a.local || b.local)) collide(a, b)
     }
+  if (film) {
+    if (Math.floor(sim * 10) !== Math.floor((sim - dt) * 10)) updatePlaces(cars, sim)
+    film.record(sim)
+  }
   if (!online && player.done) {
     ranking = [...cars].sort(order)
     finish()
@@ -524,6 +704,19 @@ function revealing() {
 }
 function change(action) {
   let [kind, key, val] = action.split('-')
+  if (replay) {
+    if (kind === 'film') showReplay(null)
+    return
+  }
+  if (kind === 'film' && mode === 'results') {
+    showReplay(film?.clip())
+    return
+  }
+  if (kind === 'lens' && mode === 'spectate') {
+    watchCam = (watchCam + 1) % 3
+    renderUI()
+    return
+  }
   if (kind === 'benchmark' && !online) {
     report = null
     clear()
@@ -568,19 +761,21 @@ function change(action) {
   }
   if (!cloud && (kind === 'sync' || kind === 'cloud')) return
   if (kind === 'practice' && testDrive && mode === 'paused' && !online && !trial) {
-    if (key === 'pick') layer.innerHTML = ui.itemPractice(count <= 0)
+    if (key === 'pick') layer.innerHTML = ui.itemPractice(count <= 0, cars[0].character)
     else if (key === 'back') renderUI()
     else {
       const player = cars[0]
       if (key === 'dodge' && count <= 0) {
         player.crownCooldown = player.mark = 0
         markLeader(player, 1.6, 0)
-      } else if (reel.includes(key)) {
-        player.pending = null
+      } else if (deck.includes(key)) {
+        player.pending = player.reserve = player.pendingReserve = null
+        player.reserveLoot = player.guard = player.trail = 0
+        player.guardItem = null
         player.roll = player.wait = 0
         player.heldUse = false
         player.item = key
-        player.loot = reel.indexOf(key) + 1
+        player.loot = deck.indexOf(key) + 1
       } else return
       pause()
     }
@@ -603,7 +798,53 @@ function change(action) {
   }
   if (mode === 'sync') cloud.reset()
   if (kind === 'home') racingName = null
+  if (kind === 'share' && key === 'copy') {
+    const f = el('social-link')
+    if (f)
+      navigator.clipboard
+        ?.writeText(f.value)
+        .then(() => {
+          if (el('copy-social')) el('copy-social').textContent = 'Copied!'
+        })
+        .catch(() => f.select()) || f.select()
+    return
+  }
+  if (!testDrive && kind === 'share' && key === 'ghost') return void shareTimeTrial()
+  if (!testDrive && kind === 'ghostgo' && ghostRun) return start('trial')
+  if (!testDrive && ['clubs', 'club', 'clubnew'].includes(kind)) {
+    if (kind === 'club' && linkId(key)) return void socialPage(key, 'club')
+    if (kind === 'clubnew') {
+      const title = el('club-title')
+        .value.replace(/[^a-zA-Z0-9 _.-]/g, '')
+        .trim()
+        .slice(0, 26)
+      if (!title) {
+        el('club-title').focus()
+        return
+      }
+      return void socialPage(null, 'club', title)
+    }
+    socialVersion++
+    club = null
+    socialStatus = ''
+    mode = 'clubs'
+    renderUI()
+    return
+  }
+  if (!testDrive && club && (kind === 'clubhost' || kind === 'clubjoin')) {
+    const joining = kind === 'clubjoin' && linkId(club.room)
+    window.history.replaceState(
+      null,
+      '',
+      '/?' + (club.device ? teamQuery(club) : 'club=' + club.id) + (joining ? '&room=' + club.room : ''),
+    )
+    racingName = settings.nickname
+    mode = joining ? 'invited' : 'host'
+    renderUI()
+    return
+  }
   if (kind === 'friends') {
+    club = null
     racingName = settings.nickname
     mode = 'host'
     renderUI()
@@ -716,6 +957,14 @@ function change(action) {
     settings.track = +key
     save()
   }
+  if (kind === 'mastery' && mode === 'garage' && unlocked(career, crew[+key])) {
+    masteryID = +key
+    mode = 'mastery'
+  }
+  if (kind === 'dress' && mode === 'mastery' && +key === masteryID) {
+    career.hiddenGear ^= 1 << masteryID
+    save()
+  }
   if (kind === 'garage') {
     mode = 'garage'
     garageTab = 'look'
@@ -763,6 +1012,10 @@ function change(action) {
   }
   if (kind === 'home') {
     leave()
+    if (club || ghostRun || location.hash.startsWith('#chase='))
+      window.history.replaceState(null, '', location.pathname)
+    socialVersion++
+    club = ghostRun = null
     mode = 'home'
     cars = []
     series = tape = reward = null
@@ -811,6 +1064,7 @@ layer.addEventListener('input', (e) => {
 })
 layer.addEventListener('submit', (e) => {
   e.preventDefault()
+  if (e.target.id === 'club-form') change('clubnew')
   if (e.target.id === 'account-form') cloud?.run(e.target.dataset.op)
   if (e.target.id === 'room-form') change(mode === 'invited' ? 'join' : 'hostroom')
 })
@@ -924,6 +1178,10 @@ document.addEventListener('visibilitychange', () => {
   if (document.hidden) clear()
 })
 addEventListener('keydown', (e) => {
+  if (replay) {
+    if (['Escape', 'Enter', 'Space'].includes(e.code)) showReplay(null)
+    return
+  }
   if (layer.inert) return
   if (revealing() && e.target.tagName !== 'BUTTON') {
     if (!e.repeat && ['Escape', 'Enter', 'Space'].includes(e.code)) {
@@ -940,7 +1198,21 @@ addEventListener('keydown', (e) => {
   }
   if (e.target.tagName === 'BUTTON' && ['Enter', 'Space'].includes(e.code) && mode !== 'race') return
   if (e.code === 'Escape' && !e.repeat) {
-    if (['controls', 'settings', 'host', 'sync', 'garage', 'races', 'stats', 'invited'].includes(mode))
+    if (
+      [
+        'controls',
+        'settings',
+        'host',
+        'sync',
+        'garage',
+        'races',
+        'stats',
+        'invited',
+        'clubs',
+        'challengeGhost',
+        'mastery',
+      ].includes(mode)
+    )
       change('home')
     else if (mode === 'spectate') change('standings')
     else pause()
@@ -965,11 +1237,24 @@ addEventListener('blur', () => {
   if (mode === 'race' && !test && !online && !bench) pause()
 })
 function renderUI() {
+  if (mode !== 'results') replay = null
+  if (mode === 'results' && replay) return
   repaint()
   if (mode === 'home') {
     layer.innerHTML = ui.menu(settings, career, preview, saved, fresh, cloud?.badge)
     if (cloud?.alert) document.querySelector('.career')?.classList.add('sync-alert')
   }
+  if (mode === 'mastery')
+    layer.innerHTML = ui.panel(
+      crew[masteryID].name,
+      masteryPage(
+        standing(testDrive ? 1650 : career.mastery[masteryID]),
+        masteryID,
+        crew[masteryID].species,
+        !((career.hiddenGear >> masteryID) & 1),
+      ) + ui.btn('garage', 'Garage', 'left', true),
+      'Driver mastery',
+    )
   if (mode === 'garage') layer.innerHTML = ui.garage(settings, career, garageTab, preview, fresh, tryLook)
   if (mode === 'home' || mode === 'garage') {
     const selected = layer.querySelector('.picked')
@@ -983,7 +1268,7 @@ function renderUI() {
     layer.innerHTML = ui.races(settings, career, modeChoice, selectedCup, active, trackPage)
   if (mode === 'stats') layer.innerHTML = ui.stats(settings, career, statsTab, history, cloud?.status, active)
   if (mode === 'sync') layer.innerHTML = cloud.ui()
-  if (mode === 'spectate') layer.innerHTML = ui.spectator(cars[focusIndex])
+  if (mode === 'spectate') layer.innerHTML = ui.spectator(cars[focusIndex], watchCam)
   if (mode === 'lobby' || mode === 'invited' || mode === 'host') {
     const scroll = layer.querySelector('.panel:has(.votes)')?.scrollTop
     layer.innerHTML = onlineUI(
@@ -995,6 +1280,16 @@ function renderUI() {
     )
     if (scroll && layer.querySelector('.votes')) layer.querySelector('.panel').scrollTop = scroll
   }
+  if (mode === 'clubs') layer.innerHTML = clubsUI(clubList(), club, socialStatus)
+  if (mode === 'challengeGhost') layer.innerHTML = ghostUI(ghostRun, socialStatus)
+  if (mode === 'host' && !testDrive && !club)
+    layer
+      .querySelector('[data-action=hostroom]')
+      ?.insertAdjacentHTML('afterend', ui.btn('clubs', 'Race clubs', 'trophy'))
+  if ((mode === 'host' || mode === 'invited') && club)
+    layer.querySelector('h2').textContent = club.name || 'Club race'
+  if (mode === 'lobby' && club)
+    layer.querySelector('.eyebrow').textContent += club.name ? ' · ' + club.name : ' · Club race'
   if (mode === 'controls') layer.innerHTML = ui.controls(settings)
   if (mode === 'settings') layer.innerHTML = ui.prefs(settings, testDrive)
   if (mode === 'race') {
@@ -1031,6 +1326,48 @@ function renderUI() {
     layer.innerHTML = onlineUI(online, mode, cars, ui.winnings(reward, saved), null, boardTab)
   } else if (mode === 'results') {
     layer.innerHTML = ui.results(cars, ranking, reward.best, reward, saved, series)
+  }
+  if (mode === 'results' && trial && reward) {
+    layer.querySelector('.splits')?.insertAdjacentHTML('afterend', linkResults(reward))
+    if (!layer.querySelector('.ghost-share'))
+      layer.querySelector('.finish article header')?.insertAdjacentHTML('afterend', linkResults(reward))
+    if (reward.versus != null)
+      layer.querySelector('.finish h2').textContent =
+        (reward.versus < 0 ? 'Won by ' : 'Behind by ') + Math.abs(reward.versus).toFixed(2) + 's'
+  }
+  if (mode === 'results' && !trial && reward) {
+    const clip = film?.clip()
+    const titles = honors(cars)
+      .map(
+        (a) =>
+          '<div><small>' +
+          a.label +
+          '</small><b>' +
+          ui.safeName(a.name) +
+          '</b><em>' +
+          a.points +
+          '</em></div>',
+      )
+      .join('')
+    const extra =
+      (clip
+        ? '<button class="film-link" data-action="film-play">' +
+          ui.icon('play') +
+          ' Replay · ' +
+          clip.title +
+          '</button>'
+        : '') + (titles ? '<div class="honors">' + titles + '</div>' : '')
+    const panel = layer.querySelector('.finish article')
+    if (panel) {
+      const payout = panel.querySelector('.payout')
+      if (payout) payout.insertAdjacentHTML('beforebegin', extra)
+      else panel.insertAdjacentHTML('beforeend', extra)
+    }
+    if (clip?.photo && !reward.watched && !revealing() && !lowMotion) {
+      reward.watched = true
+      showReplay(clip)
+      return
+    }
   }
   if (revealing()) {
     for (const el of layer.children) el.inert = true
@@ -1092,6 +1429,9 @@ function podiumGrid() {
 function frame(now) {
   const dt = Math.min(0.25, (now - last) / 1000) || 0.016
   last = now
+  const previousPad = gamepad
+  gamepad = mode === 'race' && !exitPrompt ? controller() : null
+  if (gamepad?.drift && !previousPad?.drift && count <= 0) queuedTrick = true
   if (bench && mode === 'race') {
     const stats = bench(now, count, document.visibilityState === 'visible')
     if (stats) {
@@ -1114,6 +1454,24 @@ function frame(now) {
     }
     hud()
   }
+  if (replay && mode === 'results') {
+    if (replay.sample(dt)) {
+      const bar = layer.querySelector('.film i')
+      if (bar) bar.style.transform = 'scaleX(' + replay.progress + ')'
+      view.draw({
+        mode: 'race',
+        cars: replay.cars,
+        ranking: [...replay.cars].sort(order),
+        focusIndex: replay.focus,
+        time: replay.time,
+        dt,
+        film: replay.progress,
+      })
+      return
+    }
+    showReplay(null)
+  }
+  if (mode === 'race' && count <= 0 && !bench) feedback(cars[0], settings.haptics, ui.touch)
   const unlocking = revealing()
   if (mode === 'results' && !unlocking) {
     if (!podium && settings.sound && settings.music) podiumMusic()
@@ -1143,6 +1501,9 @@ function frame(now) {
       count,
       preview,
       concealed: mystery(career, preview),
+      rear: mode === 'race' && count <= 0 && (inputs.has('KeyR') || gamepad?.view),
+      lens: mode === 'spectate' ? watchCam : 0,
+      gear: gear(preview ?? settings.character),
       tryLook: mode === 'garage' ? tryLook : null,
       ranking: podiumGrid(),
       focusIndex,
@@ -1195,7 +1556,37 @@ async function boot() {
   progress(5)
   view = await createView(el('stage'), settings, progress, stage)
   await stage(96, 'Rendering track')
-  if (invite()) mode = 'invited'
+  const clubCode = linkId(query.get('club')),
+    ghostCode = linkId(query.get('ghost'))
+  const team = linkId(query.get('team'))
+  if (invite()) {
+    mode = 'invited'
+    if (!testDrive && team && !clubCode) openDeviceClub(team, query.get('title'), false)
+    if (!testDrive && clubCode) {
+      club = { id: clubCode }
+      postRace({ op: 'club', id: clubCode, member: member() })
+        .then((data) => {
+          if (club?.id === clubCode) {
+            Object.assign(club, data)
+            try {
+              localStorage.setItem(
+                'tw.clubs',
+                JSON.stringify(
+                  [{ id: clubCode, name: data.name }, ...clubList().filter((c) => c.id !== clubCode)].slice(
+                    0,
+                    12,
+                  ),
+                ),
+              )
+            } catch {}
+          }
+        })
+        .catch(() => {})
+    }
+  } else if (!testDrive && location.hash.startsWith('#chase=')) openChase()
+  else if (!testDrive && team) openDeviceClub(team, query.get('title'))
+  else if (!testDrive && ghostCode) void socialPage(ghostCode, 'ghost')
+  else if (!testDrive && clubCode) void socialPage(clubCode, 'club')
   else if (testDrive) {
     mode = 'races'
     trackPage = 1
@@ -1246,6 +1637,9 @@ async function boot() {
       },
       get cars() {
         return cars
+      },
+      get replay() {
+        return replay
       },
       get net() {
         return online

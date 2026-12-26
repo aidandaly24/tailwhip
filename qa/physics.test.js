@@ -45,10 +45,10 @@ test('drift hop, countersteering and three charge tiers', () => {
   const times = []
   for (const [sec, tier] of [
     [0.55, 1],
-    [1.2, 2],
+    [1.05, 2],
     [1.91, 3],
   ]) {
-    const c = kart(-3, 2, 24)
+    const c = kart(-3, 705, 24)
     const input = { drift: true, steer: 0.24 }
     step(c, input, 0.11)
     assert(c.hop > 0.11)

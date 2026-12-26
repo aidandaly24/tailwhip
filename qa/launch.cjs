@@ -108,12 +108,16 @@ const assert = require('node:assert/strict')
     assert(await page.evaluate(() => qa.cars[0].v > 5 && qa.cars[0].boost > 0))
     if (!desk) await held(false)
     await step(1.51)
+    // Move to a right-hand sweeper. The start straight cannot earn purple.
+    await page.evaluate(() => Object.assign(qa.cars[0], { d: 705, x: -2, v: 34, heading: 0, slide: 0 }))
     const pos = async (selector) => {
       const r = await page.locator(selector).boundingBox()
       return { x: r.x + r.width * 0.5, y: r.y + r.height * 0.5 }
     }
     const touch = (type, ...touchPoints) =>
-      client.send('Input.dispatchTouchEvent', { type: 'touch' + type, touchPoints })
+      client
+        .send('Input.dispatchTouchEvent', { type: 'touch' + type, touchPoints })
+        .then(() => page.evaluate(() => new Promise((r) => requestAnimationFrame(() => r()))))
     const drift = desk ? null : { ...(await pos('[data-key=Space]')), id: 2 }
     const right = desk ? null : { ...(await pos('[data-key=ArrowRight]')), id: 1 }
     if (desk) {
@@ -130,13 +134,17 @@ const assert = require('node:assert/strict')
       await touch('End', right)
       assert.equal(await page.evaluate(() => qa.input), 0)
     }
-    await step(0.75)
+    await step(0.5)
     await snap('orange')
-    await step(0.98)
+    if (desk) await page.keyboard.down('d')
+    else await touch('Start', right, drift)
+    await step(0.57)
     await snap('purple')
     assert.equal(await page.evaluate(() => qa.cars[0].tier), 3)
-    if (desk) await page.keyboard.up('Space')
-    else await touch('End')
+    if (desk) {
+      await page.keyboard.up('Space')
+      await page.keyboard.up('d')
+    } else await touch('End')
     await step(0.08)
     await snap('release')
     assert(await page.evaluate(() => qa.cars[0].stats.perfect === 1 && qa.cars[0].boost > 1))

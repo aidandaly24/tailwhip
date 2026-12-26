@@ -1,3 +1,4 @@
+import paddock from '../api/paddock.js'
 import save from '../api/save.js'
 import room from '../api/room.js'
 import http from 'node:http'
@@ -5,6 +6,7 @@ import { readFile } from 'node:fs/promises'
 import { extname } from 'node:path'
 const server = http.createServer(async (req, res) => {
   let file = new URL(req.url, 'http://localhost').pathname
+  if (file === '/api/paddock') return paddock(req, res)
   if (file === '/api/save') return save(req, res)
   if (file === '/api/room') return room.emit('request', req, res)
   if (file === '/' || file === '/test-drive') file = '/index.html'

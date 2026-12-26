@@ -66,18 +66,23 @@ export function effects(group, scene) {
     const tier = car?.tier || 0
     if (tier > lastTier) flareAt = time
     lastTier = tier
-    spray.visible = car?.drift > 0.2 && !car.air && !car.hop
+    const flash = Math.max(0, ((car?.exitPerfect || 0) - 0.32) / 0.23)
+    spray.visible = (car?.drift > 0.2 || flash > 0) && !car.air && !car.hop
     if (spray.visible) {
       // Flare the existing wheel spray at each charge, with no extra draws.
       const age = time - flareAt
       const pulse = age >= 0 && age < 0.26 ? (1 - age / 0.26) ** 2 : 0
       spray.material.color.copy(sparkHues[tier]).multiplyScalar(1 + pulse * 1.3)
-      for (let i = 0; i < 28; i++) {
+      const count = flash ? 28 : 10 + tier * 6
+      if (flash) spray.material.color.setRGB(5, 2.8, 0.54)
+      sparks.setDrawRange(0, count * 2)
+      spray.material.opacity = flash ? 0.89 * flash : 0.58 + tier * 0.1
+      for (let i = 0; i < count; i++) {
         const t = (time * (2.5 + (i % 4) * 0.27) + i * 0.371) % 1
         const s = i % 2 ? 1 : -1
         const x = s * (0.74 + (0.43 + pulse * 0.38) * t * Math.sin(i * 33)),
           y = 0.046 + (i % 7) * (0.17 + 0.056 * tier + pulse * 0.34) * t * (1 - t),
-          z = 0.85 + t * (0.6 + 0.45 * Math.min(car.drift, 2) + pulse * 0.56)
+          z = 0.85 + t * (0.6 + 0.45 * Math.min(car.drift, 2) + pulse * 0.56 + flash * 1.38)
         tails.setXYZ(i * 2, x, y, z)
         tails.setXYZ(i * 2 + 1, x + 0.031 * s, y + 0.013, z + (0.147 + pulse * 0.18) * (1 - t))
       }
@@ -187,27 +192,32 @@ export function trailSystem(scene) {
   const opacity = new T.BufferAttribute(new Float32Array(max), 1).setUsage(T.DynamicDrawUsage)
   geo.setAttribute('position', dots)
   geo.setAttribute('strength', opacity)
+  const radius = new T.BufferAttribute(new Float32Array(max), 1).setUsage(T.DynamicDrawUsage)
+  geo.setAttribute('puff', radius)
   const material = new T.ShaderMaterial({
     transparent: true,
     depthWrite: false,
     uniforms: { res: { value: innerHeight } },
-    vertexShader: `attribute float strength;
+    vertexShader: `attribute float strength,puff;
+    varying float smoke;
     uniform float res;
     varying float power;
-    void main(){vec4 p=modelViewMatrix*vec4(position,1.);power=strength;
-      gl_Position=projectionMatrix*p;gl_PointSize=clamp(res*.069*(.34+power)/max(.1,-p.z),1.,14.);}`,
-    fragmentShader: `varying float power;
+    void main(){vec4 p=modelViewMatrix*vec4(position,1.);power=strength;smoke=step(.001,puff);
+      gl_Position=projectionMatrix*p;gl_PointSize=clamp(res*mix(.069*(.34+power),puff,smoke)/max(.1,-p.z),1.,mix(14.,96.,smoke));}`,
+    fragmentShader: `varying float power,smoke;
     void main(){vec2 p=gl_PointCoord-.5; float alpha=max(0.,1.-4.*dot(p,p));
-      gl_FragColor=vec4(.88,.956,1.,alpha*alpha*power*.61);}`,
+      gl_FragColor=vec4(mix(vec3(.88,.956,1.),vec3(.71,.75,.82),smoke),alpha*alpha*power*.61);}`,
   })
   const mist = new T.Points(geo, material)
   mist.frustumCulled = false
   scene.add(mist)
-  const pool = Array.from({ length: max }, () => ({ x: V(), v: V(), age: 2, life: 0, alpha: 0 }))
+  const pool = Array.from({ length: max }, () => ({ x: V(), v: V(), age: 2, life: 0, alpha: 0, puff: 0 }))
   let index = 0,
     rand = 7603
   const random = () => (rand = (Math.imul(rand, 1664525) + 1013904223) >>> 0) / 4294967296
   const owed = new Float32Array(8)
+  const smokeOwed = new Float32Array(8),
+    sideAt = new Uint8Array(8)
   function spray(i, c, g, time, dt) {
     if (!c || c.v < 11 || c.hop || c.air) return
     const speed = clamp((c.v - 10) / 39, 0, 1)
@@ -231,9 +241,35 @@ export function trailSystem(scene) {
           -c.v * (0.42 + random() * 0.45),
         )
         .applyQuaternion(g.quaternion)
+      drop.puff = 0
       drop.age = 0
       drop.alpha = 0.23 + 0.59 * weight
       drop.life = 0.152 + random() * 0.24
+    }
+    // Reuse the spray pool and its one draw, even on low quality. Dry tire
+    // haze rises and widens as it lingers, unlike rain drops under gravity.
+    if (c.drift < 0.14 && !(c.exitPerfect > 0.37)) return
+    const heat =
+      (c.exitPerfect > 0.37 ? 1 : Math.min(1, 0.18 + c.tier * 0.21 + Math.abs(c.yaw) * 0.49)) *
+      (1 - 0.58 * wet)
+    smokeOwed[i] += Math.min(dt, 0.067) * heat * (i ? 34 : 92)
+    while (smokeOwed[i] >= 1) {
+      smokeOwed[i]--
+      const d = pool[index]
+      const side = sideAt[i]++ % 2 ? 1 : -1
+      index = (index + 1) % max
+      d.x
+        .set(side * (0.69 + 0.16 * random()), 0.09, 0.86)
+        .multiplyScalar(g.scale.x)
+        .applyQuaternion(g.quaternion)
+        .add(g.position)
+      d.v
+        .set(side * (0.74 + random() * 1.09), 0.57 + random() * 0.75, -c.v * (0.34 + 0.25 * random()))
+        .applyQuaternion(g.quaternion)
+      d.age = 0
+      d.life = 0.25 + random() * 0.19
+      d.alpha = 0.22 + 0.22 * heat
+      d.puff = 0.17 + 0.12 * random()
     }
   }
   function run(cars, karts, time, dt, clear, low) {
@@ -255,8 +291,9 @@ export function trailSystem(scene) {
     for (const d of pool) {
       if (d.age >= d.life) continue
       const t = d.age
-      const y = d.x.y + d.v.y * t - 4.9 * t * t
+      const y = d.x.y + d.v.y * t - (d.puff ? 0 : 4.9 * t * t)
       dots.setXYZ(n, d.x.x + d.v.x * t, y, d.x.z + d.v.z * t)
+      radius.setX(n, d.puff * (1 + 5.25 * t))
       opacity.setX(n, d.alpha * (1 - t / d.life))
       d.age += Math.min(0.1, dt)
       n++
@@ -264,7 +301,7 @@ export function trailSystem(scene) {
     material.uniforms.res.value = innerHeight
     mist.visible = n > 0
     if (n) {
-      dots.needsUpdate = opacity.needsUpdate = true
+      dots.needsUpdate = opacity.needsUpdate = radius.needsUpdate = true
       geo.setDrawRange(0, n)
     }
   }

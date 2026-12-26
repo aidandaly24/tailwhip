@@ -39,6 +39,7 @@ const assert = require('node:assert/strict')
     }
     const collect = async () => {
       while (await p.locator('.reveal').count()) await tap('collect')
+      if (await p.locator('.film').count()) await tap('film-stop')
     }
     // Stage specific finishes, leaving all reward, save and menu code active.
     const finish = async (place = 1, tricks = 0) => {

@@ -1,11 +1,12 @@
 import * as T from 'three'
-import { crush, crownHit, deflect, dodge, reactionDuration } from './items.js'
+import { crush, crownHit, deflect, dodge, reactionDuration, signatures, items } from './items.js'
 
 const pi = Math.PI,
   { sin, cos } = Math
 const smooth = (from, to, t) => T.MathUtils.smoothstep(t, from, to)
 const saturate = (t) => Math.min(1, Math.max(0, t))
 const up = new T.Vector3(0, 1, 0)
+const signatureTints = signatures.map((key) => parseInt(items[key][1].slice(1), 16))
 const starGold = 0xffbe08,
   amber = 0xff720a,
   cyan = 0x47edff
@@ -88,8 +89,8 @@ export function impactEffects(scene, camera) {
       side: T.DoubleSide,
     })
   const stars = pool(star(), 32, gold()),
-    sparks = pool(new T.OctahedronGeometry(), 128)
-  const rings = pool(new T.TorusGeometry(1, 0.019, 5, 48), 32)
+    sparks = pool(new T.OctahedronGeometry(), 160)
+  const rings = pool(new T.TorusGeometry(1, 0.019, 5, 48), 72)
   const crowns = pool(crown(), 8, gold())
   const shells = pool(
     new T.IcosahedronGeometry(1, 1),
@@ -124,7 +125,97 @@ export function impactEffects(scene, camera) {
       sparks(type === 4 && i % 2 ? 0x171024 : i % 2 ? color : 0xfff6c5, type === 4 ? 0.78 : 2.4)
     }
   }
+  // Compute signature poses in local kart coordinates. The whole grid shares
+  // the two batches and needs no new draw calls when no power is active.
+  const streak = pool(new T.OctahedronGeometry(1), 8 * 24)
+  const beads = pool(
+    new T.IcosahedronGeometry(1, 1),
+    8 * 20,
+    new T.MeshStandardMaterial({
+      transparent: true,
+      opacity: 0.56,
+      roughness: 0.11,
+      metalness: 0.12,
+      depthWrite: false,
+    }),
+  )
+  function flourish(g, c, reduced) {
+    const id = c.signatureID - 1
+    const t = 1.16 - c.signatureTime
+    const glow = smooth(0, 0.09, t) * (1 - smooth(0.67, 1.16, t))
+    const hue = signatureTints[id]
+    const { contact } = g.userData
+    if (reduced) {
+      ring(contact.position, 1.26, 0.09, hue, contact.rotation)
+      return
+    }
+    // Speed plumes, feathered wings, arcing wakes, electrical rings and suds.
+    const position = (x, y, z) => temp.position.set(x, y, z).applyQuaternion(g.quaternion).add(g.position)
+    if (id === 7 || id === 9 || id === 4) {
+      for (let j = 0; j < 3; j++) {
+        const u = saturate((t - j * 0.105) / 0.83)
+        if (u <= 0 || u === 1) continue
+        ring(
+          contact.position,
+          0.32 + (id === 9 ? 4.22 : 2.22) * Math.sqrt(u),
+          0.13 + sin(pi * u) * (id === 7 ? 1.69 : 0.19),
+          j === 1 ? 0xfff3ab : hue,
+          contact.rotation,
+        )
+      }
+    }
+    for (let j = 0; j < 18; j++) {
+      const f = (j >> 1) / 8,
+        side = j % 2 ? -1 : 1
+      const a = (2 * pi * j) / 18
+      const p = (j * 0.618 + t * 1.8) % 1
+      let color = j % 3 ? hue : 0xfff5cc
+      if (id === 2 || id === 8) {
+        const wing = id === 2
+        const beat = sin(t * (wing ? 31 : 9) + f)
+        const length = (1 + f * 0.82) * glow
+        position(side * (0.72 + length * 0.58), 1.31 - f * 0.37 + beat * 0.31, 0.03 + f * 0.6)
+        temp.rotation.set(0.13, side * (-0.4 + f * 0.76), side * (1.02 + f * 0.35 + beat * 0.22), 'YXZ')
+        temp.quaternion.premultiply(g.quaternion)
+        temp.scale.set(0.157, length * 0.52, 0.085).multiplyScalar(glow)
+        if (wing) color = j % 3 ? 0xc6faff : 0xffcb15
+        else color = j % 4 < 2 ? 0x5324da : 0xc079ff
+      } else if (id === 6) {
+        const radius = 1.13 + 0.36 * sin(23 * j)
+        position(radius * cos(a + 2 * t), 0.34 + p * 2.4, radius * sin(a + 2 * t))
+        temp.scale.setScalar((0.115 + 0.077 * sin(j * 23)) * glow * sin(pi * p))
+        temp.quaternion.identity()
+        beads(j % 2 ? 0xfba4ff : 0x79eeff, 1.65)
+        continue
+      } else if (id === 7 || id === 9 || id === 4) {
+        const radius = id === 4 ? 1.35 : 1.48 + 0.6 * p
+        position(cos(a) * radius, 0.3 + 0.68 * p, sin(a) * radius)
+        temp.rotation.set(0, pi / 2 - a, 0)
+        temp.quaternion.premultiply(g.quaternion)
+        temp.scale.set(0.062, 0.106, 0.4 * (1 - p)).multiplyScalar(glow)
+      } else if (id === 1 || id === 5) {
+        const z = -1.56 + p * 4.55
+        position(side * (0.94 + 0.64 * p), 0.28 + sin(p * pi) * (0.75 + 0.38 * cos(j)), z)
+        temp.rotation.set(pi * 0.23, 0, side * 0.21)
+        temp.quaternion.premultiply(g.quaternion)
+        temp.scale.set(0.121, 0.31, 0.081).multiplyScalar(glow * sin(p * pi))
+        if (id === 5 && j % 2) color = 0xd9ffff
+      } else {
+        const fire = id === 3
+        position(
+          side * (0.49 + p * (fire ? 1.62 : 0.35)),
+          0.41 + 0.48 * p + 0.26 * sin(j * 41),
+          (fire ? -1 : 1) * (1.22 + p * (fire ? 6.8 : 2.37)),
+        )
+        temp.rotation.set(-0.1, side * (fire ? -0.33 : 0.14), 0)
+        temp.quaternion.premultiply(g.quaternion)
+        temp.scale.set(0.121, 0.177, 0.8).multiplyScalar(glow * sin(p * pi))
+      }
+      streak(color, 1.45)
+    }
+  }
   function apply(g, c, far, reduced) {
+    if (c.signatureTime > 0 && c.signatureID > 0 && !far) flourish(g, c, reduced)
     const k = c.reaction
     if (!k && !c.mark) return
     const { contact, avatar } = g.userData
@@ -187,6 +278,18 @@ export function impactEffects(scene, camera) {
       g.scale.multiplyScalar(1 - 0.38 * zap)
       contact.scale.multiplyScalar(1 - 0.29 * zap)
       if (fx) g.rotation.z += 0.093 * sin(t * 52) * zap
+    } else if (k === 3 && fx) {
+      const recoil = sin(pi * saturate(t / 0.55))
+      p.y += recoil * 0.28
+      g.rotation.x += recoil * 0.168
+      if (t < 0.31) ring(p, 0.5 + 4 * t, 0.24 + t, amber, contact.rotation)
+    } else if (k === 8 && fx) {
+      const tilt = sin(t * 15) * Math.exp(-4 * t)
+      p.y += Math.abs(tilt) * 0.316
+      g.rotation.z += tilt * 0.48
+    } else if (k === 6 && fx) {
+      ring(p, 0.98 * (1 - t / 0.54), 0.52 + 3 * t, 0xea5bff, contact.rotation)
+      head.rotation.y += 0.38 * sin(pi * saturate(t / 0.52))
     } else if (k === 4) {
       if (fx) g.rotation.y += 0.46 * sin(12 * t) * Math.exp(-1.9 * t)
     } else if (k === 5 && fx) {

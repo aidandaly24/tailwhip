@@ -117,6 +117,71 @@ test('grazing contact keeps speed, repeated pressure stops the kart, a small tap
   }
 })
 
+test('a tiny steering flick cannot farm high tiers on the Alpine start straight', () => {
+  selectCourse(0)
+  for (const hz of [30, 60, 120, 240]) {
+    const c = kart({ v: 28 })
+    drive(c, 1 / 15, 0.55, { drift: true }, hz)
+    drive(c, 2.4, 0, { drift: true }, hz)
+    assert(c.tier === 0 && c.exitWindow === 0)
+    drive(c, 1 / hz, 0, {}, hz)
+    assert(!c.boost && c.stats.perfect === 0)
+    const sustained = kart()
+    drive(sustained, 1.5, 1, { drift: true }, hz)
+    assert.equal(sustained.tier, 1)
+  }
+})
+
+test('a late release keeps the violet tier but misses the clean-exit burst, assistance softens the wall', () => {
+  selectCourse(0)
+  const run = (time, x, driftAssist = false) => {
+    const c = kart({ v: 34, d: 705, x })
+    drive(c, time, 1, { drift: true, driftAssist })
+    drive(c, 1 / 120, 0)
+    return c
+  }
+  const exit = run(1.5, -2),
+    late = run(1.9, -2)
+  assert.equal(exit.stats.perfect, 1)
+  assert.equal(late.stats.perfect, 1)
+  assert.equal(exit.stats.clean, 1)
+  assert(exit.exitPerfect && !late.exitPerfect && exit.boost > late.boost + 0.3 && exit.v > late.v + 2)
+  const assisted = run(1.5, 3, true)
+  assert(assisted.v > 36 && assisted.x < 6 && !assisted.rail)
+  assert(run(1.5, 3).rail)
+})
+
+test('CPU decisions follow character across starting seats and can defend against a live rival', () => {
+  selectCourse(0)
+  for (const character of [0, 1, 2, 3, 4, 5, 6, 7]) {
+    const driveFrom = (slot) => {
+      const c = kart({ slot, character, d: 121, v: 33, elapsed: 7 })
+      return cpu(c, c.d, 1, [c])
+    }
+    assert.deepEqual(driveFrom(0), driveFrom(7))
+  }
+  const reef = kart({ character: 1, v: 34, d: 30, elapsed: 5, item: 'missile' })
+  const pursuer = Object.assign(driver(1), { d: 24, v: 36, x: -3, character: 2 })
+  const keys = cpu(reef, reef.d, 1, [reef, pursuer])
+  assert(keys.rear && keys.use && keys.steer < 0)
+  assert.equal(reef.duel, 2)
+  assert(reef.moveUntil > reef.elapsed)
+  const pip = kart({ character: 4, item: 'shield', wait: 1.2, mark: 0.4 })
+  assert(cpu(pip, pip.d, 1, [pip, pursuer]).use)
+})
+
+test('Sport drivers take shortcuts, perform tricks and express distinct racing preferences', () => {
+  selectCourse(0)
+  const zippy = kart({ character: 2 }),
+    cinder = kart({ character: 3 })
+  for (const c of [zippy, cinder]) {
+    for (let i = 1; i < 160 * 120 && !c.done; i++) advance(c, cpu(c, c.d, 1, [c]), 1 / 120, i / 120)
+    assert(c.done)
+  }
+  assert(zippy.stats.shortcuts > 0 && zippy.stats.tricks > 0)
+  assert(cinder.stats.slides > zippy.stats.slides)
+})
+
 // Enable with KART_MATRIX=1 npm test. Each cell runs a full eight-kart race
 // including weapons, collision resolution and a fixed seed for item draws.
 if (process.env.KART_MATRIX)
@@ -132,7 +197,7 @@ if (process.env.KART_MATRIX)
           const cars = Array.from({ length: 8 }, (_, n) => driver(n, (course.id + n) % 10))
           for (let i = 1; i <= 120 * 245; i++) {
             for (const c of cars) {
-              advance(c, cpu(c, cars[0].d, level), 1 / 120, i / 120, undefined, cars)
+              advance(c, cpu(c, cars[0].d, level, cars), 1 / 120, i / 120, undefined, cars)
               assert(Number.isFinite(c.d + c.x + c.v + c.yaw))
             }
             for (const a of cars) for (const b of cars) if (a.i < b.i) collide(a, b)

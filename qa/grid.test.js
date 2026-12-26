@@ -55,16 +55,17 @@ function slide(d, x, direction, adjust, hz, touch, presteer = 0) {
   }
   return c
 }
-test('Alpine start straight, full lock can charge violet from center and exit without touching the rail', () => {
+test('Alpine sweeper, full lock can charge violet from center and time its release without touching the rail', () => {
   selectCourse(0)
   for (const hz of [30, 60, 120, 240])
     for (const touch of [false, true]) {
-      const c = slide(0, 0, 1, 1, hz, touch)
+      const c = slide(705, 0, 1, 1, hz, touch)
       assert.equal(c.tier, 3)
-      assert(c.x > 4 && c.x < 5.9 && c.v >= 37)
+      assert(c.x > 4 && c.x < 5.9 && c.v >= 37 && c.exitWindow > 0)
       for (let i = 0; i < hz * 0.2; i++)
         advance(c, { gas: true, steer: 0, touch }, 1 / hz, 1.5 + (i + 1) / hz)
-      assert(!c.rail && !c.hit && c.boost > 1.8 && c.v > 40 && c.stats.perfect === 1)
+      assert.equal(c.stats.clean, 1)
+      assert(!c.rail && !c.hit && c.boost > 2.1 && c.v > 40 && c.stats.perfect === 1)
     }
 })
 

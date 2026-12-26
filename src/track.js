@@ -1,3 +1,6 @@
+import { doubleGate } from './items.js'
+import { sectorArt } from './sector-art.js'
+import { sites, lapOf, gapLength, gapSide, gapInset } from './sector-plan.js'
 import { gridLane } from './start.js'
 import * as T from 'three'
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
@@ -122,7 +125,9 @@ function build(scene, prev) {
   const rail = surface(0xa6acb2, 0.36, 0.7, { side: T.DoubleSide })
   const shoulder = (d, x) => (Math.abs(x) < 5.74 ? x : x + Math.sign(x) * branchWidth(d, Math.sign(x)))
   const compact = matchMedia('(pointer:coarse)').matches || Math.min(innerWidth, innerHeight) < 520
-  const broken = []
+  const broken = [],
+    gapVertices = []
+  const breach = sites[id].gap ? sites[id] : null
   // Each road material has one draw. Selecting contiguous index runs per visible
   // sector keeps off-screen turns out of the GPU without changing their shape.
   const sectorCount = Math.ceil(L / 22)
@@ -144,6 +149,37 @@ function build(scene, prev) {
         b = ((i + 1) * L) / count
       let color = col?.(i)
       const fault = id === 5 && mat === asphalt && hazards.find((h) => Math.abs(h.d - (a + b) * 0.5) < 8.7)
+      if (breach && mat === asphalt && Math.abs((a + b) * 0.5 - breach.d) < gapLength * 0.5) {
+        // Preserve UVs and normals of each individual slab. Collapse one
+        // outer lane on lap two and peel away the inner lip on lap three.
+        const sign = gapSide(id)
+        const cuts = [-6.65, 6.65, 0, gapInset(1) * sign, 6 * sign].sort((a, b) => a - b)
+        for (let col = 0; col < cuts.length - 1; col++) {
+          let n = v.length / 3
+          const middle = (cuts[col] + cuts[col + 1]) * 0.5 * sign
+          const first = middle > gapInset(1) ? 1 : 2
+          for (const [d, q] of [
+            [a, col],
+            [a, col + 1],
+            [b, col + 1],
+            [b, col],
+          ]) {
+            const lane = cuts[q],
+              pos = road(d, lane).p
+            if (middle > 0 && middle < 6)
+              gapVertices.push({
+                offset: v.length + 1,
+                base: pos.y,
+                first,
+                depth: 6.65 + Math.sin(a * 8 + lane * 0.34) * 1.74,
+              })
+            v.push(...pos.toArray())
+            u.push(lane / 5, (d / L) * reps)
+          }
+          indx.push(n, n + 1, n + 2, n, n + 2, n + 3)
+        }
+        continue
+      }
       if (fault) {
         const { x, w } = hazardAt(fault, 0)
         const cuts = [
@@ -659,6 +695,7 @@ function build(scene, prev) {
     paint,
     grass,
   })
+  const sector = sectorArt(scene, id, compact, label)
   const weather = atmosphere(scene, compact)
   combine(world)
   const batches = []
@@ -708,8 +745,10 @@ function build(scene, prev) {
   place(token, new T.SphereGeometry(0.091, 12, 8), mark, 0.01, -0.297, 0.172)
   combine(token)
   // All gates share four instanced parts. The view animates light-weight transforms.
+  const doubles = gates.map((g) => doubleGate(g))
+  const capacity = gates.length + doubles.filter(Boolean).length
   const tokens = token.children.map(({ geometry, material }) => {
-    const mesh = new T.InstancedMesh(geometry, material, gates.length)
+    const mesh = new T.InstancedMesh(geometry, material, capacity)
     mesh.frustumCulled = false
     mesh.instanceMatrix.setUsage(T.DynamicDrawUsage)
     mesh.receiveShadow = true
@@ -717,11 +756,12 @@ function build(scene, prev) {
     scene.add(mesh)
     return mesh
   })
-  const items = gates.map(({ d, x }) => {
+  const items = gates.map(({ d, x }, index) => {
     const g = new T.Object3D(),
       r = road(d, x, 1.04)
     g.position.copy(r.p)
-    g.userData = { yaw: r.yaw, height: r.p.y }
+    g.userData = { yaw: r.yaw, height: r.p.y, double: doubles[index] }
+    if (doubles[index]) g.scale.setScalar(0.89)
     return g
   })
   function submit(mesh, n) {
@@ -735,6 +775,7 @@ function build(scene, prev) {
       attr.needsUpdate = true
     }
   }
+  const upper = new T.Matrix4()
   function cull(cam) {
     let count = 0
     for (const item of items)
@@ -742,6 +783,12 @@ function build(scene, prev) {
         item.updateMatrix()
         for (const part of tokens) part.setMatrixAt(count, item.matrix)
         count++
+        if (item.userData.double) {
+          upper.copy(item.matrix)
+          upper.elements[13] += 1.29
+          for (const part of tokens) part.setMatrixAt(count, upper)
+          count++
+        }
       }
     for (const part of tokens) submit(part, count)
     const eye = cam.position,
@@ -793,7 +840,21 @@ function build(scene, prev) {
       if (dirty || n !== mesh.count) submit(mesh, n)
     }
   }
-  function update(time, camera, hidden = false) {
+  let previousDrop = -1
+  function update(time, camera, hidden = false, distance = 0) {
+    sector(time, camera, hidden, distance)
+    if (breach) {
+      const lap = lapOf(distance, L)
+      const ahead = breach.d + lap * L - distance
+      const drop = hidden || !lap ? 0 : 1 - T.MathUtils.smoothstep(ahead, 39, 88)
+      const key = lap + drop * 0.5
+      if (previousDrop !== key) {
+        const attr = pavement.geometry.attributes.position
+        for (const k of gapVertices) attr.array[k.offset] = k.base - k.depth * (lap >= k.first ? drop : 0)
+        attr.needsUpdate = true
+        previousDrop = key
+      }
+    }
     for (let i = 0; i < lamps.length; i++) {
       const { emissive, emissiveIntensity } = lamps[i].material
       signals.setColorAt(i, lightColor.copy(emissive).multiplyScalar(Math.max(0.015, emissiveIntensity)))

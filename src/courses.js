@@ -1,3 +1,13 @@
+import {
+  sites,
+  cutStart,
+  cutEnd,
+  lapOf,
+  bridgeLength,
+  bridgeWidth,
+  bridgeX,
+  lipHeight,
+} from './sector-plan.js'
 import { Vector3, CatmullRomCurve3 } from 'three'
 
 const mod = (n, d) => ((n % d) + d) % d
@@ -475,6 +485,12 @@ export function jumpWidth(d, side) {
 }
 export function branchWidth(d, side) {
   const s = mod(d, L)
+  // The mountain bypass is built into the geometry even while packed
+  // snow closes the lane. Its physical limit opens for laps two and three.
+  if (courseId === 0 && side === -1 && s > cutStart && s < cutEnd) {
+    const u = Math.min(1, (s - cutStart) / 26, (cutEnd - s) / 26)
+    return 6.2 * u * u * (3 - 2 * u)
+  }
   for (let b of shortcuts)
     if (side === b.side && s > b.start && s < b.end) {
       const u = Math.min(1, (s - b.start) / 31, (b.end - s) / 31)
@@ -483,10 +499,16 @@ export function branchWidth(d, side) {
   return jumpWidth(s, side)
 }
 export function limits(d) {
+  if (courseId === 0 && d > cutStart && d < cutEnd) return [-6.14, 6.14]
   return [-6.14 - branchWidth(d, -1), 6.14 + branchWidth(d, 1)]
 }
 export function rampHeight(d, x) {
   const dist = mod(d, L)
+  if (courseId === 1 && d >= L && Math.abs(x - bridgeX) <= bridgeWidth / 2) {
+    const relative = dist - sites[1].d
+    if (relative >= -bridgeLength - 1e-6 && relative <= 1e-6)
+      return lipHeight(lapOf(d, L)) * Math.max(0, Math.min(1, 1 + relative / bridgeLength))
+  }
   for (let r of ramps)
     if (dist >= r.d - 6 && dist <= r.d && Math.abs(x - r.x) < r.w * 0.5) return (dist - r.d + 6) * 0.1
   return 0

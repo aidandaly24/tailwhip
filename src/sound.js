@@ -12,6 +12,15 @@ let ctx,
   fanfare,
   scene,
   theme
+// Pitch and layer balance match each chassis, reusing the existing sound bank.
+const engines = [
+  [1, 1, 1, 1, 10], // Sprint
+  [1.12, 1.25, 0.86, 1.17, 8.6], // Aero
+  [0.81, 0.83, 1.2, 0.83, 12], // Rally
+  [1.27, 1.36, 0.73, 1.32, 7.4], // Formula
+]
+let exitBurst = 0,
+  charge = 0
 let warningStep = 0,
   squashLeft = 0
 let enabled = true,
@@ -113,6 +122,7 @@ function score(name, volume = 0, rate = 1) {
     wanted = name
     if (name && !bank[name]) prepare(name)
   }
+  const finalLap = name === 'sprint' && rate > 1 && tempo === 1 && !!theme
   level = volume
   tempo = rate
   if (!name || !bank[name]) return
@@ -128,7 +138,13 @@ function score(name, volume = 0, rate = 1) {
     theme = { source, gain: gain.gain }
   }
   theme.gain.cancelScheduledValues(ctx.currentTime)
-  theme.gain.setTargetAtTime(volume, ctx.currentTime, 0.18)
+  if (finalLap) {
+    // Briefly clear space for the line crossing, then bring back the same
+    // uninterrupted race recording at final-lap tempo.
+    theme.gain.setTargetAtTime(volume * 0.35, ctx.currentTime, 0.06)
+    theme.gain.setTargetAtTime(volume, ctx.currentTime + 0.19, 0.26)
+    shot('boost', 0.09, 0.67, 0.24, 1.28)
+  } else theme.gain.setTargetAtTime(volume, ctx.currentTime, 0.18)
   theme.source.playbackRate.setTargetAtTime(rate, ctx.currentTime, 0.45)
 }
 
@@ -177,7 +193,7 @@ export function drive(c, audible, podium = false, { sound: on, music, voices }, 
   }
   if (!on || !music) score('')
   else if (next === 'menu') score('paddock', 0.48)
-  else if (next === 'race') score('sprint', count > 0 ? 0.17 : 0.4, c.lap >= 2 ? 1.09 : 1)
+  else if (next === 'race') score('sprint', count > 0 ? 0.17 : c.lap >= 2 ? 0.46 : 0.4, c.lap >= 2 ? 1.11 : 1)
   else score('')
   if (next !== 'race') {
     previous = null
@@ -186,6 +202,8 @@ export function drive(c, audible, podium = false, { sound: on, music, voices }, 
   if (c !== previous) {
     previous = c
     warningStep = squashLeft = 0
+    charge = c.tier || 0
+    exitBurst = c.exitPerfect || 0
     boost = hit = roll = land = airborne = false
     digit = 4
     voiceUntil = 0
@@ -203,15 +221,30 @@ export function drive(c, audible, podium = false, { sound: on, music, voices }, 
     if (tick || digit === 1) light(tick === 0)
     digit = tick
   }
+  const [motorPitch, enginePitch, motorVolume, engineVolume, ratio] = engines[c.body] || engines[0]
+  const powerslide = c.drift ? Math.min(1, c.drift * 0.44 + 0.1 * c.tier) : 0
+  if (c.tier > charge) effectSweep(410 + c.tier * 165, 1580 + c.tier * 310, 0.082)
+  charge = c.tier || 0
+  if (!exitBurst && c.exitPerfect) shot('boost', 0, 1.2, 0.59, 1.2)
+  exitBurst = c.exitPerfect || 0
   const v = c.v,
     f = Math.min(1, v / 40),
-    gear = Math.min(4, Math.floor(v / 10))
+    gear = Math.floor(v / ratio)
   const rev = count > 0 ? c.rev || 0 : 0
-  const rpm = 0.7 + 0.32 * f + (v - gear * 10) * 0.045 + rev * (1.15 + 0.052 * Math.sin(count * 41))
+  const rpm =
+    0.7 +
+    0.32 * f +
+    (v / ratio - gear) * 0.45 +
+    0.19 * powerslide +
+    rev * (1.15 + 0.052 * Math.sin(count * 41))
   const road = Math.max(0, 1 - c.air - 5 * c.hop)
   const near = Math.max(0, 1 - Math.abs(c.d - Math.round(c.d / L) * L) / 90)
-  layer('motors', 0.205 + f * 0.139 + rev * 0.19, rpm * (c.air ? 1.16 : 1))
-  layer('engine', 0.06 + f * 0.16 + rev * 0.21, 0.64 + f * 0.62 + rev * 0.97)
+  layer('motors', (0.205 + f * 0.139 + rev * 0.19) * motorVolume, rpm * (c.air ? 1.16 : 1) * motorPitch)
+  layer(
+    'engine',
+    (0.06 + f * 0.16 + rev * 0.21 + 0.056 * powerslide) * engineVolume,
+    (0.64 + f * 0.62 + rev * 0.97 + 0.17 * powerslide) * enginePitch,
+  )
   layer(
     'drift',
     road * (c.drift ? 0.22 + 0.043 * c.tier : c.stun ? 0.37 : 0),
@@ -221,7 +254,7 @@ export function drive(c, audible, podium = false, { sound: on, music, voices }, 
   layer('rain', courseId === 1 ? 0.18 * wetness(c.elapsed || 0) : 0)
   layer('shore', courseId === 2 ? 0.2 : 0)
   layer('arena', 0.16 * near)
-  if (!boost && c.boost) shot('boost', 0, 1.36, 0.52)
+  if (!boost && c.boost && !exitBurst) shot('boost', 0, 1.36, 0.52)
   if (!hit && c.hit) shot('impact', 0, 0.39, 0.66)
   if (!roll && c.roll) shot('impact', 1.97, 0.68, 0.42, 1.12)
   // Only the local driver leaving a real ramp. Drift taps use hop, not air.

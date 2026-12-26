@@ -6,12 +6,14 @@ const fields = ['d', 'x', 'yaw', 'steer', 'air', 'trick', 'hop', 'boost']
 const rate = 10
 // Practice ghosts last for this tab's current test drive only.
 const practice = new Map()
-export function recording(track, c, career) {
+export function recording(track, c, career, rival = null) {
   const key = 'trial.v2.' + track
   let best = null
   try {
     best = career?.testDrive ? practice.get(track) : JSON.parse(localStorage.getItem(key))
   } catch {}
+  const localTime = best?.time
+  if (rival?.track === track) best = rival
   const history = [],
     ghost = driver(0, best?.color || 0)
   ghost.character = best?.character ?? 0
@@ -40,8 +42,12 @@ export function recording(track, c, career) {
       })
       return ghost
     },
+    share() {
+      if (!c.done || history.length >= 9000) return null
+      return { character: c.character, color: c.color, look: c.look || 0, time: c.done, track, data: history }
+    },
     finish() {
-      if (!c.done || best?.time <= c.done || history.length >= 9000) return false
+      if (!c.done || localTime <= c.done || history.length >= 9000) return false
       try {
         const run = {
           color: c.color,

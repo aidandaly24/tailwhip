@@ -1,4 +1,4 @@
-import { L, limits } from './courses.js'
+import { L, limits, gates } from './courses.js'
 
 export const items = {
   nitro: ['Nitro', '#ffb21e', 'Speed burst'],
@@ -7,8 +7,8 @@ export const items = {
   bolt: ['Zap', '#ff6686', 'Strike the nearest driver in your sights'],
   comet: ['Comet', '#81ff84', 'Speed, shield & auto-steer'],
   missile: ['Seeker', '#ff654a', 'Lock on to a rival in either direction'],
-  oil: ['Oil slick', '#e791ff', 'Leave a slippery patch'],
-  mine: ['Mine', '#ff9e58', 'Drop an explosive trap'],
+  oil: ['Oil slick', '#e791ff', 'Hold to guard · release to drop oil'],
+  mine: ['Mine', '#ff9e58', 'Hold to guard · release to drop a mine'],
   hook: ['Grapple', '#55ebff', 'Tow yourself to a rival'],
   giant: ['Giant', '#ffe85a', 'Grow and flatten rivals'],
   magnet: ['Magnet', '#fb8cff', 'Steal a nearby item'],
@@ -19,7 +19,28 @@ export const items = {
   crown: ['Crownshot', '#ffbf25', 'Targets first place · Hop or shield to dodge'],
 }
 export const reel = Object.keys(items)
+// The regular reel stays stable for older clients. A signature only rolls
+// for its own driver and has no unlock, level or equipment modifiers.
+const specials = [
+  ['Foxfire', '#ff5a17', 'Dash and scorch pursuers within 21 m'],
+  ['Riptide', '#2fb4ff', 'Armored tow to the closest rival ahead'],
+  ['Wingbeat', '#ffcc14', 'Launch with a midair burst and a free trick'],
+  ['Fire breath', '#ff7434', 'Blast a cone of racers up to 44 m ahead'],
+  ['Leapfrog', '#89ec35', 'Vault just past a nearby kart'],
+  ['Whiteout', '#a4efff', 'Freeze your pursuers for a clean getaway'],
+  ['Bubble bath', '#ff7ebf', 'Clear oil or ice and bubble up against hits'],
+  ['Overload', '#32f9ee', 'Short out the nearest rivals on both sides'],
+  ['Night wing', '#ae95fe', 'Slip through attacks and warp forward'],
+  ['Sun roar', '#ffc451', 'Scatter nearby rivals while growing larger'],
+]
+export const signatures = specials.map((_, i) => 'sig' + i)
+for (const [i, key] of signatures.entries()) items[key] = specials[i]
+export const deck = [...reel, ...signatures]
 export const duration = 1.12
+export function doubleGate(gate, bank = gates) {
+  const i = bank.indexOf(gate)
+  return i >= 0 && (i % 8 === 3 || i % 8 === 4)
+}
 // Continuous state belongs to the firing kart. Only the owner resolves its projectile.
 // Attack numbers, not item uses, are deduplicated by each peer.
 export const netFields = [
@@ -45,6 +66,18 @@ export const netFields = [
   'crownCooldown',
   'immune',
   'markSource',
+  'reserveLoot',
+  'trail',
+  'signatureID',
+  'signatureTime',
+  'clash',
+  'clashD',
+  'clashX',
+  'clashVictim',
+  'clashShot',
+  'shotId',
+  'confirm',
+  'shotTarget',
 ]
 const odds = [
   ['shield', 'shield', 'nitro', 'pulse', 'oil', 'mine', 'mine', 'guard', 'guard', 'bounce', 'magnet'],
@@ -62,7 +95,7 @@ const live = (o) => !o.done && !o.offline
 const bit = (c) => 1 << (c.slot ?? c.i)
 const limit = (n, min, max) => Math.max(min, Math.min(n, max))
 const physicalGap = (a, b) => ((a - b + L * 4.5) % L) - L * 0.5
-const loot = (c) => (c.local === false ? c.loot : reel.indexOf(c.item) + 1)
+const loot = (c) => (c.local === false ? c.loot : deck.indexOf(c.item) + 1)
 export function drawItem(c, cars, random = Math.random) {
   const opponents = cars.filter((k) => k !== c && live(k))
   if (!opponents.length) return c.lastItem === 'nitro' ? 'shield' : 'nitro'
@@ -105,6 +138,50 @@ export function drawItem(c, cars, random = Math.random) {
   return available[Math.floor(random() * available.length)]
 }
 
+// A double is one pickup with two different rewards. Keep a held item
+// available until the player actually spends it, including during a spin.
+export function pickup(c, cars, gate, random = Math.random) {
+  if (c.trial || c.roll || c.reserve || !live(c)) return false
+  const isolated =
+    cars.some((o) => live(o) && o.d > c.d + 50) && !cars.some((o) => live(o) && o.d > c.d && o.d <= c.d + 50)
+  const first = drawItem(c, cars, random)
+  const special = signatures[c.character]
+  const signature =
+    !!special &&
+    !c.signatureCool &&
+    c.lastItem !== special &&
+    c.item !== special &&
+    first !== 'crown' &&
+    cars.some((o) => o !== c && live(o)) &&
+    random() < 0.084
+  c.pending = signature ? special : first
+  // There is one live projectile per kart. Pair ordnance with a utility
+  // item so spending the backup never removes the primary shot in flight.
+  if (launch[c.item] && launch[c.pending]) c.pending = c.shield ? 'nitro' : 'shield'
+  c.pendingReserve = null
+  if (!c.item && doubleGate(gate)) {
+    // Keep the backup useful for offense and defense. It never contains
+    // another Crownshot, signature or copy of the front power.
+    const spare = (
+      isolated ? ['nitro', 'shield', 'portal', 'comet'] : ['nitro', 'shield', 'guard', 'bounce', 'mine']
+    ).filter((k) => k !== c.pending && !(launch[c.pending] && launch[k]) && (k !== 'shield' || !c.shield))
+    c.pendingReserve = spare[Math.floor(random() * spare.length)]
+  }
+  c.chaseMisses = isolated && !crownBusy(cars) ? (c.chaseMisses || 0) + 1 : 0
+  if (signature) c.signatureCool = 17
+  c.roll = duration
+  c.stats.pickups++
+  return true
+}
+function refill(c) {
+  if (!c.item && c.reserve) {
+    c.item = c.reserve
+    c.reserve = null
+    c.wait = 0.5
+  }
+  c.reserveLoot = deck.indexOf(c.reserve) + 1
+  c.loot = loot(c)
+}
 export function crownBusy(cars) {
   return cars.some(
     (k) =>
@@ -113,6 +190,9 @@ export function crownBusy(cars) {
         k.crownCooldown > 0 ||
         k.item === 'crown' ||
         k.pending === 'crown' ||
+        k.reserve === 'crown' ||
+        k.pendingReserve === 'crown' ||
+        k.reserveLoot === deck.indexOf('crown') + 1 ||
         (k.local === false && loot(k) === reel.indexOf('crown') + 1)),
   )
 }
@@ -149,14 +229,17 @@ function countdown(c, dt, cars) {
   const origin = cars.find((o) => bit(o) === c.markSource)
   if (strike(c, crownHit) && origin?.local) {
     origin.stats.hits++
+    origin.confirm = 0.45
     origin.notice = 'Crownshot hit!'
   }
 }
 export function strike(c, effect) {
   if (c.done || c.immune > 0) return false
   if (c.shield || c.giant || c.guard) {
-    if (c.guard) c.guard = 0
-    else if (!c.comet) c.shield = 0
+    if (c.guard) {
+      c.guard = c.trail = 0
+      c.guardItem = null
+    } else if (!c.comet) c.shield = 0
     react(c, deflect)
     c.notice = 'Blocked!'
     c.immune = 1.15
@@ -165,7 +248,7 @@ export function strike(c, effect) {
   if (effect === 6) {
     if (!c.item) return false
     c.item = null
-    c.loot = 0
+    refill(c)
     react(c, effect)
     c.notice = 'Item stolen'
     return true
@@ -207,11 +290,15 @@ function attack(c, targets, effect) {
   c.mask = 0
   for (const t of targets) {
     c.mask |= bit(t)
-    if (t.local === false ? !t.shield && !t.giant && !t.immune && !t.guard : strike(t, effect)) c.stats.hits++
+    if (t.local === false ? !t.shield && !t.giant && !t.immune && !t.guard : strike(t, effect)) {
+      c.stats.hits++
+      c.confirm = 0.45
+    }
   }
 }
 
 function fire(c, kind, nearest, backwards = false) {
+  c.shotId = ((c.shotId || 0) % 65535) + 1
   const type = launch[kind]
   c.shot = backwards ? rearLaunch[kind] : type
   c.shotX = c.x
@@ -220,6 +307,29 @@ function fire(c, kind, nearest, backwards = false) {
   c.shotVX = type === 4 ? (c.steer < 0 ? -13 : 13) : type === 5 ? -c.steer * 4 : 0
   c.shotLife = [0, 3.2, 7, 9, 3.1, 1.8][type]
   c.shotTarget = nearest ? bit(nearest) : 0
+}
+// A collision is attached to a distinct projectile rather than to its owner.
+// Late data from an old explosion cannot cancel a newly launched projectile.
+export function resolveClashes(cars) {
+  for (const c of cars) {
+    if (!c.clash || !c.clashVictim || !c.clashShot) continue
+    for (const other of cars) {
+      if (c !== other && c.clashVictim === bit(other) && other.shotId === c.clashShot) other.shot = 0
+    }
+  }
+}
+function intercept(c, o, notify) {
+  c.clash = 0.47
+  c.clashD = o.shotD
+  c.clashX = o.shotX
+  c.clashVictim = bit(o)
+  c.clashShot = o.shotId || 0
+  c.shot = 0
+  if (o.local !== false) {
+    o.shot = 0
+    o.notice = 'Intercepted!'
+  }
+  notify('Intercepted!')
 }
 function projectile(c, dt, cars, notify) {
   if (!c.shot) return
@@ -249,17 +359,38 @@ function projectile(c, dt, cars, notify) {
     }
   }
   const trap = c.shot === 2 || c.shot === 3
+  // Check the swept interval before testing karts. A disc or missile can
+  // clear a mine, cut through an oil slick, or intercept a moving shot.
+  for (const other of cars) {
+    if (other === c || !live(other)) continue
+    if (other.clash && other.clashVictim === bit(c) && other.clashShot === c.shotId) {
+      c.shot = 0
+      return
+    }
+    if (!other.shot || (trap && !shotSpeed[other.shot])) continue
+    const radius = c.shot === 2 || other.shot === 2 ? 1.46 : 0.79
+    const gap = physicalGap(c.shotD, other.shotD)
+    if (Math.abs(gap) > radius && Math.abs(gap - c.shotV * dt) > radius && gap * (gap - c.shotV * dt) > 0)
+      continue
+    if (Math.abs(other.shotX - c.shotX) > radius) continue
+    intercept(c, other, notify)
+    return
+  }
   for (const o of cars) {
     if (o === c || !live(o) || o.air + o.hop > (trap ? 0.182 : 1.08)) continue
     const gap = physicalGap(o.d, c.shotD)
+    // The trailing model is a real hitbox; it absorbs a pursuing shot
+    // even before the projectile reaches the kart's rear axle.
+    const trailing = o.guard && !trap && c.shotV > 0 && Math.abs(gap - 2.28) < 1.1
     // Opposing traffic can cross the whole hitbox in a single 30 Hz step.
     const crossed = c.shotV < 0 && gap > 0 && gap <= (o.v - c.shotV) * dt
-    if (!crossed && Math.abs(gap) > (trap ? 1.6 : 1.43)) continue
+    if (!trailing && !crossed && Math.abs(gap) > (trap ? 1.6 : 1.43)) continue
     if (Math.abs(o.x - c.shotX) > (c.shot === 2 ? 1.69 : 1.13)) continue
     const action = type === 2 ? 4 : type === 3 ? 5 : type === 1 ? 3 : 8
     const before = c.stats.hits
     attack(c, [o], action)
     if (c.stats.hits > before) notify('Direct hit!')
+    else notify('Deflected!')
     c.shot = 0
     return
   }
@@ -276,6 +407,136 @@ function nearestInDirection(c, choices, direction, byProgress) {
   }
   return best
 }
+// Reuse the same targeting rules for the HUD and firing. Nearest by race
+// progress matters for a Grapple. A Seeker cares about physical direction.
+function previewLock(c, cars, rear) {
+  c.lockSlot = -1
+  c.lockRear = false
+  const k = c.item
+  if (!k || c.guard) return
+  const back = rear && canAimBack(k)
+  const progress = k === 'hook' || k === 'sig1' || k === 'sig4'
+  const chaser = k === 'sig0' || k === 'sig5'
+  const leader = k === 'crown'
+  const steal = k === 'magnet'
+  if (!(progress || leader || steal || chaser || k === 'missile' || k === 'bolt' || k === 'freeze')) return
+  let candidate = null
+  let nearest = leader ? c.d : Infinity
+  for (const other of cars) {
+    if (other === c || !live(other)) continue
+    const physical = physicalGap(other.d, c.d)
+    let gap = progress ? other.d - c.d : steal ? Math.abs(physical) : (back || chaser ? -1 : 1) * physical
+    if (leader) {
+      if (other.d <= nearest) continue
+      nearest = other.d
+    } else {
+      if (gap <= 0 || gap >= nearest) continue
+      if (
+        (progress && gap >= (k === 'sig4' ? 31 : 125)) ||
+        (k === 'freeze' && gap >= 66) ||
+        (chaser && gap >= (k === 'sig0' ? 21 : 34))
+      )
+        continue
+      if (steal && (!loot(other) || other.shield || other.guard || other.giant || other.immune || gap > 48))
+        continue
+      nearest = gap
+    }
+    candidate = other
+  }
+  if (candidate) {
+    c.lockSlot = candidate.slot ?? candidate.i
+    c.lockRear = !!(back || chaser || (steal && physicalGap(candidate.d, c.d) < 0))
+  }
+}
+function signature(c, key, others) {
+  const id = signatures.indexOf(key)
+  c.signatureID = id + 1
+  c.signatureTime = 1.16
+  const boost = (t) => {
+    c.boost = Math.max(c.boost, t)
+  }
+  const front = nearestInDirection(c, others, 1, true)
+  const proximity = (o) => physicalGap(o.d, c.d)
+  const wake = (d) => others.filter((o) => proximity(o) < 0 && proximity(o) > -d)
+  switch (id) {
+    case 0: // Ember leaves a short-lived wake behind the dash.
+      boost(2.02)
+      attack(
+        c,
+        wake(21).filter((o) => Math.abs(o.x - c.x) < 3.2),
+        3,
+      )
+      break
+    case 1: // Reef rides a protected tow line.
+      c.shield = Math.max(c.shield, 2.15)
+      if (front && front.d - c.d < 125) {
+        c.tether = bit(front)
+        c.pull = 2.65
+      }
+      boost(1.38)
+      break
+    case 2: // Zippy can launch a trick even off flat ground.
+      c.hop = c.hopTime = c.hopPush = c.hopDir = 0
+      c.air = Math.max(c.air, 0.42)
+      c.rise = Math.max(c.rise, 7.5)
+      c.trick = 0.001
+      c.trickLength = 0.62
+      boost(1.35)
+      break
+    case 3: {
+      const cone = others.filter((o) => {
+        const d = proximity(o)
+        return d > 0 && d < 44 && Math.abs(o.x - c.x) < 1.84 + d * 0.088
+      })
+      attack(c, cone, 3)
+      boost(cone.length ? 0.86 : 1.78)
+      break
+    }
+    case 4: // Resolve the short leap in the integrator, including the stripe.
+      c.warp = front && front.d - c.d < 31 ? Math.max(12, front.d - c.d + 4) : 17
+      c.blink = 0.5
+      c.air = Math.max(c.air, 0.31)
+      c.rise = Math.max(c.rise, 5.95)
+      boost(1.13)
+      break
+    case 5:
+      attack(c, wake(34), 7)
+      boost(1.52)
+      break
+    case 6:
+      c.iced = c.slide = 0
+      if (c.reaction === 4 || c.reaction === 7) c.reaction = c.reactionTime = 0
+      c.shield = Math.max(c.shield, 4.5)
+      c.immune = Math.max(c.immune, 1.1)
+      boost(1.1)
+      break
+    case 7: {
+      const arc = [1, -1]
+        .map((dir) => nearestInDirection(c, others, dir, false))
+        .filter((o) => o && Math.abs(proximity(o)) < 42)
+      c.flash = 0.4
+      attack(c, arc, 2)
+      boost(arc.length ? 0.84 : 1.62)
+      break
+    }
+    case 8:
+      c.immune = Math.max(c.immune, 1.65)
+      c.blink = 0.5
+      c.warp = 19
+      boost(1.11)
+      break
+    case 9:
+      c.giant = Math.max(c.giant, 2.5)
+      c.wave = 0.58
+      attack(
+        c,
+        others.filter((o) => Math.abs(proximity(o)) < 16),
+        1,
+      )
+      boost(1.26)
+      break
+  }
+}
 function cast(c, item, cars, notify, rear) {
   const choices = cars.filter((o) => o !== c && live(o))
   const backwards = rear && canAimBack(item)
@@ -286,7 +547,9 @@ function cast(c, item, cars, notify, rear) {
   c.item = null
   c.stats.uses++
   c.loot = 0
-  if (item === 'crown') {
+  const before = c.stats.hits
+  if (signatures.includes(item)) signature(c, item, choices)
+  else if (item === 'crown') {
     const leader = choices.reduce((front, o) => (o.d > front.d ? o : front), c)
     if (leader === c || cars.some((o) => live(o) && (o.crownCooldown > 0 || o.mark > 0))) empty = true
     else {
@@ -298,9 +561,16 @@ function cast(c, item, cars, notify, rear) {
       if (leader.local !== false) markLeader(leader, c.castTime, bit(c))
       message = 'Locked on first!'
     }
-  } else if (item === 'guard') {
-    c.guard = 5
-    message = 'Release to fire back'
+  } else if (item === 'guard' || item === 'mine' || item === 'oil') {
+    c.guard = item === 'guard' ? 5 : 3.7
+    c.trail = launch[item]
+    c.guardItem = item
+    if (!c.shot) {
+      c.shotD = c.d - 2.28
+      c.shotV = 0
+      c.shotX = c.x
+    }
+    message = item === 'guard' ? 'Release to fire back' : 'Release to drop'
   } else if (launch[item]) fire(c, item, nearest, backwards)
   else if (item === 'shield') c.shield = 7
   else if (item === 'comet') c.comet = c.shield = c.boost = 2.95
@@ -327,7 +597,7 @@ function cast(c, item, cars, notify, rear) {
       (a, b) => Math.abs(physicalGap(a.d, c.d)) - Math.abs(physicalGap(b.d, c.d)),
     )[0]
     if (victim) {
-      c.item = reel[loot(victim) - 1]
+      c.item = deck[loot(victim) - 1]
       c.loot = loot(c)
       c.wait = 0.46
       attack(c, [victim], 6)
@@ -356,6 +626,10 @@ function cast(c, item, cars, notify, rear) {
     c.boost = Math.max(c.boost, 1.28)
     message = 'Clear track · Boost!'
   }
+  if (c.stats.hits > before && item !== 'magnet')
+    message =
+      items[item][0] + ' · ' + (c.stats.hits - before === 1 ? 'Hit!' : c.stats.hits - before + ' hits')
+  refill(c)
   notify(message)
 }
 export function powerTick(c, keys, dt, cars, notify) {
@@ -373,6 +647,10 @@ export function powerTick(c, keys, dt, cars, notify) {
     'pull',
     'crownCooldown',
     'reactionTime',
+    'signatureTime',
+    'signatureCool',
+    'clash',
+    'confirm',
   ])
     if (c[k]) c[k] = Math.max(0, c[k] - dt)
   if (!c.reactionTime) c.reaction = 0
@@ -410,22 +688,31 @@ export function powerTick(c, keys, dt, cars, notify) {
     c.guard = Math.max(0, c.guard - dt)
     if (!keys.use || !c.guard) {
       c.guard = 0
-      fire(c, 'guard', null)
+      fire(c, c.guardItem || 'guard', null)
+      c.guardItem = null
+      c.trail = 0
     }
   }
   if (c.roll) {
     c.roll = Math.max(0, c.roll - dt)
     if (!c.roll) {
-      c.item = c.pending
-      c.lastItem = c.item
-      c.loot = loot(c)
-      c.pending = null
-      c.wait = 0.45 + Math.random() * 1.25
-      notify(items[c.item][0] + ' ready')
+      const held = c.item
+      c.item = held || c.pending
+      c.reserve = held ? c.pending : c.pendingReserve
+      c.lastItem = c.reserve || c.item
+      c.pending = c.pendingReserve = null
+      refill(c)
+      if (!held) c.wait = 0.45 + Math.random() * 1.25
+      notify(c.reserve ? 'Two items ready' : items[c.item][0] + ' ready')
+      previewLock(c, cars, keys.rear)
+      if (!held) return
     }
-    return
   }
+  previewLock(c, cars, keys.rear)
   if (!c.item) return
   c.wait = Math.max(0, c.wait - dt)
-  if (pressed && !c.stun && !c.guard) cast(c, c.item, cars, notify, keys.rear)
+  if (pressed && !c.stun && !c.guard) {
+    cast(c, c.item, cars, notify, keys.rear)
+    previewLock(c, cars, keys.rear)
+  }
 }

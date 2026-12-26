@@ -1,3 +1,4 @@
+import { validId, openClub, closeClub, clubRound } from './paddock.js'
 import { trackOrder } from '../src/career.js'
 import http from 'node:http'
 
@@ -43,9 +44,10 @@ async function commit(room, prior, me, control) {
   )
     return true
   if (!db) {
-    prior[me.slot] = me
-    if (changed) prior[8] = control
-    local.set(room, structuredClone(prior))
+    const updated = prior.slice()
+    updated[me.slot] = me
+    if (changed) updated[8] = control
+    local.set(room, structuredClone(updated))
     return true
   }
   const lineup = changed
@@ -64,7 +66,8 @@ async function commit(room, prior, me, control) {
 const valid = (s) => typeof s === 'string' && /^[a-f0-9]{32}$/.test(s)
 const fail = (error) => ({ error, now: now() })
 function clean(a) {
-  if (!Array.isArray(a) || ![7, 14, 30, 36].includes(a.length) || !a.every(Number.isFinite)) return null
+  if (!Array.isArray(a) || ![7, 14, 30, 36, 48, 52].includes(a.length) || !a.every(Number.isFinite))
+    return null
   const [d, x, v, yaw, boost, done, steer] = a
   if (
     d < -50 ||
@@ -102,9 +105,24 @@ function clean(a) {
       return null
   }
   if (a.length >= 30) {
-    const max = [16, 1, 2, 12, 10, 3, 7, 10000, 18, 255, 12, 12, 5, 12, 12, 16, 12, 2.2, 1.61, 14, 2.2, 255]
-    if (a.length === 36 && ![a[29], a[30], a[35]].every(Number.isInteger)) return null
-    if (a.slice(14).some((v, i) => v > max[i] || v < (i === 7 ? -100 : i === 8 ? -18 : 0))) return null
+    const max = [
+      16, 1, 2, 12, 10, 3, 7, 10000, 18, 255, 12, 12, 5, 12, 12, 26, 12, 2.2, 1.61, 14, 2.2, 255,
+      // Reserve, trailer, signature, impact, peer cancellation and aim.
+      26, 5, 10, 1.17, 0.48, 10000, 18, 255, 65535, 65535, 0.46, 255, 1000, 1000, 1000, 1000,
+    ]
+    if (a.length >= 36 && ![a[29], a[30], a[35]].every(Number.isInteger)) return null
+    if (
+      a.length >= 48 &&
+      (![a[36], a[37], a[38], a[43], a[44], a[45], a[47], ...a.slice(48)].every(Number.isInteger) ||
+        ![0, 2, 3, 5].includes(a[37]))
+    )
+      return null
+    if (
+      a
+        .slice(14)
+        .some((v, i) => v > max[i] || v < (i === 7 || i === 27 ? -100 : i === 8 || i === 28 ? -18 : 0))
+    )
+      return null
   }
   return a
 }
@@ -115,7 +133,8 @@ function cleanBots(a) {
     .map(({ slot, state }) => ({ slot, state }))
 }
 const pick = (x, hi = trackOrder.length - 1) => Math.max(0, Math.min(hi, x | 0))
-const kit = (m) => Array.from({ length: m?.[4] ? 5 : 4 }, (_, i) => pick(m?.[i], 3))
+const kit = (m) =>
+  Array.from({ length: m?.[5] ? 6 : m?.[4] ? 5 : 4 }, (_, i) => pick(m?.[i], i === 5 ? 6 : 3))
 function vote(grid) {
   const counts = Array(trackOrder.length).fill(0)
   for (const p of grid) if (!p.bot) counts[p.vote]++
@@ -171,7 +190,11 @@ async function handle(msg) {
     me = records.find((p) => p?.token === privateSeat)
   const active = (p) => p && !p.left && now() - p.seen < 30000
   if (op === 'create' && !host) {
+    if (validId(msg.club)) {
+      if (!(await openClub(msg.club, room))) return fail('Club not found.')
+    }
     host = me = {
+      ...(validId(msg.club) ? { club: msg.club } : {}),
       slot: 0,
       number: 27,
       token: privateSeat,
@@ -200,6 +223,12 @@ async function handle(msg) {
     me = { slot, token: privateSeat, color, number: [27, 5, 88, 14, 62, 33, 19, 42][slot] }
   }
   if (me.character === undefined) {
+    if (host.club) {
+      if (msg.club !== host.club || !validId(msg.member)) return fail('Open the club invite to join.')
+      me.member = digest(host.club + msg.member)
+      if (records.some((p) => active(p) && p !== me && p.member === me.member))
+        return fail('Your browser already has a seat in this club.')
+    }
     me.character = pick(msg.character, 9)
     me.vote = pick(msg.vote)
     me.seat = String(now()) + '-' + me.slot
@@ -218,6 +247,10 @@ async function handle(msg) {
   if (op === 'leave') {
     me.left = true
     if (!(await commit(room, prior, me, control))) return conflict
+    if (!me.slot && host.club) {
+      if (control.epoch) await clubRound(host.club, control, records, true)
+      await closeClub(host.club, room)
+    }
     return { left: true }
   }
   if (me.left && op !== 'join') return fail('You have left this room.')
@@ -229,6 +262,7 @@ async function handle(msg) {
       if (clean(msg.state)) me.state = msg.state
       if (Array.isArray(msg.bots)) me.bots = cleanBots(msg.bots)
     }
+    if (host.club) await clubRound(host.club, control, records, true)
     finalize(control, records)
     control.epoch = 0
     control.grid = []
@@ -278,6 +312,16 @@ async function handle(msg) {
   me.epoch = control.epoch
   records[me.slot] = me
   if (!(await commit(room, prior, me, control))) return conflict
+  if (
+    host.club &&
+    control.epoch &&
+    me.state?.[5] &&
+    (!prior[me.slot]?.state?.[5] || prior[me.slot].epoch !== control.epoch)
+  ) {
+    // Simultaneous finishers can have read snapshots without the other's time.
+    const latest = await snapshot(room)
+    if (latest[8]?.epoch === control.epoch) await clubRound(host.club, control, latest)
+  }
   const members = records
     .filter((p) => active(p) || (p?.state?.[5] && p.epoch === control.epoch && control.epoch))
     .map((p) => present(p, p.epoch === control.epoch))

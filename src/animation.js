@@ -1,3 +1,4 @@
+import { driverGear } from './regalia.js'
 import * as T from 'three'
 import { teamPatch, shoulderPatches } from './patches.js'
 import { sculpture, finish } from './characters.js'
@@ -365,6 +366,9 @@ export function animatePilot(
   const blink = blinkCycle > 2.23 && blinkCycle < 2.41 ? Math.sin(((blinkCycle - 2.23) * pi) / 0.18) ** 2 : 0
   const boost = podium ? 0 : car.boost > 0 ? 0.92 : 0
   const h = avatarHeights[id]
+  if (!menu && !podium && place > m.lastPlace && m.lastPlace > 0 && speed > 0.3) m.surprise = 0.58
+  m.surprise = Math.max(0, (m.surprise || 0) - dt)
+  const surprise = Math.sin((Math.PI * m.surprise) / 0.58)
   const use = car.stats?.uses || 0
   const perfect = car.stats?.perfect || 0
   if (!menu && !podium && (use > m.lastUse || (place && place < m.lastPlace) || perfect > m.lastPerfect))
@@ -386,7 +390,7 @@ export function animatePilot(
   const greet = hello > 0 && hello < 1.46 ? ramp(hello / 0.3) * ramp((1.46 - hello) / 0.36) : 0
   const sweep = Math.sin((hello - 0.22) * (12.2 + (id % 3) * 0.86))
   if (m.fingers) m.fingers.visible = false
-  m.joy = ease(m.joy, podium ? 0.96 : Math.max(greet, gesture, trick, boost), 9, dt)
+  m.joy = ease(m.joy, podium ? 0.96 : surprise > 0.1 ? 0 : Math.max(greet, gesture, trick, boost), 9, dt)
   m.deflect = ease(m.deflect, Math.min(1, boost * 0.48 + speed * 0.32 + kick * 0.9 + trick * 0.42), 12, dt)
   m.nod = ease(m.nod, kick * 0.27 - 0.088 * boost, 16, dt)
   const lean = podium ? 0.035 * tick : m.lean
@@ -398,7 +402,7 @@ export function animatePilot(
     ? 0.19 * Math.sin(phase * 0.63) + (stand === 1 ? -0.18 : stand === 2 ? 0.18 : 0)
     : menu
       ? 0.423 + 0.094 * Math.sin(phase * 0.55) + greet * 0.18
-      : -steering * 0.469 + side * gesture * 0.57
+      : -steering * 0.469 + side * gesture * 0.57 + (car.glance || 0) * 1.01 + surprise * 0.37 * side
   head.rotation.set(
     (menu ? -0.041 : 0) + m.nod + 0.023 * pulse + 0.051 * trick + (podium ? 0.043 * tick : 0),
     gaze,
@@ -408,7 +412,7 @@ export function animatePilot(
       (podium ? 0.053 * tick : 0),
     'YXZ',
   )
-  head.morphTargetInfluences[0] = Math.max(blink, kick * 0.79)
+  head.morphTargetInfluences[0] = Math.max(blink, kick * 0.79, surprise * 0.65)
   head.morphTargetInfluences[1] = m.joy
   head.morphTargetInfluences[2] =
     m.deflect +
@@ -416,6 +420,7 @@ export function animatePilot(
     0.091 * tick +
     0.051 * Math.sin(phase * 4.12) +
     (podium ? 0.26 * pulse : 0)
+  head.rotation.x -= surprise * 0.18
   jacket.rotation.z = -lean * 1.35
   jacket.position.y = 0.4 + bob * 0.6
   band.position.set(lean * 0.7, 0.917 + nod, 0.049)
@@ -499,6 +504,16 @@ export function animatePilot(
       x += (s * 0.687 - x) * raise
       y += (1.21 - y) * raise
       z += (-0.131 - z) * raise
+    }
+    if (podium && stand === 0 && car.gear >= 4) {
+      const beat = mod(time - 1.64, 5.9)
+      const wave = ramp(beat / 0.28) * ramp((1.62 - beat) / 0.36)
+      // Earned celebration. A crossed-arm wind-up opens into a two-arm salute.
+      const clap = ramp((beat - 0.28) / 0.33)
+      x += wave * (s * (0.08 + 0.56 * clap) - x)
+      y += wave * (0.88 + 0.55 * clap + 0.085 * Math.sin(beat * 13 + s * id) - y)
+      z += wave * (-0.45 + clap * 0.27 - z)
+      raise += wave * (1 - raise)
     }
     if (greet > 0 && s === (menu ? 1 : side)) {
       raise += (1 - raise) * greet
@@ -624,6 +639,7 @@ export function podiumScene(scene) {
         h * 0.22 * Math.sin(5 * seconds + i),
       )
       animatePilot(figure, car, id, car.outfit || 0, seconds, dt, false, i)
+      driverGear(figure, id, car.gear || 1, seconds)
     }
     for (let i = 0; i < papers.count; i++) {
       const seed = i * 137.5354,

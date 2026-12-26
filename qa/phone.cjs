@@ -105,6 +105,7 @@ const assert = require('node:assert/strict')
     assert((await page.innerText('.reveal')).toUpperCase().includes('ZIPPY'))
     await snap('unlock')
     while (await page.locator('.reveal').count()) await tap('collect')
+    if (await page.locator('.film').count()) await tap('film-stop')
     assert(await page.locator('.payout .unlock').count())
     for (let [key, dt] of [
       ['podium', 0],

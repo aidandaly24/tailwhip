@@ -1,3 +1,4 @@
+import { driverGear, kartGear } from './regalia.js'
 import { impactEffects } from './impacts.js'
 import { crush, crownHit } from './items.js'
 import { animatePilot, podiumScene } from './animation.js'
@@ -21,7 +22,7 @@ export async function createView(root, settings, progress, stage) {
   const fonts = ['italic 800 48px Condensed', '80px Display', '24px Barlow']
   const portraits = new Image()
   portraits.src = '/crew.webp?v=13'
-  const files = [...scenery, ...fonts.map((f) => document.fonts.load(f)), portraits.decode()]
+  const files = [...scenery, ...fonts.map((f) => document.fonts.load(f).catch(() => [])), portraits.decode()]
   let loaded = 0
   // Count completed files, reserving the last quarter for scene construction and GPU work.
   const assets = await Promise.all(
@@ -130,6 +131,8 @@ export async function createView(root, settings, progress, stage) {
     lastCar = null,
     lastDistance = 0,
     lastStyle = -1
+  let cameraSide = 1,
+    lastLens = 0
   let power = 0,
     bank = 0,
     altitude = 0,
@@ -156,6 +159,10 @@ export async function createView(root, settings, progress, stage) {
     podium = 0,
     focusIndex = 0,
     ghost = null,
+    gear = 1,
+    rear = false,
+    lens = 0,
+    film = null,
     ranking = [],
   }) {
     if (currentCourse !== courseId) setCourse(courseId)
@@ -213,7 +220,12 @@ export async function createView(root, settings, progress, stage) {
     altitude = motion(altitude, (c.air || 0) * 0.74 + rampHeight(c.d, c.x) * 0.61, 14)
     viewYaw = motion(viewYaw, c.yaw || 0, c.hopTime ? 5.5 : 8)
     bank = motion(bank, reduced ? 0 : -viewYaw * 0.084, 6)
-    const chaseFov = (near ? 65 : 57) + power * 8.1 + c.v * 0.124 + giant * 3
+    const chaseFov =
+      (near ? 65 : 57) +
+      power * 8.1 +
+      c.v * 0.124 +
+      giant * 3 +
+      (reduced ? 0 : Math.min(1, (c.exitPerfect || 0) * 3.5) * 4.8)
     const goal = menu ? (portrait ? 45 : 32) : results ? 38 : chaseFov
     fov = motion(fov, goal, 6)
     camera.clearViewOffset()
@@ -284,6 +296,26 @@ export async function createView(root, settings, progress, stage) {
       }
       camera.lookAt(target.p)
       camera.rotateZ(bank)
+      // Stay on one side for the entire shot, even across the centre line.
+      if (changed || lens !== lastLens) cameraSide = c.x > 0 ? -1 : 1
+      lastLens = lens
+      if (!flyby && (rear || lens || film !== null)) {
+        const shot = film !== null
+        const high = lens === 2,
+          side = cameraSide
+        const lateral = rear ? 0 : high ? 2.6 : shot ? side * (portrait ? 6.4 : 5.4) : side * 4.2
+        const along = rear ? 5.3 : high ? -4 : shot ? 6.3 - 6.1 * film : 4.6
+        const altitude = high ? 10.4 : rear ? 2.18 : shot ? 1.45 + 2.25 * (1 - film) ** 2 : 1.64
+        const point = road(c.d + along, c.x + lateral, altitude + (c.air || 0) * 0.66)
+        const aim = road(
+          c.d + (rear ? -5 : high ? 3 : 0),
+          c.x * (shot ? 0.72 : 0.93),
+          0.92 + (c.air || 0) * 0.66,
+        )
+        camera.position.copy(point.p)
+        camera.lookAt(aim.p)
+        camera.fov = rear ? 68 : high ? 63 : portrait ? 61 : 43
+      }
     }
     camera.updateProjectionMatrix()
     camera.updateMatrixWorld()
@@ -291,7 +323,8 @@ export async function createView(root, settings, progress, stage) {
     karts.forEach((g, i) => {
       const car = menu ? (i ? null : menuCar) : race ? cars[i] : null
       const { contact, body, avatar, wheelRefs } = g.userData
-      const z = car ? mod(car.d - c.d + 12, L) - 12 : 0
+      const behind = rear ? 166 : film !== null || lens ? 85 : 12
+      const z = car ? mod(car.d - c.d + behind, L) - behind : 0
       const visible = !!car && z < 170 && (!race || !car.offline)
       g.visible = contact.visible = visible
       fx[i](visible && race ? car : null, cars, time)
@@ -304,6 +337,24 @@ export async function createView(root, settings, progress, stage) {
       customize(g, car, appearance, paint, time, menu)
       const far = race && z > (mobile && settings.quality !== 'high' ? 19 : 30) && car !== c
       const place = menu ? 0 : ranking.indexOf(car) + 1
+      let gaze = 0
+      if (race && !far && !reduced && !car.stun && !car.air) {
+        for (const other of cars) {
+          const gap = car.d - other.d
+          if (
+            other !== car &&
+            !other.offline &&
+            gap > 0.4 &&
+            gap < 8 &&
+            other.v > car.v + 1.5 &&
+            Math.abs(other.x - car.x) < 4
+          ) {
+            gaze = other.x >= car.x ? -1 : 1
+            break
+          }
+        }
+      }
+      car.glance = ease(car.glance || 0, gaze, 7, delta)
       animatePilot(
         avatar,
         car,
@@ -318,6 +369,9 @@ export async function createView(root, settings, progress, stage) {
         menu ? look : car.look,
         masked,
       )
+      const kit = masked || far ? 1 : menu ? gear : car.gear || 1
+      kartGear(g, id, kit, time)
+      driverGear(avatar, id, kit, time)
       const giantSize = 1 + 0.48 * (g.userData.size = motion(g.userData.size || 0, car.giant ? 1 : 0, 10))
       const ramp = rampHeight(car.d, car.x)
       const air = (car.air || ramp) + (car.hop || 0)
@@ -355,8 +409,19 @@ export async function createView(root, settings, progress, stage) {
       )
       body.rotation.x =
         0.048 * sideHop(car) * Math.sign(car.hopDir || 0) + 0.019 * hit - 0.017 * (car.boost ? 1 : 0)
+      const weightShift = menu || reduced ? 0 : clamp(-car.steer * car.v * 0.013, -0.6, 0.6)
+      const load = menu || reduced ? 0 : clamp(hit + (car.braking ? 0.22 : 0), -0.35, 1)
+      body.rotation.z += weightShift * 0.025
+      body.position.y -= 0.017 * load
       for (const ref of wheelRefs) {
         const { axis, g: wheel, front, side } = ref
+        const compression = clamp(
+          0.013 + load * 0.076 + weightShift * side * 0.049 + (front && car.braking ? 0.03 : 0),
+          0,
+          0.14,
+        )
+        axis.scale.set(1 + compression * 0.39, 1 - compression, 1)
+        axis.position.y = (front ? 0.243 : 0.282) * (1 - compression)
         axis.rotation.y = front
           ? menu
             ? -0.22
@@ -418,7 +483,7 @@ export async function createView(root, settings, progress, stage) {
       g.material.emissive.set(count > 0 ? 0xff0900 : 0x1aff6e)
       g.material.emissiveIntensity = count > 0 ? (Math.abs(i - 2) <= 3 - Math.ceil(count) ? 3 : 0) : 2.5
     })
-    track.update(time, camera, !race)
+    track.update(time, camera, !race, c.d)
     if (!pipeline) track.cull(camera)
     if (pipeline) pipeline.render({ focus: r.p, dt, menu, results, cut: changed, car: c })
     else renderer.render(scene, camera)

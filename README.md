@@ -17,19 +17,26 @@
 | Air trick | Press Space after taking off from a ramp | Tap Drift in the air |
 | Fire or defend | E or Shift | Tap or hold the item above Drift |
 | Throw backward | Q | Swipe down on the item |
+| Look behind | Hold R | Hold the mirror under Pause |
 | Pause solo or open the online race menu | Esc | Pause icon |
 
 On mobile, choose **Steering** in Settings or while paused. Buttons is the default. Press either arrow or slide between them. With Drag, touch the road and slide left or right. With Thumbstick, start anywhere in the lower-left area. The stick follows long swipes, so you can reverse direction without lifting. Lift to center. Your choice stays on this device.
 
+Adjust Drag and Thumbstick sensitivity in Settings. Drift assist widens the clean exit window. On a standard gamepad steer with the left stick, drive with RT, brake with LT, drift or trick with A, fire with B, aim back with X and look behind with Y. Vibration depends on browser and device support.
+
 Time your revs during the countdown for a launch boost. Mobile auto-acceleration works even when you skip REV.
 
-Steer into a bend and hold Drift. Keep steering to tighten the line, ease off to maintain the slide or steer against it to swing wider. The kart keeps its original drift direction when you countersteer. Watch the sparks and the three bars. Release on blue, orange or violet for progressively stronger boosts. Time a hop to clear a trap or break a seeker's line. Follow closely behind a moving kart to catch its slipstream. Orange strips accelerate the kart. Green arrows mark two faster routes per circuit. Follow AIR signs to an optional jump off the racing line on each circuit. Coconut Coast, Orbital Speedway and Sky Regatta also have a jump on the road.
+Steer into a bend and hold Drift. Keep steering to tighten the line, ease off to maintain the slide or steer against it to swing wider. The kart keeps its original drift direction when you countersteer. Watch the sparks and the three bars. Release on blue, orange or violet for progressively stronger boosts. On a real bend, watch for the gold clean exit window as you unwind the steering. Release during that window for an extra kick. Time a hop to clear a trap or break a seeker's line. Follow closely behind a moving kart to catch its slipstream. Orange strips accelerate the kart. Green arrows mark two faster routes per circuit. Follow AIR signs to an optional jump off the racing line on each circuit. Coconut Coast, Orbital Speedway and Sky Regatta also have a jump on the road.
 
 ## Race modes
 
 Each race lasts three laps. Alpine GP has a rock gallery and rolling snowballs. Neon Harbor features a rainy waterfront and lifting bridges. Coconut Coast has a waterfall, jetty and breaking waves. Wildwood winds past tree roots, rolling logs and a cave. Orbital Speedway extends jump airtime. Volcano Run drops sections of roadway into an active lava field.
 
 Quick Race and Grand Prix offer Easy, Sport and Pro. Each cup awards 15, 12, 10, 8, 6, 4, 2 and 1 points per race. The fourth race breaks ties. Resume an unfinished cup from Grand Prix. Time trials have no rivals or item pickups. Recordings sample the kart ten times a second for interpolated playback on this device.
+
+Later laps open new lines or change a hazard on every track. On Alpine GP, watch for a mountain cut after the avalanche. Look for the raised drawbridge on Neon Harbor, the manta's wake on Midnight Reef and collapsing lanes on Sky Regatta and Volcano Run. CPU drivers have different styles. Later in a cup, they focus on nearby rivals in the points table.
+
+[Compare the previous and current builds side by side](docs/track-comparison.jpg). The first three rows show the same third-lap approaches on Midnight Reef, Neon Harbor and Volcano Run in Test Drive. The last row shows a timed drift release in the Alpine GP time trial with the same inputs.
 
 ### Unlock tracks and cups
 
@@ -59,9 +66,11 @@ Ember and Reef start unlocked. The driver picker lets you preview drivers you ca
 
 Garage → Looks remembers a separate choice for each driver. Signature and Classic come with the driver. Earn two stars to wear the alternate look or three to wear Gold. In solo races, finish in the top three for two stars and win for three. In time trials and rooms with friends, complete the race challenge for two and add five drift boosts for three. Stars earned before the update count. You can preview every look before earning it. These changes do not affect handling.
 
+Open **Garage → Mastery** to see the selected driver's challenge, mastery points and next reward. Complete the challenge in one race for 65 extra points. Each driver earns their own wing, scarf, victory routine, animated trim and crown. After level 6, every 750 points adds a prestige rank. Mastery gear can be hidden and has no effect on speed, grip or item odds.
+
 Selecting a driver triggers a wave. The menu theme starts with the first interaction and fades into race music at the grid. The engine climbs in pitch with the rev meter. The race theme speeds up on the last lap. Jump cheers only play when your kart launches off a ramp, with at least seven seconds between calls. Settings has independent Music and Jump cheers options plus a master sound switch.
 
-Question marks start a randomized spin weighted by position. A full slot holds your item until use. The sixteen powers are Nitro, Shield, Pulse, Zap, Comet, Seeker, Oil slick, Mine, Grapple, Giant, Magnet, Portal, Tail guard, Frost, Ricochet and Crownshot. Seeker, Zap, Ricochet and Frost can aim in either direction. Mines and oil always drop behind you. Hold Tail guard behind the kart to defend, then release to shoot. How to play lists all effects.
+Question marks start a randomized spin weighted by position. Double pickups can stock two different powers at once. The smaller icon shows what comes next. Hold a mine, oil slick or Tail guard to trail it behind the kart, then release to deploy it. Projectiles can collide in flight. Each driver has a signature power in addition to the standard pool. Ember can burn a pursuer with Foxfire and Zippy can take flight with Wingbeat. The sixteen standard powers are Nitro, Shield, Pulse, Zap, Comet, Seeker, Oil slick, Mine, Grapple, Giant, Magnet, Portal, Tail guard, Frost, Ricochet and Crownshot. Seeker, Zap, Ricochet and Frost can aim in either direction. Mines and oil always drop behind you. Hold Tail guard behind the kart to defend, then release to shoot. How to play lists all effects.
 
 Crownshot targets the leader when fired, even a lap away. Watch the gold bar and tap Drift or Space just before impact, or use a shield or Tail guard. There’s a 14-second cooldown. A big gap also makes speed and distance items more common. Giant flattens karts, Oil sends the rear wheels sliding, and Frost traps the driver in ice.
 
@@ -74,6 +83,14 @@ Play as a guest to save progress in this browser automatically. Clearing site da
 To play on another device, choose **Sign in → Create account**, use an email and password, and enter the six-digit code from your email. Use **Forgot password?** to request a reset code. **Account** shows sync status and lets you sync immediately or sign out. Signing out keeps a copy on this browser.
 
 Drivers, XP, records, garage choices and unfinished solo cups sync across devices. When saves differ at sign-in or two devices make competing changes, compare their XP, race counts and cups before choosing which to keep. Ghost recordings, settings, racing names and friend history stay local.
+
+## Finish replays and friend challenges
+
+A tight finish triggers a skippable slow-motion replay after collecting unlocks. Reduced motion disables auto-play. Choose **Replay** on the results page to watch the finish again. Drift, comeback and hit awards appear when earned. While spectating, switch between chase, trackside and aerial views.
+
+Finish a **Time trial** and select **Share ghost**. The portable link includes the course, time, racing name and a compact racing line. Friends can open it without an account. Their personal best recording stays separate.
+
+Choose **Race friends → Race clubs** and give the group a name. Host a race, then send the room link from the lobby. Reuse the club for future sessions. Device standings count human finishes in the last 48 friend races saved on this browser, using racing names to group opponents. Use distinct, consistent names. The club page shows wins, points and records by course.
 
 ## Private rooms
 
@@ -101,6 +118,8 @@ Run the [20-second device test](https://racing.aidan-daly.com/?benchmark=1) or o
 
 ## Verify
 
+- Run `node qa/balance.mjs` for seeded simulations with finishing gaps, item use and wins by grid slot.
+- On a loopback test server, `node qa/social.mjs` checks club rounds and shared ghosts with in-memory storage. `node qa/season.cjs` exercises the UI. Set `PORTABLE=1` for device-only links. The optional database schema is in `docs/social.sql`. Leave `sharedTables` off in `src/social-config.js` until these tables and permissions are in place.
 - Run `KART_MATRIX=1 npm test` to add an eight-driver simulation at every difficulty on each course. Run `npm test` for physics, progress, cup, save migration, power-up and course tests.
 - Start the local server in test mode and run `node qa/eight.mjs`, `node qa/join.mjs` and `node qa/relay.mjs` for championships, simultaneous seats and the bot relay.
 - Install Playwright separately and set `CHROME` to the Chromium executable. Run `node qa/drive.cjs`, `node qa/crew.cjs --touch`, `node qa/cup.cjs`, and `node qa/loading.cjs`.

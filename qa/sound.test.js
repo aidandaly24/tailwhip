@@ -82,6 +82,12 @@ test('menu music hands off to revs, only ramp launches trigger cheers, mute and 
     assert(music.volume.value < 0.3)
     step(5, { boost: 1 })
     assert.equal(music.volume.value, 0.4)
+    const chassis = new Set()
+    for (let body = 0; body < 4; body++) {
+      step(5.1 + body * 0.05, { body })
+      chassis.add(played('engine')[0].playbackRate.value)
+    }
+    assert.equal(chassis.size, 4)
     step(5.6, { hop: 0.1 })
     c.stats.perfect++
     step(6, { hit: 1, hop: 0 })
@@ -99,6 +105,12 @@ test('menu music hands off to revs, only ramp launches trigger cheers, mute and 
     assert.equal(played('airtime').length, 2)
     assert(played('airtime')[1].offset > 1.4)
     assert(music.playbackRate.value > 1)
+    assert(music.volume.value > 0.4)
+    assert.equal(played('sprint').length, 1)
+    const bursts = played('boost').length
+    step(15.02, { exitPerfect: 0.52 })
+    step(15.08, { exitPerfect: 0.46 })
+    assert.equal(played('boost').length, bursts + 1)
     config.voices = false
     step(15.2)
     assert(played('airtime').at(-1).stopTime < 16)

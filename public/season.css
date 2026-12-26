@@ -1,0 +1,361 @@
+/* Second item, aiming and camera */
+.hud .touch .mirror {
+  position: fixed;
+  top: calc(var(--top) + 53px);
+  right: var(--edge);
+  width: 44px;
+  height: 44px;
+  max-width: none;
+  border: 1px solid #eee9d499;
+  border-radius: 50%;
+  background: #081123bf;
+  display: grid;
+  place-items: center;
+}
+.mirror svg {
+  stroke: currentColor;
+  stroke-linejoin: round;
+  stroke-width: 2;
+  fill: none;
+  width: 28px;
+}
+.hud.on-grid .mirror,
+.time-trial .mirror {
+  visibility: hidden;
+}
+#pocket,
+#target {
+  position: absolute;
+  pointer-events: none;
+  display: grid;
+  place-items: center;
+  color: var(--cream);
+  background: #0a1425ec;
+  border: 1px solid #ffefa9bd;
+  box-shadow: 0 3px 6px #0004;
+}
+#pocket {
+  left: calc(50% + 152px);
+  bottom: var(--bottom);
+  border-radius: 12px;
+  width: 48px;
+  height: 48px;
+}
+#pocket svg {
+  width: 94%;
+  height: 94%;
+}
+#target {
+  top: calc(var(--top) + 100px);
+  left: 50%;
+  transform: translateX(-50%) skew(-6deg);
+  font: italic 800 17px Condensed;
+  padding: 3px 10px;
+  border-bottom: 3px solid #ff5430;
+  text-transform: uppercase;
+}
+#target[hidden],
+#pocket[hidden] {
+  display: none;
+}
+#driftHud.sweet {
+  filter: drop-shadow(0 0 6px #ffdc46);
+  color: #fff191;
+}
+.special-power,
+.club-row,
+.club-head,
+.pilot-level > div,
+.club-rows li,
+.ladder li,
+.film-link {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.special-power,
+.club-row,
+.film-link,
+.mastery-open,
+.club-head button,
+.film button {
+  color: var(--cream);
+  text-transform: uppercase;
+  font: italic 800 19px/1.08 Condensed;
+  background: #152139;
+  padding: 10px 13px;
+  min-height: 44px;
+  transform: skewX(-5deg);
+  border-bottom: 3px solid var(--orange);
+}
+.special-power,
+.club-row,
+.film-link {
+  width: 100%;
+  margin: 10px 0 16px;
+  text-align: left;
+}
+.special-power svg {
+  width: 46px;
+  flex: none;
+}
+.special-power small,
+.ghost-share small,
+.pilot-level small {
+  display: block;
+  font: 600 14px/1.18 Barlow;
+  color: #d6dfef;
+  text-transform: none;
+  margin-top: 5px;
+}
+@media (pointer: coarse) {
+  #pocket {
+    bottom: calc(
+      max(23px, env(safe-area-inset-bottom)) + 1.42 * clamp(47px, min(14.8vw, 16.8dvh), 83px) + 54px
+    );
+    left: auto;
+    right: calc(max(3.7vw, env(safe-area-inset-right)) + 1.37 * clamp(47px, min(14.8vw, 16.8dvh), 83px));
+    width: 40px;
+    height: 40px;
+  }
+  .hud .touch .charged #mobile-item {
+    font-size: clamp(11px, 3.1vw, 15px);
+    max-width: 100%;
+    line-height: 1;
+  }
+}
+@media (max-height: 480px) {
+  #target {
+    top: calc(var(--top) + 50px);
+    left: 68%;
+  }
+}
+/* Club timing sheets */
+.club-head,
+.pilot-level > div {
+  justify-content: space-between;
+}
+.club-head {
+  margin: 24px 0 8px;
+}
+.club-head h3 {
+  margin: 0;
+}
+.club-head button,
+.mastery-open {
+  padding: 7px 11px;
+  background: #242f48;
+  font-size: 16px;
+}
+.club-row svg,
+.film-link svg,
+#copy-social svg {
+  width: 21px;
+  height: 21px;
+}
+.club-row b {
+  flex: 1;
+}
+.text-field,
+#social-link {
+  width: 100%;
+  color: white;
+  border: 1px solid #8892a8;
+  background: #090f21;
+  border-radius: 5px;
+  padding: 11px 12px;
+  font: 600 17px Barlow;
+}
+.text-field {
+  margin-top: 8px;
+  display: block;
+}
+.share:has(#social-link) {
+  display: flex;
+  margin: 12px 0;
+  gap: 5px;
+}
+#social-link {
+  min-width: 0;
+  text-overflow: ellipsis;
+}
+#copy-social {
+  display: flex;
+  gap: 6px;
+  align-items: center;
+  justify-content: center;
+  flex: none;
+  white-space: nowrap;
+  font: italic 800 17px Condensed;
+  text-transform: uppercase;
+  color: #121930;
+  background: var(--cream);
+  padding: 8px 11px;
+}
+.club-rows,
+.ladder {
+  list-style: none;
+  margin: 4px 0 12px;
+  padding: 0;
+}
+.club-rows li,
+.club-time,
+.ladder li {
+  padding: 10px 5px;
+  border-bottom: 1px solid #ced8ff33;
+  font: 600 16px Barlow;
+}
+.club-rows li strong,
+.ladder span {
+  flex: 1;
+  overflow-wrap: anywhere;
+}
+.club-rows li span,
+.ladder li em,
+.club-time small {
+  color: #b6c7e6;
+}
+.club-time {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  gap: 2px 12px;
+}
+.club-time :nth-child(even) {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+.club-rows li.mine,
+.earned-part b,
+.ladder li.earned-part em,
+.ghost-target strong {
+  color: #ffcc57;
+}
+.ghost-share,
+.ghost-target {
+  padding: 12px;
+  background: #161f34;
+  margin: 10px 0;
+  text-align: center;
+}
+.ghost-target strong {
+  display: block;
+  font: italic 800 50px Condensed;
+}
+.pilot-level {
+  margin: 14px 0;
+  padding: 12px 0;
+  border-top: 1px solid #e4edff33;
+}
+.pilot-level b {
+  font: italic 800 21px Condensed;
+  text-transform: uppercase;
+  color: var(--driver);
+}
+.pilot-level span {
+  font: 600 15px Barlow;
+}
+.pilot-level i,
+.pilot-level i em {
+  display: block;
+  height: 7px;
+  background: #ffffff24;
+  transform: skewX(-10deg);
+  margin: 6px 0;
+}
+.pilot-level i em {
+  background: var(--driver);
+}
+.build .mastery-open {
+  position: absolute;
+  right: 10px;
+  top: 0;
+  min-height: 34px;
+}
+.watch [data-action='lens'] {
+  color: #ffd569;
+}
+.film {
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  padding: var(--top) var(--edge);
+  background: linear-gradient(#070a18bf, transparent 25%, transparent 80%, #040815bb);
+  color: var(--cream);
+  text-shadow: 0 2px 5px #0006;
+}
+.film small,
+.honors small {
+  font: 600 12px Barlow;
+  letter-spacing: 0.08em;
+  color: #ffd066;
+  text-transform: uppercase;
+}
+.film b {
+  display: block;
+  text-transform: uppercase;
+  font: italic 800 clamp(30px, 5vw, 56px)/1 Condensed;
+}
+.film button {
+  pointer-events: auto;
+  padding: 10px 18px;
+}
+.film i {
+  position: absolute;
+  left: 0;
+  bottom: 0;
+  width: 100%;
+  height: 5px;
+  background: var(--orange);
+  transform-origin: left;
+}
+.film-link {
+  justify-content: center;
+}
+.honors {
+  display: flex;
+  gap: 3px;
+  margin: 10px 0 18px;
+}
+.honors div {
+  flex: 1;
+  padding: 9px 3px;
+  text-align: center;
+  background: #141e33;
+  border-top: 2px solid #ffc060;
+}
+.honors small {
+  font-size: clamp(10px, 2.6vw, 12px);
+  letter-spacing: 0;
+}
+.honors b {
+  display: block;
+  font: italic 800 20px Condensed;
+  text-transform: uppercase;
+  overflow-wrap: anywhere;
+}
+.honors em {
+  font: 600 14px Barlow;
+  color: #b8c8e0;
+}
+#target {
+  display: flex;
+  gap: 5px;
+}
+#target::before {
+  content: '';
+  display: block;
+  width: 0;
+  height: 0;
+  border: 5px solid transparent;
+  border-top: 0;
+  border-bottom: 8px solid #ffc44d;
+}
+#target.aim-rear::before {
+  transform: rotate(180deg);
+}
+.hud #driftHud.sweet #driftBands i {
+  --hue: #ffd938;
+}

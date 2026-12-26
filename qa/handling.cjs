@@ -51,7 +51,7 @@ const assert = require('node:assert/strict')
     await page.evaluate(() => {
       qa.start('trial')
       qa.step(5.99, 0)
-      Object.assign(qa.cars[0], { d: 0, x: 0, v: 34, heading: 0, slide: 0 })
+      Object.assign(qa.cars[0], { d: 705, x: 0, v: 34, heading: 0, slide: 0 })
     })
     await step(0)
     await screen('entry')

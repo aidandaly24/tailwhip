@@ -62,6 +62,23 @@ const packet = (i, done = 0) => [
   13.63,
   1.64,
   128,
+  // Reserve, held mine, signature, shot clash, hit marker and race stats.
+  26,
+  3,
+  7,
+  0.7,
+  0.23,
+  42,
+  -1.5,
+  128,
+  12,
+  13,
+  0.22,
+  2,
+  11,
+  6,
+  4,
+  1,
 ]
 const botFrames = (grid, complete = false) =>
   grid.filter((k) => k.bot).map(({ slot }) => ({ slot, state: packet(slot, complete ? 103 + slot : 0) }))

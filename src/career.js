@@ -1,3 +1,4 @@
+import { awardMastery } from './mastery.js'
 export const crew = [
   ['Ember', 'Fox', 0],
   ['Reef', 'Shark', 0],
@@ -169,6 +170,8 @@ export function profile(data = {}) {
   const legacyTracks = previousUnlocks(data)
   return {
     ...(legacyTracks ? { legacyTracks } : {}),
+    mastery: array(data?.mastery, 10, 9999999),
+    hiddenGear: n(data?.hiddenGear, 1023),
     xp: n(data?.xp),
     races: n(data?.races),
     stars: array(data?.stars, 10, 3),
@@ -211,6 +214,7 @@ export function settle(before, car, rank, online, job = challenge(before), optio
   const next = profile(before)
   // This flag only travels in live race state. profile() never trusts it from a save.
   if (before.testDrive) next.testDrive = true
+  const mastery = awardMastery(next, car, rank)
   const count = { ...car.stats, finishes: 1 }
   const complete = count[job.key] >= job.target
   const stars =
@@ -256,6 +260,7 @@ export function settle(before, car, rank, online, job = challenge(before), optio
   const styles = [2, 3].filter((i) => before.stars[car.character] < i && next.stars[car.character] >= i)
   return {
     styles,
+    mastery,
     driver: car.character,
     next,
     gain,

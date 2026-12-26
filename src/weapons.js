@@ -107,7 +107,13 @@ function shapes() {
   const magnet = group()
   for (const s of [-1, 1]) torus(magnet, s > 0 ? pink : teal, 0, 0, 0, 0.32, 0.055, (s * pi) / 3, 0, 18)
   sphere(magnet, white, 0, 0, 0, 0.151, 0.151, 0.151, 10)
-  const models = [missile, oil, mine, disc, drone, portal, snow, magnet]
+  // A hanging canister keeps a held slick legible before it hits the asphalt.
+  const can = group()
+  rod(can, violet, 0.28, [0, -0.31, 0], [0, 0.23, 0], 12)
+  for (const y of [-0.26, 0.18]) torus(can, pink, 0, y, 0, 0.282, 0.033, 0, pi / 2, 14)
+  rod(can, dark, 0.15, [0, 0.24, 0], [0, 0.36, 0], 12)
+  sphere(can, white, 0, -0.05, 0.276, 0.083, 0.106, 0.035, 8)
+  const models = [missile, oil, mine, disc, drone, portal, snow, magnet, can]
   for (const g of models) {
     combine(g)
     for (const o of g.children) o.castShadow = o.receiveShadow = false
@@ -126,41 +132,100 @@ export function weapons(scene) {
   const slots = Array.from({ length: 8 }, () => {
     const container = group()
     const all = models.map((m) => m.clone())
+    const trailer = group()
+    // Separate drawables allow deployment while a projectile is still live.
+    const cargo = [models[4].clone(), models[2].clone(), models[8].clone()]
+    const arm = surface(0x242d4b, 0.32, 0.6)
+    rod(trailer, arm, 0.037, [0, 0.11, -0.91], [0, 0, 0], 6)
+    trailer.add(...cargo)
+
     const coords = new T.BufferAttribute(new Float32Array((count + 1) * 3), 3)
     const geometry = new T.BufferGeometry()
     geometry.setAttribute('position', coords)
     const cable = new T.Line(geometry, wire)
     cable.frustumCulled = false
-    container.add(...all, cable)
+    container.add(...all, cable, trailer)
     container.visible = false
     scene.add(container)
-    return { container, all, coords, cable }
+    return { container, all, coords, cable, trailer, cargo }
   })
+  const reduced = typeof matchMedia !== 'undefined' && matchMedia('(prefers-reduced-motion:reduce)').matches
+  // Tracking chevrons sit above the chosen racer. Their depth is tested so
+  // they vanish behind hills or barriers rather than pointing through them.
+  const target = group(),
+    outline = luminous(0.022, 0.018, 0.05),
+    gold = luminous(3.8, 1.13, 0.08)
+  for (const side of [-1, 1]) {
+    box(target, outline, 0.132 * side, 0.043, 0, 0.422, 0.17, 0.032, 0, 0, 0, side * 0.62)
+    box(target, gold, 0.132 * side, 0.043, 0, 0.34, 0.086, 0.05, 0, 0, 0, side * 0.62)
+  }
+  combine(target)
+  target.visible = false
+  scene.add(target)
+  // Shared spark buffer for missile interceptions; zero draws when idle.
+  const debris = new T.InstancedMesh(new T.OctahedronGeometry(1), luminous(4.3, 1.98, 0.34), 112)
+  const piece = new T.Object3D()
+  debris.frustumCulled = false
+  debris.visible = false
+  debris.count = 0
+  scene.add(debris)
   return (cars, time) => {
     const d = cars?.[0]?.d ?? 0
+    debris.count = 0
+    target.visible = false
     for (let i = 0; i < slots.length; i++) {
       const c = cars?.[i],
-        { container, all, coords, cable } = slots[i]
+        { container, all, coords, cable, trailer, cargo } = slots[i]
       container.visible = false
       if (!c || c.done || c.offline) continue
-      const shot = c.guard ? 5 : shotModel(c.shot)
+      const gap = ((c.d - d + 4.5 * L) % L) - 0.5 * L
+      if (i > 0 && cars[0].lockSlot === (c.slot ?? c.i) && Math.abs(gap) < 76) {
+        const h = c.giant ? 3.83 : 2.68
+        const pos = road(c.d, c.x, h + c.air + c.hop + (reduced ? 0 : 0.073 * Math.sin(time * 10)))
+        target.visible = true
+        target.position.copy(pos.p)
+        target.rotation.y = pos.yaw
+        target.scale.setScalar(1 + Math.abs(gap) * 0.041)
+      }
+      if (c.clash && Math.abs(((c.clashD - d + 4.5 * L) % L) - 0.5 * L) < 120) {
+        const q = 1 - Math.min(1, c.clash / 0.47),
+          pos = road(c.clashD, c.clashX, 0.59)
+        const r = reduced ? 0.47 : 0.29 + 1.23 * q
+        for (let j = 0; j < 14; j++) {
+          const a = (j * 2 * pi) / 14
+          piece.position.copy(pos.p)
+          piece.position.x += Math.cos(a) * r
+          piece.position.y += 0.49 * r * Math.sin(j * 7) - q * q * 0.4
+          piece.position.z += Math.sin(a) * r
+          piece.rotation.set(0, pi / 2 - a, 0)
+          piece.scale.set(0.087, 0.087, 0.47).multiplyScalar(1 - q)
+          piece.updateMatrix()
+          debris.setMatrixAt(debris.count++, piece.matrix)
+        }
+      }
+      const shot = shotModel(c.shot)
       const steal = c.effect === 6 && c.castTime > 1.01
-      if (!shot && !c.tether && !c.blink && !c.iced && !steal) continue
+      if (!shot && !c.guard && !c.tether && !c.blink && !c.iced && !steal) continue
       for (const model of all) model.visible = false
-      cable.visible = false
+      cable.visible = trailer.visible = false
+      if (c.guard && Math.abs(gap) < 125) {
+        const held = road(c.d - 2.28, c.x, 0.62 + c.air + c.hop + (reduced ? 0 : 0.061 * Math.sin(time * 9)))
+        trailer.position.copy(held.p)
+        trailer.rotation.set(held.pitch, held.yaw, reduced ? 0 : 0.12 * Math.cos(time * 7.4), 'YXZ')
+        const index = c.trail === 2 ? 2 : c.trail === 3 ? 1 : 0
+        cargo.forEach((g, indexOf) => {
+          g.visible = index === indexOf
+        })
+        cargo[index].rotation.y = reduced ? 0 : time * 2.52
+        trailer.visible = container.visible = true
+      }
       const [missile, oil, mine, disc, drone, portal, snow, magnet] = all
       if (Number.isInteger(shot) && shot > 0 && shot <= 5) {
-        const localD = c.guard ? c.d - 1.82 : c.shotD
+        const localD = c.shotD
         const dist = ((localD - d + L * 4.5) % L) - L * 0.5
         if (dist > -175 && dist < 175) {
-          const h = c.guard
-            ? 0.85 + c.air
-            : shot === 2 || shot === 3
-              ? 0.047
-              : shot === 1
-                ? 0.97
-                : 0.67 + Math.sin(time * 7) * 0.086
-          const p = road(localD, c.guard ? c.x : c.shotX, h),
+          const h = shot === 2 || shot === 3 ? 0.047 : shot === 1 ? 0.97 : 0.67 + Math.sin(time * 7) * 0.086
+          const p = road(localD, c.shotX, h),
             g = all[shot - 1]
           g.position.copy(p.p)
           g.rotation.set(p.pitch, p.yaw, 0, 'YXZ')
@@ -219,5 +284,7 @@ export function weapons(scene) {
         }
       }
     }
+    debris.visible = debris.count > 0
+    if (debris.visible) debris.instanceMatrix.needsUpdate = true
   }
 }

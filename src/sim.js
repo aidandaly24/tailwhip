@@ -1,5 +1,7 @@
+import {sectorStep,sectorLine} from './dynamics.js'
+import { tactics } from './rivals.js'
 import { gridLane } from './start.js'
-import { duration, drawItem, powerTick, strike, crush, crownBusy } from './items.js'
+import { pickup, powerTick, strike, crush } from './items.js'
 import {
   road,
   L,
@@ -9,7 +11,6 @@ import {
   ramps,
   hazards,
   hazardAt,
-  shortcuts,
   jumpWidth,
   limits,
   wetness,
@@ -61,6 +62,37 @@ export function driver(i, color = i, grid = i) {
     startGrade: 0,
     launched: false,
     driftExit: 0,
+    exitPerfect: 0,
+    exitWindow: 0,
+    apex: 0,
+    cornerIntent: 0,
+    cornerWork: 0,
+    straightTime: 0,
+    driftAge: 0,
+    exitOpen: false,
+    rival: null,
+    duel: null,
+    duelUntil: 0,
+    moveLine: 0,
+    moveUntil: 0,
+    nextMove: 0,
+    fireBy: 0,
+    aimingItem: null,
+    reserveLoot: 0,
+    trail: 0,
+    signatureID: 0,
+    signatureTime: 0,
+    clash: 0,
+    clashD: 0,
+    clashX: 0,
+    clashVictim: 0,
+    clashShot: 0,
+    shotId: 0,
+    confirm: 0,
+    shotTarget: 0,
+    reserve: null,
+    pendingReserve: null,
+    lockSlot: -1,
     steer: 0,
     heading: 0,
     yaw: 0,
@@ -129,6 +161,7 @@ export function driver(i, color = i, grid = i) {
       hits: 0,
       shortcuts: 0,
       perfect: 0,
+      clean: 0,
     },
     cool: 0,
     lap: 0,
@@ -148,50 +181,44 @@ export function order(a, b) {
 
 // Look through the next apex. Feed the same steering and throttle inputs as a human;
 // bots get no extra speed cap or hidden teleport when they are behind.
-export function cpu(c, leader, level = 1) {
-  const k = c.slot ?? c.i
-  const t = c.d / L,
-    gap = clamp((leader - c.d) / 60, -1, 1)
+export function cpu(c, leader, level = 1, cars = []) {
+  // Pace against nearby race progress using equal rules for every seat.
+  let progress = 0,
+    active = 0
+  for (const o of cars)
+    if (!o.done && !o.offline) {
+      progress += o.d
+      active++
+    }
+  const gap = clamp(((active ? progress / active : leader) - c.d) / 62, -1, 1)
   const preview = bend(c.d + c.v * 0.29, 16),
     corner = bend(c.d + c.v * 0.65, 24)
-  const error = (2 - level) * 0.39 * Math.sin(t * 63 + k)
-  let line = 2.3 * Math.sin(k * 4.2 + t * 21) + 0.72 * Math.sin(t * 40 + k) + error
-  const nextPad = pads.find((p) => mod(p.d - c.d, L) < 42)
-  if (nextPad && k % 3 !== 2) line = nextPad.x
-  const jump = ramps.find((r) => mod(r.d - c.d, L) < (r.side ? 49 : 32))
-  if (jump && k % 3 === 0 && jump.w < 10) line = jump.x
-  const norm = mod(c.d, L)
-  if (level === 2 && k % 3 === 1) {
-    const route = shortcuts.find((s) => norm > s.start - 18 && norm < s.end - 26)
-    if (route) line = route.side * (norm < route.start + 4 ? 4.5 : 9)
-  }
+  const tacticsNow = tactics(c, cars, level, preview, corner)
+  const { style, mistake, evade, use, rear, drift } = tacticsNow
+  let line = tacticsNow.line
   const hazard = hazards.find((h) => mod(h.d - c.d, L) < 38)
   if (hazard && Math.abs(line) < 7) {
     const p = hazardAt(hazard, c.elapsed + mod(hazard.d - c.d, L) / Math.max(c.v, 9))
     if (p.active && Math.abs(p.x - line) < p.w * 0.5 + 1.2) line = p.x > 0 ? -3.05 : 3.05
   }
+  // The racing line and braking point vary by character, never by grid slot.
   const desired =
-    ([29, 35, 41][level] - 0.33 * k) * (1 - Math.min(0.31, Math.abs(corner) * 5.65)) + gap * 2.12
+    [28.4, 34.65, 40.8][level] * (1 - Math.min(0.32, Math.abs(corner) * (5.68 - style.attack * 0.85))) +
+    gap * 1.69 -
+    mistake * (4.5 - level)
+  line=sectorLine(c,line)
   const turn = clamp((line - c.x) * 0.237 - c.heading * 1.25 - c.slide * 0.019 + preview * c.v * 0.59, -1, 1)
-  const evade =
-    c.incoming > 0 &&
-    c.incoming < 0.37 &&
-    c.incoming > 0.24 &&
-    !c.heldDrift &&
-    !c.slideCool &&
-    level > 0 &&
-    !c.rail &&
-    c.v > 9
   return {
     ai: true,
     evade,
     gas: c.v < desired || !!c.rail,
-    brake: c.v > desired + 3.5,
+    brake: c.v > desired + 2.47 + style.attack * 1.98,
     steer: c.rail ? -c.rail : evade ? (c.x > 0 ? -1 : 1) : turn,
-    use:
-      c.guard > 3.5 || (!!c.item && !c.wait && !c.stun && (c.item !== 'nitro' || Math.abs(corner) < 0.022)),
-    drift: evade || (!c.air && Math.abs(preview) > 0.017 && k % 3 !== 2 && level > 0),
-    trick: c.flight > 0.155 && k % 4 <= level + 1,
+    use,
+    rear,
+    drift: evade || drift,
+    trick:
+      c.flight > 0.21 - 0.11 * style.jump && (style.jump > 0.7 || level > 0 || (c.lap + courseId) % 2 === 0),
   }
 }
 
@@ -268,23 +295,60 @@ function drifting(c, keys, dt, notify) {
     c.v > 10 &&
     (Math.abs(c.steer) > 0.12 || !!c.drift)
   if (drifting) {
-    if (!c.drift) c.driftDir = Math.sign(c.steer)
-    // Start with a steering input, then let the player feather the wheel.
-    // Holding a committed line keeps banking a slower charge in neutral.
-    const effort = Math.min(1, Math.abs(c.steer) * 5.6)
-    const charge = keys.ai ? (Math.abs(c.steer) > 0.125 ? 1 : 0) : 0.62 + 0.38 * effort
-    c.drift = Math.min(3, c.drift + dt * charge * (c.character === 8 ? 1.16 : 1))
+    if (!c.driftDir || !c.drift) {
+      c.driftDir = Math.sign(c.steer)
+      c.apex = c.cornerIntent = c.cornerWork = c.driftAge = c.straightTime = c.exitWindow = 0
+      c.exitOpen = false
+    }
+    c.driftAge += dt
+    // Steering at entry commits a direction. Countersteer can widen the arc,
+    // but neutral on a straight must never bank a high-level boost.
+    const arc = c.driftDir * bend(c.d, 16)
+    const future = c.driftDir * bend(c.d + c.v * 0.27, 16)
+    const work = clamp((arc - 0.0036) * 117, 0, 1)
+    const effort = clamp((Math.abs(c.steer) - 0.065) * 5.95, 0, 1)
+    const speed = clamp((c.v - 10) / 15, 0.34, 1)
+    const onLine = clamp(1 - Math.max(0, Math.abs(c.x) - 4.75) * 0.22, 0.62, 1)
+    c.apex = Math.max(c.apex, arc)
+    c.cornerIntent = Math.min(1, c.cornerIntent + dt * effort * 3.4)
+    c.cornerWork += dt * work * (0.44 * c.cornerIntent + 0.56 * effort)
+    c.straightTime = work > 0.1 || effort > 0.15 ? 0 : c.straightTime + dt
+    // A deliberately held lateral slide can earn blue. Higher tiers require
+    // genuine curved distance, at speed, in the chosen direction.
+    const charge =
+      (0.93 * effort + work * (0.45 * c.cornerIntent + 0.045 * effort)) * (0.72 + 0.28 * speed) * onLine
+    const limit = driftBands[0] + 0.08 + 1.85 * c.cornerWork
+    c.drift = Math.min(3, limit, c.drift + dt * charge * (c.character === 8 ? 1.16 : 1))
+    if (c.straightTime > 0.36) c.drift = Math.max(0.001, c.drift - 0.42 * dt)
     c.tier = c.drift >= driftBands[2] ? 3 : c.drift >= driftBands[1] ? 2 : c.drift >= driftBands[0] ? 1 : 0
+    // Open one short release window as the corner unwinds past its apex.
+    if (
+      !c.exitOpen &&
+      c.tier &&
+      c.cornerWork > 0.23 &&
+      c.apex > 0.009 &&
+      future < c.apex * 0.59 &&
+      future < arc
+    ) {
+      c.exitOpen = true
+      c.exitWindow = keys.driftAssist ? 0.49 : 0.36
+    }
     c.driftExit = 0
   } else if (c.drift || c.driftDir) {
     if (c.tier && !c.hit && !c.rail && !c.stun && !c.air && !keys.drift) {
       if (!keys.ai) c.driftExit = 0.24
-      c.boost = Math.max(c.boost, [0, 0.66, 1.24, 2.18][c.tier])
+      const clean = c.exitWindow > 0 && !c.iced && !c.wallLoad
+      if (clean) {
+        c.exitPerfect = 0.55
+        c.stats.clean++
+        c.v = Math.min(49, c.v + 2.7)
+      }
+      c.boost = Math.max(c.boost, [0, 0.66, 1.24, 2.18][c.tier] + (clean ? 0.37 : 0))
       c.stats.slides++
       if (c.tier === 3) c.stats.perfect++
-      notify(['', 'Drift boost', 'Super drift', 'Perfect drift!'][c.tier])
+      notify(clean ? 'Clean exit!' : ['', 'Drift boost', 'Super drift', 'Perfect drift!'][c.tier])
     }
-    c.drift = c.tier = c.driftDir = 0
+    c.exitWindow = c.driftAge = c.drift = c.tier = c.driftDir = 0
   }
   return drifting
 }
@@ -350,7 +414,7 @@ function barrier(c, steer, dt, notify) {
       c.wallLoad += 0.54 + 0.16 * severity
       c.v *= 0.947 - 0.42 * severity ** 1.35
       if (severity > 0.24) {
-        c.boost = c.drift = c.driftDir = c.tier = 0
+        c.exitWindow = c.boost = c.drift = c.driftDir = c.tier = 0
         c.hit = 0.09 + 0.16 * severity
         notify('Barrier')
       }
@@ -378,16 +442,11 @@ function barrier(c, steer, dt, notify) {
 function events(c, last, elapsed, notify, cars) {
   const distance = c.d - last
   if (distance <= 0) return
-  if (!c.trial && !c.item && !c.roll) {
+  sectorStep(c,last,elapsed,notify,strike)
+  if (!c.trial && !c.roll && !c.reserve) {
     for (const g of gates) {
       if (mod(g.d - last, L) >= distance || Math.abs(g.x - c.x) >= 1.57) continue
-      const isolated =
-        cars.some((o) => !o.done && !o.offline && o.d > c.d + 50) &&
-        !cars.some((o) => !o.done && !o.offline && o.d > c.d && o.d <= c.d + 50)
-      c.pending = drawItem(c, cars)
-      c.chaseMisses = isolated && !crownBusy(cars) ? c.chaseMisses + 1 : 0
-      c.roll = duration
-      c.stats.pickups++
+      pickup(c, cars, g)
       break
     }
   }
@@ -433,7 +492,18 @@ export function advance(c, keys, dt, elapsed, notify = silent, cars = [c]) {
     specSheet = spec(c)
   c.braking = !!keys.brake
   c.elapsed = elapsed
-  for (const k of ['cool', 'hit', 'boost', 'sling', 'slideCool', 'landed', 'settle', 'driftExit'])
+  for (const k of [
+    'cool',
+    'hit',
+    'boost',
+    'sling',
+    'slideCool',
+    'landed',
+    'settle',
+    'driftExit',
+    'exitPerfect',
+    'exitWindow',
+  ])
     if (c[k]) c[k] = Math.max(0, c[k] - dt)
   powerTick(c, keys, dt, cars, notify)
   aerial(c, keys, dt, notify)
@@ -493,10 +563,17 @@ export function advance(c, keys, dt, elapsed, notify = silent, cars = [c]) {
     // Steering tightens or widens the arc instead of flipping the rear end.
     const dir = c.driftDir
     const turn = dir * c.steer
-    const across = dir * (0.51 + turn * (turn > 0 ? 3.03 : 3.29))
+    const across = dir * (0.49 + turn * (turn > 0 ? 3.1 : 3.62))
     const wash = clamp(throttle * c.v * 0.044, -3.1, 3.1)
-    const target = (across - wash) / Math.max(31, c.v)
-    c.heading = ease(c.heading, target, turn < 0 ? 18 : 10, dt)
+    let lateral = across - wash
+    if (keys.driftAssist) {
+      // Damp only the outward component approaching a rail. Use the actual
+      // opening so players can still choose a side jump or shortcut.
+      const clearance = lateral > 0 ? hi - c.x : c.x - lo
+      lateral *= clamp((clearance - 0.26) / 2.1, -0.25, 1)
+    }
+    const target = lateral / Math.max(31, c.v)
+    c.heading = ease(c.heading, target, turn < 0 ? 20 : 10, dt)
   } else {
     const rotational = desired * (1 - (0.64 * c.driftExit) / 0.24) - throttle * (1 - assist)
     const response = sliding ? 6.1 + 6 * counter : 9 + 4 * counter + 5 * (1 - Math.abs(input))
@@ -517,8 +594,10 @@ export function advance(c, keys, dt, elapsed, notify = silent, cars = [c]) {
   }
   c.slide = ease(c.slide, targetSlide, grip * traction, dt - flight)
   c.x += c.slide * (dt - flight)
-  const slipAngle = controlled ? 0.345 * c.driftDir + 0.108 * c.steer : 0.2 * c.driftDir + 0.08 * c.steer
-  const angle = (sliding ? slipAngle * Math.min(1, c.drift / 0.24) : 0) + c.heading
+  const slipAngle = controlled
+    ? (0.379 + 0.019 * c.tier) * c.driftDir + 0.121 * c.steer
+    : 0.237 * c.driftDir + 0.087 * c.steer
+  const angle = (sliding ? slipAngle * Math.min(1, c.driftAge / 0.24) : 0) + c.heading
   c.yaw = ease(c.yaw, clamp(angle, -0.91, 0.91), 12, dt)
   barrier(c, steer, dt, notify)
   const verge = Math.abs(c.x) > 6.58 && jumpWidth(c.d, Math.sign(c.x)) > 0

@@ -1,6 +1,6 @@
 const { chromium } = require('playwright')
 const assert = require('node:assert/strict')
-const base = process.env.URL || 'http://localhost:4173'
+const base = process.env.URL || 'http://localhost:' + (process.env.QA_PORT || 4173)
 ;(async () => {
   const b = await chromium.launch({
     proxy:
@@ -32,15 +32,23 @@ const base = process.env.URL || 'http://localhost:4173'
       return p
     }
     let press = (p, btn) => p.locator('[data-action="' + btn + '"]').click()
-    const a = await open(base + '/')
+    const portable = process.argv.includes('--portable')
+    const a = await open(base + (portable ? '/?portable' : '/'))
     await press(a, 'garage')
     await press(a, 'look-1')
     await press(a, 'home')
     await press(a, 'friends')
+    if (portable) {
+      await press(a, 'clubs')
+      await a.fill('#club-title', 'Night Drivers')
+      await press(a, 'clubnew')
+      await press(a, 'clubhost')
+    }
     await a.locator('#room-name').fill('Skipper')
     await press(a, 'hostroom')
     const link = await a.locator('#link').inputValue()
     console.log('created room')
+    if (portable) assert.match(link, /&team=[a-f0-9]{32}/)
     const g = await open(link)
     await g.locator('#room-name').fill('SeaFox')
     await press(g, 'driver-1')
@@ -66,12 +74,19 @@ const base = process.env.URL || 'http://localhost:4173'
       })
       console.log('Spectating after an early finish')
       const current = await a.locator('.watch b').textContent()
+      await press(a, 'lens')
+      await a.evaluate(() => qa.render(0.03))
+      assert.match(await a.locator('[data-action=lens]').innerText(), /trackside/i)
+      await press(a, 'lens')
+      await a.evaluate(() => qa.render(0.03))
+      assert.match(await a.locator('[data-action=lens]').innerText(), /aerial/i)
       await press(a, 'watch-next')
       assert.notEqual(await a.locator('.watch b').textContent(), current)
       await press(a, 'standings')
       assert.equal(await a.evaluate(() => qa.mode), 'results')
       console.log('Switched watch target. Starting rematch.')
       while (await a.locator('.reveal').count()) await press(a, 'collect')
+      if (await a.locator('.film').count()) await press(a, 'film-stop')
       await press(a, 'rematch')
       await Promise.all(
         [a, g].map((p) => p.waitForFunction(() => qa.mode === 'race' && qa.net.log.length === 1)),
@@ -211,15 +226,40 @@ const base = process.env.URL || 'http://localhost:4173'
         qa.cars[0].lap = 2
         qa.tick(0.1)
       })
-    for (let p of [a, g])
-      await p.waitForFunction(() => {
-        qa.tick(0.1)
-        return qa.mode === 'results'
-      })
+    // The QA clock is paused. Both pages must keep ticking until the
+    // last driver crosses and the other page exits spectator mode.
+    await Promise.all(
+      [a, g].map((p) =>
+        p.waitForFunction(
+          () => {
+            qa.tick(0.1)
+            return qa.mode === 'results'
+          },
+          null,
+          { timeout: 12000 },
+        ),
+      ),
+    ).catch(async (e) => {
+      console.log('Finish timeout', JSON.stringify(await states()))
+      throw e
+    })
     for (let p of [a, g]) await p.waitForFunction(() => qa.cars.every((c) => c.done))
     console.log('both finished')
+    if (portable) {
+      for (const p of [a, g])
+        await p.waitForFunction(
+          () => {
+            const r = JSON.parse(localStorage.getItem('apexCareerV1')).history[0]
+            return r?.team && r.entries.length === 2
+          },
+          null,
+          { timeout: 6000 },
+        )
+      console.log('Device club results saved by both racers')
+    }
     for (const p of [a, g]) assert.equal(await p.evaluate(() => qa.career.races), 1)
     while (await a.locator('.reveal').count()) await press(a, 'collect')
+    if (await a.locator('.film').count()) await press(a, 'film-stop')
     assert.equal(await a.locator('.scores .own strong').textContent(), 'Skipper')
     assert.match(await a.locator('.scores').textContent(), /SeaFox/)
     await a.setViewportSize({ width: 393, height: 690 })

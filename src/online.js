@@ -1,7 +1,7 @@
 import { standings, roomOrder } from './scores.js'
 import { courses } from './courses.js'
 import { prizes, trackOrder } from './career.js'
-import { netFields, reel, strike, shotSpeed, markLeader, crownHit } from './items.js'
+import { netFields, deck, resolveClashes, strike, shotSpeed, markLeader, crownHit } from './items.js'
 import { crew } from './career.js'
 import { btn, panel, icon, face, safeName } from './ui.js'
 import { driver, clock, palette, ease } from './sim.js'
@@ -192,13 +192,17 @@ function pack(c) {
     c.effect,
     c.mask,
     c.castTime,
-    ...netFields.map((k) => (k === 'loot' ? reel.indexOf(c.item) + 1 : Number(c[k]) || 0)),
+    ...netFields.map((k) => (k === 'loot' ? deck.indexOf(c.item) + 1 : Number(c[k]) || 0)),
+    ...['slides', 'hits', 'tricks', 'clean'].map((k) => Math.min(1000, c.stats[k] || 0)),
   ].map(fmt)
 }
 export class Online {
   constructor(join, color, events, character = 0, opts = {}) {
     this.room = join || uid()
     this.url = location.origin + location.pathname + '?room=' + this.room
+    this.club = opts.club
+    this.member = opts.member
+    if (this.club) this.url += '&club=' + this.club
     this.token = uid()
     this.slot = null
     this.color = color
@@ -207,6 +211,10 @@ export class Online {
     this.fill = opts.fill !== false
     this.kit = ['outfit', 'body', 'wheels', 'exhaust'].map((k) => opts[k] || 0)
     if (opts.looks?.[character]) this.kit.push(opts.looks[character])
+    if (opts.gear > 1) {
+      this.kit[4] ??= 0
+      this.kit.push(opts.gear)
+    }
     this.name = opts.nickname || ''
     this.course = this.vote
     this.log = []
@@ -350,7 +358,20 @@ export class Online {
       netFields.forEach((k, i) => {
         c[k] = c.sample.state[14 + i] || 0
       })
-      for (const key of ['mark', 'crownCooldown', 'reactionTime', 'immune', 'iced', 'giant', 'guard'])
+      for (const [i, k] of ['slides', 'hits', 'tricks', 'clean'].entries())
+        c.stats[k] = c.sample.state[48 + i] || 0
+      for (const key of [
+        'signatureTime',
+        'clash',
+        'confirm',
+        'mark',
+        'crownCooldown',
+        'reactionTime',
+        'immune',
+        'iced',
+        'giant',
+        'guard',
+      ])
         c[key] = Math.max(0, c[key] - age)
       if (!c.reactionTime) c.reaction = 0
       if (c.shot) c.shotD += (shotSpeed[c.shot] || 0) * Math.min(0.16, age)
@@ -364,6 +385,7 @@ export class Online {
       c.boost = boost
       c.steer = steer
     }
+    resolveClashes(this.cars)
   }
   async pump() {
     if (this.busy || this.stopped) return
@@ -379,6 +401,8 @@ export class Online {
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           op,
+          club: this.club,
+          member: this.member,
           expected: op === 'start' ? this.expected : undefined,
           room: this.room,
           token: this.token,
@@ -470,6 +494,7 @@ export class Online {
             wheels: kit[2] || 0,
             exhaust: kit[3] || 0,
             look: kit[4] || 0,
+            gear: kit[5] || 1,
           })
           p.character = character
           const gridIndex = r.grid.findIndex((g) => g.slot === slot)
