@@ -3,6 +3,40 @@ import assert from 'node:assert/strict'
 import { animatePilot, pilot } from '../src/animation.js'
 import { driver } from '../src/sim.js'
 import { crew } from '../src/career.js'
+import { deck } from '../src/items.js'
+
+test('rear throws, blocks and linked exits use one glove and can be sampled on a paused frame', () => {
+  const rig = pilot(),
+    m = rig.userData
+  const poses = new Set()
+  for (const { id, name } of crew) {
+    const car = driver(0)
+    const set = (props, reduced = false) => {
+      animatePilot(rig, { ...car, ...props }, id, 0, 3, 0, false, -1, 4, false, 0, false, true, reduced)
+      return m.arms.map((a) => a.target.clone()).sort((a, b) => b.y - a.y)
+    }
+    const missile = deck.indexOf('missile') + 1
+    const [back, holding] = set({ gesture: -missile, gestureTime: 0.365 })
+    assert(back.z > 0.26 && holding.z < -0.34 && Math.abs(m.head.rotation.y) > 1.1, name)
+    const [forward] = set({ gesture: missile, gestureTime: 0.365 })
+    assert(forward.z < -0.43, name)
+    const [raised, wheel] = set({ parry: 0.36, boost: 0.6 })
+    assert(raised.y > 0.9 && wheel.y === 0.756 && m.joy > 0.95, name)
+    poses.add(
+      raised
+        .toArray()
+        .map((n) => n.toFixed(3))
+        .join(','),
+    )
+    assert(set({ chain: 2, exitPerfect: 0.275 })[0].y > 0.9, name)
+    assert(set({ parry: 0.36 }, true).every((p) => p.y === 0.756))
+    assert(
+      set({}).every((p) => p.y === 0.756 && p.z === -0.358),
+      name,
+    )
+  }
+  assert.equal(poses.size, 10)
+})
 
 test('eyes lead a rival, widen on a loss, cheer on a pass and recover from an impact', () => {
   const rig = pilot(),

@@ -1,4 +1,5 @@
 import { L, courseId, shortcuts, ramps, pads } from './courses.js'
+import { canBlock, canSwap } from './items.js'
 
 // These preferences change racing decisions, never a kart's stats. Keep them
 // attached to the driver after grid shuffles, rejoins and championship rounds.
@@ -27,7 +28,7 @@ function choose(c, key) {
 }
 function route(c, style, level, pos, line) {
   const pad = pads.find((p) => ahead(p.d, c) < 40)
-  if (pad && choose(c, 1 + Math.trunc(pad.d)) < 0.41 + 0.2 * level + 0.12 * (1 - style.jump)) line = pad.x
+  if (pad && choose(c, 1 + Math.trunc(pad.d)) < 0.36 + 0.2 * level + 0.33 * style.block) line = pad.x
   const jump = ramps.find((r) => ahead(r.d, c) < (r.side ? 54 : 33))
   if (jump && choose(c, 2 + Math.trunc(jump.d)) < style.jump * (0.76 + 0.14 * level)) {
     const approach = ahead(jump.d, c)
@@ -36,8 +37,15 @@ function route(c, style, level, pos, line) {
   for (let i = 0; i < shortcuts.length; i++) {
     const s = shortcuts[i]
     if (pos < s.start - 26 || pos > s.end) continue
-    // Don't cut across traffic to enter late. Unwind before the fence closes.
-    if (choose(c, i + 10) > style.cut * [0.38, 0.93, 1.42][level]) continue
+    // Decide once on approach. Gaining or losing protection mid-corner
+    // must not suddenly steer the kart across traffic or into the fence.
+    const sector = c.lap * shortcuts.length + i
+    if (c.cutSector !== sector) {
+      const risk = style.cut + (1 - style.cut) * style.block * (c.boost || c.shield ? 0.72 : 0.18)
+      c.takeCut = choose(c, i + 10) <= risk * [0.38, 0.93, 1.42][level]
+      c.cutSector = sector
+    }
+    if (!c.takeCut) continue
     if (pos < s.start + 5) return s.side * 4.92
     if (pos < s.end - 35) return s.side * 9.09
     return s.side * 2.1
@@ -74,14 +82,48 @@ export function tactics(c, cars, level, preview, corner) {
   const rival = c.rival ?? (now < c.duelUntil ? c.duel : null)
   const chase = front && front.character === rival
   const defend = back && back.character === rival
+  // A cup opponent remembers the previous round. After a late pass they
+  // cover the inside earlier. After a loss they close up for a tow before
+  // committing to a pass. A hit can change the direction of their next shot.
+  const cover = defend && (c.matchPlan === 'pass' || c.matchPlan === 'defend')
+  const tow =
+    chase &&
+    (c.matchPlan === 'chase' || c.matchPlan === 'pass') &&
+    next > 6 &&
+    next < 15 &&
+    !c.boost &&
+    c.v > 17 &&
+    Math.abs(corner) < 0.016
+  const payback = c.matchPlan === 'payback'
   const sin = Math.sin
   const angle = c.character * 2.4 + c.lap * 1.61
   const apex = bound(corner * 66, -1, 1)
   let line =
-    apex * (0.91 + 0.62 * style.attack) + sin(phase * 3 + angle) * 1.46 + 0.47 * sin(phase * 7 - angle)
+    apex * (0.91 + 0.62 * style.attack) +
+    sin(phase * 3 + angle) * (1.95 - 1.14 * style.block) +
+    0.47 * sin(phase * 7 - angle)
   // One committed change of line at a time, with a refractory period to avoid weaving.
   if (now > 2 && now >= c.nextMove && Math.abs(c.x) < 5.6) {
-    if (front && next < 6 + style.attack * 7 + (chase ? 3 : 0) && (c.v > front.v - 1 || c.giant || chase)) {
+    const lineUp =
+      style.block > 0.6 &&
+      front &&
+      next > 5.5 &&
+      next < 15 &&
+      Math.abs(corner) < 0.013 &&
+      !c.boost &&
+      !c.sling &&
+      c.v > 20 &&
+      front.v > c.v - 2 &&
+      !front.guard
+    if (tow || lineUp) {
+      c.moveLine = bound(front.x, -4.6, 4.6)
+      c.moveUntil = now + 0.22
+      c.nextMove = now + 0.22
+    } else if (
+      front &&
+      next < 6 + style.attack * 7 + (chase ? 3 : 0) &&
+      (c.v > front.v - 1 || c.giant || chase)
+    ) {
       const inside = Math.sign(corner || c.x - front.x || 1)
       const side =
         front.x * inside > 2.65
@@ -94,11 +136,14 @@ export function tactics(c, cars, level, preview, corner) {
       c.nextMove = now + 0.82 - 0.25 * style.attack
     } else if (
       back &&
-      prev < 3 + style.block * 6 + (defend ? 2 : 0) &&
+      prev < 3 + style.block * 6 + (cover ? 5 : defend ? 2 : 0) &&
       back.v > c.v - 1.3 &&
       (style.block > 0.46 || defend)
     ) {
-      c.moveLine = bound(back.x, -3.8, 3.8)
+      const avoid = back.giant || back.shot || c.incoming || (back.v > c.v + 2 && !c.guard && !c.shield)
+      c.moveLine = avoid
+        ? bound(back.x + (back.x > 0 ? -2.8 : 2.8), -4, 4)
+        : bound(back.x + (cover ? apex * 1.05 : 0), -3.8, 3.8)
       c.moveUntil = now + 0.42
       c.nextMove = now + 1.84 - 0.75 * style.block
     }
@@ -116,16 +161,29 @@ export function tactics(c, cars, level, preview, corner) {
   line = route(c, style, level, pos, line)
   const held = c.guard || c.trail
   const urgent = (c.incoming > 0 && c.incoming < 0.57) || (c.mark > 0 && c.mark < 0.61)
-  const defensive = ['shield', 'comet', 'guard', 'giant'].includes(c.item)
+  const swap =
+    urgent &&
+    level > 0 &&
+    !c.shield &&
+    !c.giant &&
+    !c.immune &&
+    canSwap(c) &&
+    !canBlock(c.item) &&
+    canBlock(c.reserve)
+  const defensive = swap || canBlock(c.item) || c.item === 'comet' || c.item === 'giant'
   const canRear = ['bolt', 'missile', 'freeze', 'bounce'].includes(c.item)
   const rear =
     canRear &&
     !!back &&
     prev < 39 &&
-    (next > 36 || (prev < next * (defend ? 1.6 : style.block) && !chase)) &&
+    (next > 36 ||
+      (payback && defend && prev < 24) ||
+      (prev < next * (defend ? 1.6 : style.block) && !chase)) &&
     !back.immune
   if (rear && c.item === 'missile' && Math.abs(line) < 5 && Math.abs(back.x) < 5) line = back.x
   const prime =
+    (c.item === 'sig1' && next > 7 && next < 125) ||
+    (c.item === 'sig4' && next > 16 && next < 31) ||
     c.item === 'crown' ||
     c.item === 'portal' ||
     c.item === 'hook' ||
@@ -133,7 +191,16 @@ export function tactics(c, cars, level, preview, corner) {
     c.item === 'shield'
   const trap = c.item === 'oil' || c.item === 'mine' || c.item === 'guard'
   const vulnerable = rear || (front && !front.immune && !front.shield && next < 34)
-  const goodShot = trap ? prev < 9 : c.item === 'nitro' ? Math.abs(corner) < 0.018 : prime || vulnerable
+  const awaitRival =
+    payback &&
+    canRear &&
+    (chase || defend) &&
+    ((chase && (front.shield || front.immune)) || (defend && (back.shield || back.immune)))
+  const goodShot = trap
+    ? prev < 9
+    : c.item === 'nitro'
+      ? Math.abs(corner) < 0.018
+      : prime || (vulnerable && !awaitRival)
   // Give a patient driver a deadline. If an attack is imminent, shields and
   // guards take precedence over the normal reaction delay.
   if (c.item !== c.aimingItem) {
@@ -162,10 +229,12 @@ export function tactics(c, cars, level, preview, corner) {
     level > 0 &&
     c.v > 9
   if (!c.drift && !c.heldDrift) {
-    c.readExit = choose(c, 98 + Math.floor(pos / 40)) < 0.17 * level + 0.4 * style.slide
+    c.readExit = choose(c, 98 + Math.floor(pos / 40)) < 0.17 * level + 0.4 * style.slide + 0.21 * style.block
   }
   const committed = c.drift && c.driftDir * preview > 0.006 && (!c.exitWindow || !c.readExit)
   const drift =
-    level > 0 && !c.air && (committed || (!c.drift && Math.abs(preview) > 0.024 - 0.012 * style.slide))
-  return { line, use, rear, evade, drift, mistake, style }
+    level > 0 &&
+    !c.air &&
+    (committed || (!c.drift && Math.abs(preview) > 0.024 - 0.012 * style.slide - 0.003 * style.block))
+  return { line, use, rear, swap, evade, drift, mistake, style }
 }

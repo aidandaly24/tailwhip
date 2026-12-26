@@ -2,18 +2,47 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { Group, MeshStandardMaterial, Object3D } from 'three'
 import { driverGear, kartGear } from '../src/regalia.js'
-import { masteryPage, standing, rewards } from '../src/mastery.js'
+import { masteryPage, standing, rewards, awardMastery } from '../src/mastery.js'
 import { crew } from '../src/career.js'
+
+test('prestige two adds animated foil once, honors the gear switch and never overwrites paint', () => {
+  for (const { id, name } of crew) {
+    const profile = { mastery: Array(10).fill(2350) }
+    const car = { character: id, stats: {} }
+    assert.match(masteryPage(standing(2350), id, name, true, 7), /50 mastery to unlock/)
+    const result = awardMastery(profile, car, 4)
+    assert.deepEqual(result.prizes, ['Champion livery'])
+    assert.match(masteryPage(result, id, name, true), /Equipped · boost trails/)
+    assert.deepEqual(awardMastery(profile, car, 4).prizes, [])
+    const group = new Group(),
+      body = new Group(),
+      paint = new MeshStandardMaterial({ color: 0xfa5c32 })
+    Object.assign(group.userData, { body, paint })
+    kartGear(group, id, 6, 1, 1)
+    assert(!group.userData.foil)
+    kartGear(group, id, 6, 1, 2)
+    const { foil } = group.userData
+    assert.equal(foil.value.x, 1)
+    const version = paint.version
+    kartGear(group, id, 1, 2, 2)
+    assert.equal(foil.value.x, 0)
+    kartGear(group, id, 6, 3, 3)
+    assert.equal(foil.value.x, 1)
+    assert.equal(paint.version, version)
+    assert.equal(paint.color.getHex(), 0xfa5c32)
+    assert.equal(body.children.length, 1)
+  }
+})
 
 test('Preview levels reveal each driver’s own gear without changing earned levels', () => {
   for (const { name, id } of crew) {
     const m = standing(125)
-    for (let level = 1; level <= 6; level++) {
+    for (let level = 1; level <= 7; level++) {
       const html = masteryPage(m, id, name, true, level)
-      assert.ok(html.includes(rewards(id)[level - 1]))
+      assert.ok(html.includes(level === 7 ? 'Champion livery' : rewards(id)[level - 1]))
       assert.equal(html.includes('mastery to unlock'), level > 2)
       assert.equal(html.match(/aria-pressed="true"/g).length, 1)
-      assert.equal(html.match(/data-action="inspect-/g).length, 6)
+      assert.equal(html.match(/data-action="inspect-/g).length, 7)
     }
     assert.deepEqual(m, standing(125))
   }

@@ -1,3 +1,4 @@
+import { crush, deflect, dodge } from './items.js'
 import { crew } from './career.js'
 import { L, order } from './sim.js'
 
@@ -21,6 +22,9 @@ const keys = [
   'stun',
   'shield',
   'heading',
+  'gestureTime',
+  'parry',
+  'exitPerfect',
   'reaction',
   'mark',
   'iced',
@@ -40,7 +44,6 @@ const keys = [
   'confirm',
   'settle',
   'hopDir',
-  'exitPerfect',
   'hit',
   'shotId',
   'castTime',
@@ -54,84 +57,225 @@ const keys = [
   'comet',
   'blink',
   'chain',
+  'hopTime',
+  'landed',
+  'rise',
+  'draft',
+  'offline',
+  'done',
+  'shotVX',
+  'shotV',
+  'gesture',
+  'exitWindow',
+  'exitTier',
+  'driftExit',
 ]
-const smooth = 15
+const smooth = keys.indexOf('reaction'),
+  countdowns = keys.indexOf('gestureTime')
+const roll = keys.indexOf('trick')
+// Keep a short rolling history and the best play in each category. The
+// backing arrays are reused when a better moment replaces an earlier one.
 export function finishReel(cars) {
-  const stride = cars.length * keys.length,
-    data = new Float32Array(cap * stride),
+  const stride = cars.length * keys.length
+  const data = new Float32Array(cap * stride),
     times = new Float64Array(cap)
+  const saved = {},
+    pending = {}
   let size = 0,
     write = 0,
     last = -1,
-    finished = false,
-    leader = null
-  const copy = cars.map((c) => ({ ...c, stats: { ...c.stats } }))
-  function record(t) {
-    if (finished || (t < last + 1 / hz - 0.000001 && !cars.some((c) => c.done))) return
-    const front = cars.find((c) => c.done)
-    if (front) {
-      finished = true
-      leader = cars.slice().sort(order)[0]
+    finished = false
+  let slides = 0,
+    clean = 0,
+    tricks = 0,
+    hits = 0,
+    reaction = 0,
+    clash = 0,
+    parries = 0
+  const me = cars[0]
+  function save(category, info, span) {
+    if (size < 10) return
+    const dest = saved[category] || { data: new Float32Array(data.length), times: new Float64Array(cap) }
+    const start = (write + cap - size) % cap
+    const count = Math.min(size, cap - start)
+    dest.data.set(data.subarray(start * stride, (start + count) * stride))
+    dest.times.set(times.subarray(start, start + count))
+    if (count < size) {
+      dest.data.set(data.subarray(0, (size - count) * stride), count * stride)
+      dest.times.set(times.subarray(0, size - count), count)
     }
+    Object.assign(dest, info, { category, size, end: last, start: Math.max(last - span, dest.times[0]) })
+    saved[category] = dest
+  }
+  function nominate(category, title, score, focus = 0) {
+    if (last < 1.15 || score <= (pending[category] || saved[category])?.score) return
+    pending[category] = { title, score, focus, stamp: last }
+  }
+  function captureMoments() {
+    const s = me.stats
+    if (s.clean > clean) {
+      if (me.chain > 1) nominate('skill', 'Switchback ×' + me.chain, 12 + me.chain)
+      else nominate('skill', 'Clean exit', 8 + me.v / 50)
+    } else if (s.slides > slides) nominate('skill', 'Drift boost', 2 + me.v / 50)
+    if (s.tricks > tricks) nominate('skill', 'Trick landing', 6 + me.v / 50)
+    if (me.reaction !== reaction) {
+      if (me.reaction === dodge) nominate('battle', 'Last-second dodge', 11)
+      if (me.reaction === deflect) nominate('battle', 'Blocked!', 5)
+      if (me.reaction === crush) nominate('battle', 'Flattened!', 8)
+    }
+    if (me.clash && !clash) nominate('battle', 'Interception', 10)
+    if (s.parries > parries) nominate('battle', 'Perfect block', 15)
+    if (s.hits > hits) {
+      const victim = cars[me.lastVictim]
+      const target = victim && Math.abs(victim.d - me.d) < 12
+      const n = s.hits - hits
+      if (victim?.reaction === crush) nominate('battle', 'Giant smash', 16)
+      else if (n > 1) nominate('battle', n === 2 ? 'Double hit' : n === 3 ? 'Triple hit' : n + ' hits', 9 + n)
+      else if (target && victim.character === me.rival) nominate('battle', 'Rival hit', 9)
+      else if (target) nominate('battle', 'Direct hit', 4)
+      else if (victim) nominate('battle', 'Long shot', 3, me.lastVictim)
+    }
+    slides = s.slides
+    clean = s.clean
+    tricks = s.tricks
+    hits = s.hits
+    parries = s.parries
+    reaction = me.reaction
+    clash = me.clash
+    for (const category of ['battle', 'skill']) {
+      const moment = pending[category]
+      if (moment && (last >= moment.stamp + 1.12 || me.done)) {
+        save(category, moment, 2.86)
+        pending[category] = null
+      }
+    }
+  }
+  function record(t) {
+    if (finished || (t < last + 1 / hz - 0.000001 && !me.done && (saved.finish || !cars.some((c) => c.done))))
+      return
     last = t
     times[write] = t
     let off = write * stride
     for (const c of cars) for (const key of keys) data[off++] = c[key] || 0
     write = (write + 1) % cap
     size = Math.min(cap, size + 1)
+    captureMoments()
+    if (!saved.finish && cars.some((c) => c.done)) {
+      const [leader, runner] = cars.filter((c) => !c.offline).sort(order)
+      if (leader?.done) {
+        const gap = runner?.done ? runner.done - leader.done : null
+        const atStripe =
+          runner &&
+          Math.abs(leader.d - runner.d) < 16 &&
+          (gap != null ? gap < 0.55 : (3 * L - runner.d) / Math.max(1, runner.v) < 0.55)
+        const photo = !!atStripe
+        save(
+          'finish',
+          {
+            title: photo ? 'Photo finish' : 'Final stretch',
+            focus: cars.indexOf(leader),
+            photo,
+            gap,
+            stamp: t,
+          },
+          2.45,
+        )
+      }
+    }
+    if (me.done) {
+      finished = true
+      if (saved.finish && saved.finish.focus !== 0) {
+        save('personal', { title: 'Your finish', focus: 0, stamp: t }, 2.45)
+      }
+    }
   }
-  function clip() {
-    if (!leader || size < 10) return
-    const focus = cars.indexOf(leader),
-      end = last
-    const sorted = cars.slice().sort(order)
-    const runner = sorted[1]
-    const gap = runner?.done ? runner.done - leader.done : null
-    const close = runner && (gap != null ? gap < 0.55 : (3 * L - runner.d) / Math.max(1, runner.v) < 0.55)
-    const frame = (write + cap - 1) % cap
-    const separation = Math.abs(
-      data[frame * stride + focus * keys.length] - data[frame * stride + cars.indexOf(runner) * keys.length],
-    )
-    const photo = !!close && separation < 16
-    const span = Math.min(2.45, last - times[(write + cap - size) % cap])
-    let elapsed = 0
-    const playback = {
-      photo,
+  function highlights() {
+    const primary = saved.finish?.photo || !saved.personal ? saved.finish : saved.personal
+    const extra = primary === saved.finish ? saved.personal : null
+    return [primary, saved.skill, saved.battle, extra]
+      .filter(Boolean)
+      .map(({ category, title, stamp, photo }) => ({ category, title, stamp, photo: !!photo }))
+  }
+  function clip(category) {
+    const shot = saved[category || highlights()[0]?.category]
+    if (!shot) return
+    // A separate copy for every playback keeps animation state, seeking and
+    // later network updates out of the original race and other clips.
+    const copy = cars.map((c) => ({
+      ...c,
+      stats: { ...c.stats },
+      strikes: c.strikes?.slice(),
+      times: [...c.times],
+    }))
+    const { size, start, end, data, times, focus, title } = shot
+    const finish = shot.category === 'finish' || shot.category === 'personal'
+    const duration = finish ? 3.5 : 4.25
+    // Place the lens on the open side of the road for the whole clip.
+    // A scrub across the center line must not flip the shot.
+    let lateral = 0
+    for (let i = 0; i < size; i++) {
+      if (times[i] >= start) lateral += data[i * stride + focus * keys.length + keys.indexOf('x')]
+    }
+    return {
+      side: lateral > 0 ? -1 : 1,
+      photo: !!shot.photo,
+      gap: shot.gap,
       focus,
+      title,
+      category: shot.category,
+      stamp: shot.stamp,
       cars: copy,
-      gap,
-      elapsed,
       progress: 0,
-      time: end - span,
-      title: photo ? 'Photo finish' : 'Final stretch',
-      sample(dt) {
-        elapsed += dt
-        // Ease into the stripe, hold the moment of the crossing, then cut away.
-        const u = (this.progress = Math.min(1, elapsed / 3.5))
-        this.time = end - span * (1 - u) ** 1.68
-        let i = frame
-        for (let j = 1; j < size && times[i] > this.time; j++) i = (i + cap - 1) % cap
-        const b = i === frame ? i : (i + 1) % cap,
-          blend =
-            times[b] === times[i]
-              ? 0
-              : Math.max(0, Math.min(1, (this.time - times[i]) / (times[b] - times[i])))
+      time: start,
+      duration,
+      elapsed: 0,
+      paused: false,
+      angle: 0,
+      changed: true,
+      seek(fraction) {
+        const u = (this.progress = Math.max(0, Math.min(1, fraction)))
+        this.elapsed = u * duration
+        // Slow through the contact or apex, then follow the recovery.
+        const phase = finish ? 1 - (1 - u) ** 1.68 : u + 0.089 * Math.sin(2 * Math.PI * u)
+        this.time = start + (end - start) * phase
+        let i = size - 1
+        while (i > 0 && times[i] > this.time) i--
+        const b = Math.min(i + 1, size - 1)
+        const blend =
+          times[b] === times[i] ? 0 : Math.min(1, Math.max(0, (this.time - times[i]) / (times[b] - times[i])))
         let a0 = i * stride,
           b0 = b * stride
         for (const car of copy) {
           for (let k = 0; k < keys.length; k++) {
             const a = data[a0++],
-              b = data[b0++]
+              next = data[b0++]
+            // One full revolution and zero have the same orientation.
+            // Land upright instead of playing a whole turn in reverse.
+            if (k === roll && a > 0 && next === 0 && blend < 1) {
+              car.trick = a + (1 - a) * blend
+              continue
+            }
+            // Preserve instantaneous starts when a countdown jumps up.
+            const starts = k >= countdowns && next > a
             car[keys[k]] =
-              k < smooth && Math.abs(b - a) < (k === 0 ? 10 : 6) ? a + (b - a) * blend : blend < 0.5 ? a : b
+              k < smooth && !starts && Math.abs(next - a) < (k === 0 ? 10 : 6)
+                ? a + (next - a) * blend
+                : blend < 0.5
+                  ? a
+                  : next
           }
         }
-        return elapsed < 4.15
+      },
+      sample(dt) {
+        if (this.paused) return true
+        const elapsed = this.elapsed + dt
+        this.seek(elapsed / duration)
+        this.elapsed = elapsed
+        return elapsed < duration + (finish ? 0.65 : 0.25)
       },
     }
-    return playback
   }
-  return { record, clip }
+  return { record, clip, highlights }
 }
 export function honors(cars) {
   const finished = cars.filter((c) => !c.offline).sort(order)

@@ -76,7 +76,7 @@ export function effects(group, scene) {
       const linked = car.chain > 1 && flash > 0
       const count = flash ? 28 : 10 + tier * 6
       if (linked) spray.material.color.setRGB(0.28, 5, 2.85)
-      else if (flash) spray.material.color.setRGB(5, 2.8, 0.54)
+      else if (flash || car.exitWindow) spray.material.color.setRGB(5, 2.8, 0.54)
       sparks.setDrawRange(0, count * 2)
       spray.material.opacity = flash ? 0.89 * flash : 0.58 + tier * 0.1
       for (let i = 0; i < count; i++) {
@@ -146,15 +146,16 @@ export function trailSystem(scene) {
   tread.castShadow = false
   tread.frustumCulled = false
   scene.add(tread)
-  const feet = Array.from({ length: 8 }, () => [null, null])
+  const feet = Array.from({ length: 16 }, () => ({ a: V(), b: V(), c: V(), live: false }))
   let head = 0,
     count = 0
   const axle = V(),
     a = V(),
-    b = V()
+    b = V(),
+    c = V()
   function paint(i, car, group) {
     if (!car || car.air || car.hop || car.v < 7 || (!car.stun && !car.hit && car.drift < 0.13)) {
-      feet[i].fill(null)
+      feet[i * 2].live = feet[i * 2 + 1].live = false
       return
     }
     axle
@@ -162,29 +163,33 @@ export function trailSystem(scene) {
       .applyQuaternion(group.quaternion)
       .multiplyScalar(0.122 * group.scale.x)
     for (let k = 0; k < 2; k++) {
-      const c = V(k ? 0.738 : -0.738, 0.029, 0.704)
+      c.set(k ? 0.738 : -0.738, 0.029, 0.704)
         .multiplyScalar(group.scale.x)
         .applyQuaternion(group.quaternion)
         .add(group.position)
-      const previous = feet[i][k]
-      const distance = previous ? previous.c.distanceToSquared(c) : 100
+      const previous = feet[i * 2 + k]
+      const distance = previous.live ? previous.c.distanceToSquared(c) : 100
       if (distance < 0.07) continue
       a.copy(c).sub(axle)
       b.copy(c).add(axle)
       if (distance < 13) {
-        let offset = head * 18
-        for (const p of [previous.a, previous.b, b, b, a, previous.a]) {
-          raw[offset++] = p.x
-          raw[offset++] = p.y
-          raw[offset++] = p.z
-        }
+        const offset = head * 18
+        previous.a.toArray(raw, offset)
+        previous.b.toArray(raw, offset + 3)
+        b.toArray(raw, offset + 6)
+        b.toArray(raw, offset + 9)
+        a.toArray(raw, offset + 12)
+        previous.a.toArray(raw, offset + 15)
         pos.addUpdateRange(head * 18, 18)
         pos.needsUpdate = true
         count = Math.min(count + 1, size)
         geometry.setDrawRange(0, count * 6)
         head = (head + 1) % size
       }
-      feet[i][k] = { a: a.clone(), b: b.clone(), c }
+      previous.live = true
+      previous.a.copy(a)
+      previous.b.copy(b)
+      previous.c.copy(c)
     }
   }
   // Fine droplets originate at each rear contact patch. Their motion follows the
@@ -278,11 +283,11 @@ export function trailSystem(scene) {
   function run(cars, karts, time, dt, clear, low) {
     if (clear) {
       head = count = 0
-      feet.forEach((f) => f.fill(null))
+      for (const foot of feet) foot.live = false
       geometry.setDrawRange(0, 0)
       pool.forEach((d) => (d.age = 2))
     }
-    tread.visible = !!cars.length
+    tread.visible = false
     mist.visible = !!cars.length
     if (!cars.length) return
     for (let i = 0; i < karts.length; i++) {
@@ -290,6 +295,7 @@ export function trailSystem(scene) {
       paint(i, c, karts[i])
       if (!low || i === 0) spray(i, c, karts[i], time, dt)
     }
+    tread.visible = count > 0
     let n = 0
     for (const d of pool) {
       if (d.age >= d.life) continue

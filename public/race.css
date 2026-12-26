@@ -406,8 +406,8 @@ details small {
 .drops {
   margin-top: 8px;
 }
-.hud:not(.cinematic) .preamble,
-.hud.cinematic > :not(.preamble),
+.hud:not(.cinematic) :is(.preamble, .intro-versus),
+.hud.cinematic > :not(.preamble, .intro-versus),
 .time-trial .nitro,
 .time-trial .touch .fire {
   display: none;

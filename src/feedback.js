@@ -19,6 +19,7 @@ export function controller() {
     use: down(1) || down(2),
     rear: down(2),
     view: down(3),
+    swap: down(4),
   }
 }
 export function feedback(c, enabled, touch) {
@@ -29,7 +30,8 @@ export function feedback(c, enabled, touch) {
     4 * !!c.confirm +
     8 * !!c.landed +
     16 * !!c.boost +
-    32 * !!(c.mark && c.mark < 0.36)
+    32 * !!(c.mark && c.mark < 0.36) +
+    64 * !!c.parry
   const flags = c === last ? now & ~state : 0
   const tier = c === last && c.tier > previousTier
   last = c
@@ -37,7 +39,7 @@ export function feedback(c, enabled, touch) {
   previousTier = c.tier
   if (!flags && !tier) return
   const hard = flags & 1,
-    duration = hard ? 105 : flags & 2 ? 67 : tier ? 21 : 40
+    duration = hard ? 105 : flags & 64 ? 86 : flags & 2 ? 67 : tier ? 21 : 40
   try {
     if (pad?.vibrationActuator?.playEffect)
       pad.vibrationActuator

@@ -1,4 +1,5 @@
 import { doubleGate } from './items.js'
+import { roadsideBatch, roadSurface } from './visibility.js'
 import { sectorArt } from './sector-art.js'
 import { sites, lapOf, gapLength, gapSide, gapInset } from './sector-plan.js'
 import { gridLane } from './start.js'
@@ -352,7 +353,7 @@ function build(scene, prev) {
       if (piece !== geo) piece.dispose()
     }
     geo.index.setUsage(T.DynamicDrawUsage)
-    surfaces.push({ geo, spans })
+    surfaces.push(roadSurface(mesh, spans, material === asphalt && (breach || broken.length)))
   }
   ribbons.clear()
   const bins = new Map(),
@@ -711,13 +712,7 @@ function build(scene, prev) {
       mesh.instanceMatrix.setUsage(T.DynamicDrawUsage)
       if (mesh.instanceColor) mesh.instanceColor.setUsage(T.DynamicDrawUsage)
       const range = mat.userData.range || (mat === tree ? 225 : mat === rock ? 155 : 135)
-      batches.push({
-        mesh,
-        poses,
-        colors,
-        range: compact && range < 230 ? range * 0.84 : range,
-        previous: new Int32Array(poses.length).fill(-1),
-      })
+      batches.push(roadsideBatch(mesh, poses, colors, compact && range < 230 ? range * 0.84 : range, submit))
     }
   }
   // Iridescent octagonal tokens with a luminous inset question mark.
@@ -776,7 +771,11 @@ function build(scene, prev) {
     }
   }
   const upper = new T.Matrix4()
-  function cull(cam) {
+  const projection = new T.Matrix4(),
+    cameraBounds = new T.Frustum()
+  const dir = V(),
+    v = V()
+  function cull(cam, shadows = null) {
     let count = 0
     for (const item of items)
       if (item.visible) {
@@ -791,54 +790,23 @@ function build(scene, prev) {
         }
       }
     for (const part of tokens) submit(part, count)
-    const eye = cam.position,
-      dir = cam.getWorldDirection(V()),
-      v = V()
+    const eye = cam.position
+    cam.getWorldDirection(dir)
+    const view =
+      shadows &&
+      cameraBounds.setFromProjectionMatrix(
+        projection.multiplyMatrices(cam.projectionMatrix, cam.matrixWorldInverse),
+      )
     // Cull whole roadside props, retaining a near margin for shadows and mirrors.
     const tangent = Math.tan((cam.fov * 0.5 * pi) / 180) * Math.max(1, cam.aspect)
     const threshold = Math.cos(Math.min(pi * 0.5, Math.atan(tangent) + 0.39))
-    let changed = false
     for (const sector of sectors) {
       v.subVectors(sector.p, eye)
       const d = v.length()
-      const visible = d < 52 || (d < (compact ? 225 : 315) && v.dot(dir) > threshold * d - 42)
-      if (sector.visible !== visible) {
-        sector.visible = visible
-        changed = true
-      }
+      sector.visible = d < 52 || (d < (compact ? 225 : 315) && (!!view || v.dot(dir) > threshold * d - 42))
     }
-    if (changed)
-      for (const { geo, spans } of surfaces) {
-        const index = geo.index
-        let offset = 0
-        for (const { sector, range } of spans)
-          if (sector.visible) {
-            index.array.set(range, offset)
-            offset += range.length
-          }
-        index.clearUpdateRanges()
-        index.addUpdateRange(0, offset)
-        index.needsUpdate = true
-        geo.setDrawRange(0, offset)
-      }
-    for (const { mesh, poses, colors, range, previous } of batches) {
-      let n = 0,
-        dirty = false
-      for (let i = 0; i < poses.length; i++) {
-        const m = poses[i]
-        v.setFromMatrixPosition(m).sub(eye)
-        const d2 = v.lengthSq()
-        if (d2 > range * range || (d2 > 32 * 32 && v.dot(dir) < threshold * Math.sqrt(d2) - 16)) continue
-        if (previous[n] !== i) {
-          mesh.setMatrixAt(n, m)
-          if (colors.length) mesh.setColorAt(n, colors[i])
-          previous[n] = i
-          dirty = true
-        }
-        n++
-      }
-      if (dirty || n !== mesh.count) submit(mesh, n)
-    }
+    for (const surface of surfaces) surface(view, shadows)
+    for (const batch of batches) batch(eye, dir, threshold, view, shadows)
   }
   let previousDrop = -1
   function update(time, camera, hidden = false, distance = 0) {

@@ -1,0 +1,292 @@
+.solo-links,
+.lesson-speeds,
+.skill-nav,
+.skill-top,
+.skill-data {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+.solo-links .textbtn {
+  width: auto;
+  font-size: clamp(16px, 4.3vw, 19px);
+}
+.solo-links [data-action='school'] {
+  color: var(--gold);
+}
+.school-list {
+  display: grid;
+  gap: 10px;
+}
+.school-list button {
+  --inkline: #ff742d;
+  position: relative;
+  display: grid;
+  grid-template-columns: auto 1fr auto;
+  gap: 11px;
+  padding: 14px 10px;
+  align-items: center;
+  text-align: left;
+  color: var(--cream);
+  background:
+    linear-gradient(92deg, #101a33f7 0%, #151b2ff0 57%, #10182eb3),
+    url(/routes.jpg) center top / 100% 600%;
+  clip-path: polygon(6px 0, 100% 0, calc(100% - 6px) 100%, 0 100%);
+  border-bottom: 2px solid var(--inkline);
+}
+.school-list button:nth-child(2) {
+  --inkline: #df94ff;
+}
+.school-list button:nth-child(3) {
+  --inkline: #46edf7;
+}
+.school-list button:is(:active, :hover, :focus-visible) {
+  background: linear-gradient(110deg, #253353, #48202a);
+  box-shadow: inset 0 0 0 2px var(--inkline);
+}
+.school-list em {
+  color: var(--inkline);
+  font: italic 800 30px/1 Condensed;
+}
+.school-list strong {
+  text-transform: uppercase;
+  font: italic 800 clamp(20px, 5.5vw, 25px)/1.1 Condensed;
+}
+.school-list span {
+  display: block;
+  font: 600 14px/1.28 Barlow;
+  margin-top: 3px;
+  color: #e3eefb;
+  text-transform: none;
+}
+.skill-stars {
+  display: flex;
+  align-items: center;
+  gap: 1px;
+}
+.skill-stars svg {
+  width: 18px;
+  height: 18px;
+  fill: #272d43;
+  stroke: #b0bad2;
+  stroke-width: 1.6;
+}
+.skill-stars .lit svg {
+  fill: var(--gold);
+  stroke: #ffda88;
+}
+.lesson-speeds {
+  margin: 16px 0;
+  gap: 3px;
+  transform: skewX(-4deg);
+}
+.lesson-speeds button {
+  width: 50%;
+  min-height: 44px;
+  background: #162039;
+  border: 1px solid #454d64;
+  font: italic 800 clamp(16px, 4.1vw, 19px)/1 Condensed;
+  text-transform: uppercase;
+}
+.lesson-speeds button[aria-pressed='true'] {
+  color: #24190c;
+  background: var(--gold);
+  border-color: #ffc437;
+}
+.panel:has(.school-list) h2 {
+  font-size: clamp(37px, 10vw, 48px);
+  margin-bottom: 17px;
+}
+.panel:has(.school-list) p {
+  font-size: 14px;
+  margin: 12px 0 15px;
+}
+.in-lesson :is(.position, .timer, #map, .challenge, .tip, .mirror, .brake, #msg) {
+  display: none !important;
+}
+.in-lesson .touch {
+  justify-content: space-between;
+}
+.in-lesson:not(.time-trial) .touch :is(.steering, #steer-guide, .drive-hint, [data-key='Space']) {
+  visibility: hidden;
+}
+#retry-lesson {
+  position: fixed;
+  left: var(--edge);
+  top: var(--top);
+  border: 1px solid #ffffff91;
+  border-radius: 50%;
+  width: 44px;
+  height: 44px;
+  display: grid;
+  place-items: center;
+  background: #101526d9;
+}
+#retry-lesson svg {
+  width: 24px;
+  height: 24px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2;
+}
+#coach {
+  position: absolute;
+  top: var(--top);
+  left: 50%;
+  width: max-content;
+  max-width: min(calc(100vw - 2 * var(--edge) - 100px), 480px);
+  pointer-events: none;
+  text-align: center;
+  transform: translateX(-50%) skewX(-4deg);
+  color: var(--cream);
+  background: linear-gradient(#0c1426ee, #10182cef);
+  box-shadow: 0 4px 10px #0003;
+  border-bottom: 4px solid var(--orange);
+  padding: 11px 16px;
+}
+#coach strong,
+#coach small,
+.skill-top span {
+  display: block;
+  text-transform: uppercase;
+  font: italic 800 clamp(21px, 6.7vw, 36px)/1 Condensed;
+}
+#coach small,
+.skill-top span {
+  font-size: clamp(13px, 3.6vw, 16px);
+  letter-spacing: 0.035em;
+  margin-bottom: 6px;
+  color: var(--gold);
+}
+#coach span:not(:empty) {
+  display: block;
+  color: white;
+  margin-top: 6px;
+  font-size: clamp(14px, 3.4vw, 17px);
+  line-height: 1.17;
+}
+#coach.running {
+  padding: 7px 15px;
+}
+#coach.running small {
+  display: none;
+}
+#coach.gold {
+  border-color: var(--gold);
+  color: var(--gold);
+  background: #281907ec;
+}
+.practice-result {
+  position: absolute;
+  inset: 0;
+  color: var(--cream);
+  background: linear-gradient(transparent 28%, #081225ab 60%, #080e1df5);
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+  padding: var(--edge);
+  overflow: auto;
+  touch-action: pan-y;
+}
+.practice-result article {
+  width: min(440px, 100%);
+  background: linear-gradient(116deg, #1a233eed, #0a1122f7 80%);
+  padding: clamp(14px, 3.4vw, 26px) clamp(13px, 4vw, 20px) 0;
+  border-top: 4px solid var(--orange);
+}
+.practice-result h2 {
+  font: italic 800 clamp(33px, 9.6vw, 52px)/1 Condensed;
+  text-transform: uppercase;
+  margin: 8px 0;
+}
+.practice-result p {
+  margin: 0 0 15px;
+  font-size: 16px;
+  line-height: 1.25;
+}
+.skill-top .skill-stars svg {
+  width: 25px;
+  height: 25px;
+}
+.skill-top span {
+  margin: 0;
+}
+.skill-data {
+  color: #d9e4f8;
+  font: italic 800 clamp(13px, 3.67vw, 17px)/1 Condensed;
+  text-transform: uppercase;
+  margin-bottom: 14px;
+}
+.skill-nav {
+  gap: 6px;
+}
+.skill-nav .btn {
+  flex: 1.85;
+  margin: 0;
+  min-height: 50px;
+  font-size: clamp(16px, 4.1vw, 21px);
+  justify-content: center;
+  padding: 3px 8px;
+}
+.skill-nav .btn[data-action='restart'] {
+  flex: 1;
+}
+.skill-nav .btn svg {
+  display: none;
+}
+.practice-result .textbtn {
+  font-size: 16px;
+}
+@media (max-width: 360px) {
+  #coach {
+    padding: 9px;
+  }
+  .school-list button {
+    gap: 7px;
+    padding: 11px 9px;
+  }
+  .school-list span {
+    font-size: 13px;
+  }
+  .school-list em {
+    font-size: 23px;
+  }
+  .school-list svg {
+    width: 14px;
+    height: 14px;
+  }
+}
+@media (max-height: 530px) {
+  .practice-result {
+    padding: 10px max(20px, env(safe-area-inset-right));
+    align-items: center;
+    justify-content: flex-end;
+  }
+  .practice-result article {
+    width: min(370px, 57vw);
+    padding-top: 12px;
+    max-height: 95dvh;
+    overflow: auto;
+  }
+  .practice-result h2 {
+    font-size: 34px;
+  }
+  .skill-nav .btn {
+    font-size: 17px;
+  }
+  .skill-data {
+    font-size: 14px;
+  }
+  #coach {
+    padding: 7px 16px;
+  }
+  #coach strong {
+    font-size: 24px;
+  }
+  #coach small {
+    font-size: 13px;
+  }
+  #coach span:not(:empty) {
+    font-size: 14px;
+  }
+}

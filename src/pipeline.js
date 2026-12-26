@@ -446,6 +446,7 @@ export function upgrade(ctx, textures) {
     h,
     frame = 0,
     history = false,
+    fixed = false,
     auto = 1,
     pacer = framePacer(),
     fast = false,
@@ -473,7 +474,7 @@ export function upgrade(ctx, textures) {
       Math.min(
         Math.sqrt(cap / (innerWidth * innerHeight)),
         Math.min(devicePixelRatio, ceremony ? 2.4 : low ? 1.32 : mobile && fast ? 1.72 : 2),
-      ) * (settings.quality === 'auto' && !menu && !ceremony ? auto : 1)
+      ) * (settings.quality === 'auto' && !menu && !ceremony && !fixed ? auto : 1)
     w = Math.round(innerWidth * ratio)
     h = Math.round(innerHeight * ratio)
     renderer.setDrawingBufferSize(innerWidth, innerHeight, ratio)
@@ -496,13 +497,16 @@ export function upgrade(ctx, textures) {
       sun.shadow.mapSize.set(size, size)
     }
   }
-  function render({ focus, dt, menu: isMenu, results, cut, car }) {
-    if (menu !== isMenu || ceremony !== results) {
+  function render({ focus, dt, menu: isMenu, results, cut, car, capture }) {
+    if (menu !== isMenu || ceremony !== results || fixed !== capture) {
       ceremony = results
       menu = isMenu
+      fixed = capture
       resize()
     }
-    if (cut || menu || ceremony || settings.quality !== 'auto') pacer.reset()
+    // The studio advances by encoded frame duration, independent of the
+    // GPU clock. Hold the capture buffer steady without training Auto on it.
+    if (cut || menu || ceremony || fixed || settings.quality !== 'auto') pacer.reset()
     else {
       const next = pacer.sample(dt, auto)
       if (next !== auto) {
@@ -513,11 +517,15 @@ export function upgrade(ctx, textures) {
     if (cut) history = false
     vary(ctx, dome)
     dome.position.copy(camera.position)
-    ctx.track.cull(camera)
     let target = ceremony ? focus : road(car.d + (menu ? 0 : 10), car.x).p
     sun.target.position.copy(target)
     sun.position.copy(target).add(V(46, 36, -38))
     sun.target.updateMatrixWorld()
+    if (fast && !ceremony) {
+      sun.updateMatrixWorld()
+      sun.shadow.updateMatrices(sun)
+      ctx.track.cull(camera, sun.shadow.getFrustum())
+    } else ctx.track.cull(camera)
     shadows(fast && !ceremony)
     reflect(focus, car, !fast && !ceremony, history && frame % 2 === 1)
     renderer.shadowMap.needsUpdate =

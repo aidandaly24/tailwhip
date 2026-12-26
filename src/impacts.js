@@ -168,6 +168,43 @@ export function impactEffects(scene, camera) {
   // without introducing frame-dependent events or a second network clock.
   function cast(g, c) {
     const top = c.giant ? 3.16 : 2.25
+    // A timed deflection splits the shield down the middle. Fragments peel
+    // back in two fans, then gather behind the tires as the boost takes over.
+    if (c.parry) {
+      const u = saturate(1 - c.parry / 0.72)
+      const fan = sin(pi * u)
+      for (let s = -1; s <= 1; s += 2) {
+        for (let j = 0; j < 7; j++) {
+          const f = j / 6,
+            age = saturate((u - f * 0.17) / 0.83)
+          if (!age || age === 1) continue
+          const spread = sin(pi * age)
+          temp.position
+            .set(
+              s * (0.76 + (0.55 + f * 0.86) * spread),
+              0.21 + 0.93 * (1 - age) ** 2 + (1.25 - f) * spread,
+              -0.84 + (4.6 + f * 1.27) * age,
+            )
+            .applyQuaternion(g.quaternion)
+            .add(g.position)
+          temp.rotation.set(age * 0.6 - 0.21, s * (0.56 + f * 0.37) * cos(pi * age), 0, 'YXZ')
+          temp.quaternion.premultiply(g.quaternion)
+          temp.scale.set(0.058, 0.063, 0.52 + 0.68 * age).multiplyScalar(spread)
+          streak(j % 3 ? cyan : 0xe6ffff, 2.7)
+        }
+        if (u < 0.58)
+          arc(
+            g,
+            s === 1 ? cyan : 0xd2ffff,
+            1.26 + 0.52 * fan,
+            1.02 - u,
+            (s * pi) / 2 - u * 5,
+            0.58 - u,
+            s * (0.88 - u),
+            1.1,
+          )
+      }
+    }
     if (c.confirm > 0) {
       const u = saturate(1 - c.confirm / 0.45)
       // Four short inward-moving glints snap together, then peel away.

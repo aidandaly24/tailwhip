@@ -1,12 +1,36 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import * as T from 'three'
-import { sectorStep, sectorLine, sectorState } from '../src/dynamics.js'
-import { sites, bridgeX, bridgeLength, gapLength, gapSide, lipHeight } from '../src/sector-plan.js'
+import { sectorStep, sectorLine, sectorState, approach } from '../src/dynamics.js'
+import { sites, bridgeX, bridgeLength, gapLength, gapSide, lipHeight, cutStart } from '../src/sector-plan.js'
 import { sectorArt } from '../src/sector-art.js'
 import { selectCourse, L, road, limits, rampHeight, courseId, courses } from '../src/courses.js'
 import { driver } from '../src/sim.js'
 import { strike } from '../src/items.js'
+
+test('lap guidance points to the safe lane at arrival and counts to the actual turn-in', () => {
+  for (const { id } of courses) {
+    selectCourse(id)
+    const site = sites[id]
+    const first = site.cut ? cutStart : site.d - (site.gap ? gapLength / 2 : 0)
+    assert.equal(approach({ d: first - 31, v: 31 }, 19), null)
+    for (const lap of [1, 2]) {
+      const at = lap * L + first
+      for (const v of [0, 19, 42]) {
+        const next = (distance) => approach({ d: at - distance, v }, 51)
+        assert.equal(next(150), null)
+        assert.equal(next(-0.1), null)
+        const cue = next(62)
+        assert.equal(cue.distance, 62)
+        assert.equal(cue.turn, first)
+        assert.equal(cue.danger, !!(site.gap || site.reef || site.press))
+        const eta = (site.d - first + 62) / Math.max(12, v)
+        assert.equal(cue.x, sectorState(id, lap, 51 + eta).lane)
+        assert.equal(next(1.4).distance, 2)
+      }
+    }
+  }
+})
 
 const crossed = (lap, x, dt = 0.2, extra = {}, time = 0) => {
   const site = sites[courseId]

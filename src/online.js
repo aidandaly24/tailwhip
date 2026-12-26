@@ -1,7 +1,16 @@
 import { standings, roomOrder } from './scores.js'
 import { courses } from './courses.js'
 import { prizes, trackOrder } from './career.js'
-import { netFields, deck, resolveClashes, strike, shotSpeed, markLeader, crownHit } from './items.js'
+import {
+  netFields,
+  deck,
+  resolveClashes,
+  strike,
+  shotSpeed,
+  markLeader,
+  crownHit,
+  scoreHit,
+} from './items.js'
 import { crew } from './career.js'
 import { btn, panel, icon, face, safeName } from './ui.js'
 import { driver, clock, palette, ease } from './sim.js'
@@ -331,7 +340,7 @@ export class Online {
     if (p.state[30] === crownHit && p.state[31] > 0 && (!c.sample || c.sample.state[30] !== crownHit)) {
       const shooter = this.cars.find((k) => k.local && 1 << k.slot === p.state[35])
       if (shooter) {
-        shooter.stats.hits++
+        scoreHit(shooter, c)
         shooter.notice = 'Crownshot hit!'
       }
     }

@@ -1,4 +1,5 @@
 import { awardMastery } from './mastery.js'
+import { restoreDuel } from './duel.js'
 export const crew = [
   ['Ember', 'Fox', 0],
   ['Reef', 'Shark', 0],
@@ -233,6 +234,7 @@ export function settle(before, car, rank, online, job = challenge(before), optio
     ['Drifts', 5 * Math.min(5, count.slides)],
     ['Tricks', 10 * Math.min(3, count.tricks || 0)],
     ['Challenge', complete ? 50 : 0],
+    ['Rival beaten', options.rivalWin && options.cup != null ? 25 : 0],
     ['New stars', earned * 20],
   ].filter((b) => b[1])
   if (count.tricks >= 3) next.aerial = true
@@ -342,5 +344,12 @@ export function validateCup(a, p) {
     !a.last.every((i) => index(i, 8))
   )
     throw Error('Invalid standings')
-  return { ...newCup(a.id, a.character, a.level), round: a.round, totals: a.totals, last: a.last }
+  const rivalry = restoreDuel(a.rivalry, a.round)
+  return {
+    ...newCup(a.id, a.character, a.level),
+    round: a.round,
+    totals: a.totals,
+    last: a.last,
+    ...(rivalry ? { rivalry } : {}),
+  }
 }

@@ -37,6 +37,16 @@ export const signatures = specials.map((_, i) => 'sig' + i)
 for (const [i, key] of signatures.entries()) items[key] = specials[i]
 export const deck = [...reel, ...signatures]
 export const duration = 1.12
+export const blockWindow = 0.32
+export const gestureDuration = 0.73
+// A pose belongs to the cast, even if the projectile is destroyed immediately.
+// The sign preserves a backwards throw when the player releases rear view.
+function gesture(c, item, backwards) {
+  c.gesture = (deck.indexOf(item) + 1) * (backwards ? -1 : 1)
+  c.gestureTime = gestureDuration
+}
+export const canBlock = (k) => k === 'shield' || k === 'guard' || k === 'mine' || k === 'oil'
+export const canSwap = (c) => !!(c.item && c.reserve && !c.guard && !c.roll && !c.stun && !c.heldUse)
 export function doubleGate(gate, bank = gates) {
   const i = bank.indexOf(gate)
   return i >= 0 && (i % 8 === 3 || i % 8 === 4)
@@ -213,6 +223,16 @@ export function markLeader(c, seconds, source) {
   c.markSource = source
   c.crownCooldown = 14
 }
+// Attribute a successful hit at impact, including delayed projectiles. An
+// attempted hit, a shield pop or touching the same flattened kart twice
+// should never count towards a head-to-head.
+export function scoreHit(c, victim) {
+  c.stats.hits++
+  c.hitCount = c.confirm > 0.31 ? c.hitCount + 1 : 1
+  c.confirm = 0.45
+  c.lastVictim = victim.i
+  if (c.strikes) c.strikes[victim.i]++
+}
 function countdown(c, dt, cars) {
   if (!c.mark) return
   c.mark = Math.max(0, c.mark - dt)
@@ -228,20 +248,26 @@ function countdown(c, dt, cars) {
   }
   const origin = cars.find((o) => bit(o) === c.markSource)
   if (strike(c, crownHit) && origin?.local) {
-    origin.stats.hits++
-    origin.confirm = 0.45
+    scoreHit(origin, c)
     origin.notice = 'Crownshot hit!'
   }
 }
 export function strike(c, effect) {
   if (c.done || c.immune > 0) return false
   if (c.shield || c.giant || c.guard) {
+    const timed = c.parryWindow > 0 && (c.guard || c.shield) && !c.giant && !c.comet
+    c.parryWindow = 0
     if (c.guard) {
       c.guard = c.trail = 0
       c.guardItem = null
     } else if (!c.comet) c.shield = 0
     react(c, deflect)
-    c.notice = 'Blocked!'
+    if (timed) {
+      c.parry = 0.72
+      c.boost = Math.max(c.boost, 0.95)
+      c.stats.parries++
+    }
+    c.notice = timed ? 'Perfect block!' : 'Blocked!'
     c.immune = 1.15
     return false
   }
@@ -291,8 +317,7 @@ function attack(c, targets, effect) {
   for (const t of targets) {
     c.mask |= bit(t)
     if (t.local === false ? !t.shield && !t.giant && !t.immune && !t.guard : strike(t, effect)) {
-      c.stats.hits++
-      c.confirm = 0.45
+      scoreHit(c, t)
     }
   }
 }
@@ -419,7 +444,17 @@ function previewLock(c, cars, rear) {
   const chaser = k === 'sig0' || k === 'sig5'
   const leader = k === 'crown'
   const steal = k === 'magnet'
-  if (!(progress || leader || steal || chaser || k === 'missile' || k === 'bolt' || k === 'freeze')) return
+  if (!(
+    progress ||
+    leader ||
+    steal ||
+    chaser ||
+    k === 'missile' ||
+    k === 'bolt' ||
+    k === 'freeze' ||
+    k === 'sig3'
+  ))
+    return
   let candidate = null
   let nearest = leader ? c.d : Infinity
   for (const other of cars) {
@@ -434,6 +469,8 @@ function previewLock(c, cars, rear) {
       if (
         (progress && gap >= (k === 'sig4' ? 31 : 125)) ||
         (k === 'freeze' && gap >= 66) ||
+        (k === 'sig0' && Math.abs(other.x - c.x) >= 3.2) ||
+        (k === 'sig3' && (gap >= 44 || Math.abs(other.x - c.x) >= 1.84 + gap * 0.088)) ||
         (chaser && gap >= (k === 'sig0' ? 21 : 34))
       )
         continue
@@ -546,7 +583,11 @@ function cast(c, item, cars, notify, rear) {
   let message = items[item][0] + (backwards ? ' · Rear!' : '!')
   c.item = null
   c.stats.uses++
+  gesture(c, item, backwards)
   c.loot = 0
+  // Only a fresh, deliberately raised defense can return energy on impact.
+  // Passive protection from a signature, giant or comet never starts a window.
+  if (canBlock(item)) c.parryWindow = blockWindow
   const before = c.stats.hits
   if (signatures.includes(item)) signature(c, item, choices)
   else if (item === 'crown') {
@@ -641,6 +682,7 @@ export function powerTick(c, keys, dt, cars, notify) {
     'wave',
     'flash',
     'castTime',
+    'gestureTime',
     'giant',
     'iced',
     'blink',
@@ -651,14 +693,11 @@ export function powerTick(c, keys, dt, cars, notify) {
     'signatureCool',
     'clash',
     'confirm',
+    'parryWindow',
+    'parry',
   ])
     if (c[k]) c[k] = Math.max(0, c[k] - dt)
   if (!c.reactionTime) c.reaction = 0
-  countdown(c, dt, cars)
-  if (c.notice) {
-    notify(c.notice)
-    c.notice = ''
-  }
   c.incoming = 0
   c.incomingRearShot = false
   for (const o of cars) {
@@ -682,12 +721,22 @@ export function powerTick(c, keys, dt, cars, notify) {
     }
   }
   projectile(c, dt, cars, notify)
-  const pressed = !!keys.use && !c.heldUse
+  const swap = keys.swap && !c.heldSwap && canSwap(c)
+  c.heldSwap = !!keys.swap
+  if (swap) {
+    const front = c.item
+    c.item = c.reserve
+    c.reserve = front
+    refill(c)
+    if (!keys.use) notify(items[c.item][0] + ' ready')
+  }
+  let pressed = !!keys.use && !c.heldUse
   c.heldUse = !!keys.use
   if (c.guard) {
     c.guard = Math.max(0, c.guard - dt)
     if (!keys.use || !c.guard) {
-      c.guard = 0
+      c.guard = c.parryWindow = 0
+      gesture(c, c.guardItem || 'guard', true)
       fire(c, c.guardItem || 'guard', null)
       c.guardItem = null
       c.trail = 0
@@ -704,15 +753,19 @@ export function powerTick(c, keys, dt, cars, notify) {
       refill(c)
       if (!held) c.wait = 0.45 + Math.random() * 1.25
       notify(c.reserve ? 'Two items ready' : items[c.item][0] + ' ready')
-      previewLock(c, cars, keys.rear)
-      if (!held) return
+      if (!held) pressed = false
     }
   }
-  previewLock(c, cars, keys.rear)
-  if (!c.item) return
-  c.wait = Math.max(0, c.wait - dt)
-  if (pressed && !c.stun && !c.guard) {
-    cast(c, c.item, cars, notify, keys.rear)
-    previewLock(c, cars, keys.rear)
+  if (c.item) {
+    c.wait = Math.max(0, c.wait - dt)
+    if (pressed && !c.stun && !c.guard) cast(c, c.item, cars, notify, keys.rear)
   }
+  // A defense pressed before the last simulation step counts, even when
+  // the warning clock has less than a single step remaining.
+  countdown(c, dt, cars)
+  if (c.notice) {
+    notify(c.notice)
+    c.notice = ''
+  }
+  previewLock(c, cars, keys.rear)
 }

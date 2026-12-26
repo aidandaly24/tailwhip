@@ -273,8 +273,52 @@ function prism(mat, phase) {
   mat.emissive.setHSL(phase % 1, 0.94, 0.24)
   mat.color.setHSL((phase + 0.045) % 1, 0.96, 0.49)
 }
+// The foil follows the actual bodywork coordinates on every chassis. Reuse
+// the existing paint pass and a per-kart uniform so inspecting one reward
+// never repaints the rest of the grid or changes the player's color choice.
+function foil(material) {
+  const state = { value: new T.Vector2() }
+  material.onBeforeCompile = (shader) => {
+    shader.uniforms.foil = state
+    shader.vertexShader =
+      'varying vec3 vPanel;\n' +
+      shader.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\nvPanel = position;')
+    shader.fragmentShader =
+      'varying vec3 vPanel; uniform vec2 foil;\n' +
+      shader.fragmentShader.replace(
+        '#include <color_fragment>',
+        `
+        #include <color_fragment>
+        if (foil.x > .5) {
+          float x = abs(vPanel.x), z = vPanel.z;
+          // Gold pinstripes curve out over the nose. A second checker band
+          // wraps the side pods, with antialiasing at grazing camera angles.
+          float s = x - .21 + z * .049;
+          float aa = clamp(fwidth(s), .001, .04);
+          float line = 1. - smoothstep(.012-aa, .012+aa, abs(s-.119));
+          float side = smoothstep(.5,.59,x);
+          vec2 tile = mix(vec2(s,z + .41*s), vec2(z + .65*vPanel.y,vPanel.y), side) * 17.;
+          float wave = sin(tile.x*3.14159) * sin(tile.y*3.14159);
+          float edge = clamp(fwidth(wave),.08,1.);
+          float checkers = smoothstep(-edge,edge,wave);
+          float lane = mix(smoothstep(-.043,-.036,s) * (1.-smoothstep(.088,.095,s)),
+            smoothstep(.24,.27,vPanel.y)*(1.-smoothstep(.42,.45,vPanel.y)),side);
+          float sweep = 1. - smoothstep(.035,.19,abs(fract(z*.31 + .14*x - foil.y) - .5));
+          vec3 gold = vec3(1.,.55,.063) + sweep*vec3(1.1,.85,.49);
+          vec3 base = diffuseColor.rgb * (.82 + .24*sweep);
+          diffuseColor.rgb = mix(base, gold, max(line, lane * mix(.22, 1., checkers)));
+        }`,
+      )
+  }
+  material.customProgramCacheKey = () => 'champion-foil-1'
+  material.needsUpdate = true
+  return state
+}
 export function kartGear(group, id, level, t, rank = 1) {
   const data = group.userData
+  const champion = level === 6 && rank >= 2
+  if (champion && !data.foil && data.paint) data.foil = foil(data.paint)
+  if (data.foil) data.foil.value.set(+champion, (t * 0.26) % 1)
   if (data.wing && data.wingId !== id) {
     data.wing.removeFromParent()
     data.wing = null

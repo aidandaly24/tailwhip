@@ -1,9 +1,26 @@
-import { driver } from './sim.js'
-import { mystery } from './career.js'
+import { driver, palette } from './sim.js'
+import { mystery, crew } from './career.js'
+import { courses } from './courses.js'
+import { ghostRate as rate, trialTiming } from './splits.js'
 // One sample every 12 simulation steps. Playback interpolates chassis position and heading.
 // Replay data stays separate from transferable progress so a full store cannot lose XP.
 const fields = ['d', 'x', 'yaw', 'steer', 'air', 'trick', 'hop', 'boost']
-const rate = 10
+// Validate once when loading, before an incomplete recording can send
+// non-finite poses to the renderer or prevent a new best from being saved.
+function playable(run) {
+  return (
+    Number.isFinite(run?.time) &&
+    run.time > 0 &&
+    run.time <= 900 &&
+    Array.isArray(run.data) &&
+    run.data.length >= Math.max(2, Math.floor(run.time * rate)) &&
+    run.data.length <= 9010 &&
+    run.data.every(
+      (row) =>
+        Array.isArray(row) && fields.every((_, i) => Number.isFinite(row[i]) && Math.abs(row[i]) < 1e8),
+    )
+  )
+}
 // Practice ghosts last for this tab's current test drive only.
 const practice = new Map()
 export function recording(track, c, career, rival = null) {
@@ -12,26 +29,30 @@ export function recording(track, c, career, rival = null) {
   try {
     best = career?.testDrive ? practice.get(track) : JSON.parse(localStorage.getItem(key))
   } catch {}
+  if (!playable(best)) best = null
   const localTime = best?.time
-  if (rival?.track === track) best = rival
+  if (rival?.track === track && playable(rival)) best = rival
+  const timing = trialTiming(c, courses[track].length, best, !!rival && rival === best)
   const history = [],
-    ghost = driver(0, best?.color || 0)
-  ghost.character = best?.character ?? 0
+    ghost = driver(0, Number.isInteger(best?.color) && palette[best.color] ? best.color : 0)
+  ghost.character = Number.isInteger(best?.character) && crew[best.character] ? best.character : 0
   ghost.look = Math.min(3, Math.max(0, best?.look | 0))
   if (career && mystery(career, ghost.character)) {
     ghost.character = 0
     ghost.look = 0
   }
   return {
+    timing,
     get time() {
       return best?.time
     },
     record(t) {
+      timing.record(t)
       if (history.length < 9000 && t >= history.length / rate)
         history.push(fields.map((k) => Math.round(c[k] * 1000)))
     },
     frame(t) {
-      if (!best || t > best.time) return null
+      if (!best || !Number.isFinite(t) || t < 0 || t > best.time) return null
       const frame = t * rate,
         index = Math.floor(frame)
       const a = best.data?.[index],
@@ -55,6 +76,7 @@ export function recording(track, c, career, rival = null) {
           look: c.look || 0,
           time: c.done,
           data: history,
+          splits: timing.stamps,
         }
         if (career?.testDrive) practice.set(track, run)
         else localStorage.setItem(key, JSON.stringify(run))

@@ -1,7 +1,47 @@
 // Race events use unwrapped distance for the lap and race time for motion.
 // There are no wall-clock timers, flags set by other drivers or random draws.
 import { L, courseId } from './courses.js'
-import { sites, lapOf, bridgeWidth, bridgeX, lipHeight, gapInset, gapSide, gapLength } from './sector-plan.js'
+import {
+  sites,
+  lapOf,
+  bridgeWidth,
+  bridgeX,
+  lipHeight,
+  gapInset,
+  gapSide,
+  gapLength,
+  cutStart,
+} from './sector-plan.js'
+
+// Point at the first actionable edge of a changed section, not the middle
+// of the hole. Estimate the manta's side when the driver will actually arrive.
+export function approach(car, time) {
+  if (car.d < L || car.done || car.d >= L * 3) return null
+  const lap = lapOf(car.d, L),
+    site = sites[courseId]
+  const turn = site.cut ? cutStart : site.d - (site.gap ? gapLength / 2 : 0)
+  const distance = turn + lap * L - car.d
+  if (distance < 0 || distance > Math.max(88, car.v * 2.7)) return null
+  const { lane, label } = sectorState(courseId, lap, time + (site.d + lap * L - car.d) / Math.max(12, car.v))
+  return {
+    name: site.cut
+      ? 'Mountain cut'
+      : site.press
+        ? 'Press'
+        : site.gap
+          ? courseId === 5
+            ? 'Lava'
+            : 'Deck'
+          : site.reef
+            ? 'Manta'
+            : site.name,
+    x: lane,
+    distance: Math.ceil(distance),
+    turn,
+    label,
+    danger: !!(site.reef || site.press || site.gap),
+  }
+}
 
 export function sectorState(id, lap, t) {
   const active = lap > 0
@@ -88,11 +128,12 @@ export function sectorLine(c, line) {
     dist = site.d + lap * L - c.d
   if (dist > 70 || dist < -11) return line
   const state = sectorState(courseId, lap, c.elapsed + Math.max(0, dist) / Math.max(12, c.v))
+  const approach = (c.character + courseId + lap) % 3
   if (site.cut) {
-    if (c.i % 3 === 1) return dist > 40 ? -4.85 : state.lane
+    if (approach === 1) return dist > 40 ? -4.85 : state.lane
     return line
   }
-  if (site.launch && c.i % 3 === 1) return 3
+  if (site.launch && approach === 1) return 3
   // Leave room for a pass. CPU drivers do not all occupy the boost centre.
-  return state.lane + ((c.i % 3) - 1) * (site.reef ? 0.62 : 1.13)
+  return state.lane + (approach - 1) * (site.reef ? 0.62 : 1.13)
 }

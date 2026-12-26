@@ -5,12 +5,26 @@ export function framePacer() {
     late = 0,
     cost = 0,
     steady = 0,
+    stalls = 0,
+    recent = 0,
     cooldown = 0
   function reset() {
-    frames = late = cost = steady = cooldown = 0
+    frames = late = cost = steady = stalls = recent = cooldown = 0
   }
   function sample(dt, scale) {
-    if (!Number.isFinite(dt) || dt < 0.004 || dt > 0.12) return scale
+    if (!Number.isFinite(dt) || dt < 0.004 || dt > 0.25) return scale
+    // Queueing can put one fast frame between GPU stalls. Four frames
+    // over 80 ms in the last eight warrant an early step down. An isolated
+    // stall on returning to a tab won't change the resolution.
+    const slow = Number(dt > 0.08)
+    stalls += slow - (recent >> 7)
+    recent = ((recent << 1) | slow) & 255
+    if (stalls >= 4 && scale > 0.62) {
+      reset()
+      cooldown = 12
+      return Math.max(0.62, scale - 0.2)
+    }
+    if (dt > 0.12) return scale
     if (cooldown > 0) {
       cooldown--
       return scale

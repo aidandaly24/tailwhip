@@ -1,6 +1,22 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { framePacer } from '../src/pacing.js'
+test('Auto recovers from sustained overload while ignoring a resume or a single shader stall', () => {
+  const p = framePacer()
+  for (let i = 0; i < 24; i++) {
+    assert.equal(p.sample(0.24, 1), 1)
+    for (let j = 0; j < 8; j++) assert.equal(p.sample(1 / 60, 1), 1)
+  }
+  for (let i = 0; i < 3; i++) assert.equal(p.sample(0.25, 1), 1)
+  p.reset()
+  let scale = 1
+  for (const seconds of [0.25, 0.016, 0.25, 0.016, 0.028, 0.186, 0.25]) scale = p.sample(seconds, scale)
+  assert.equal(scale, 0.8)
+  for (let i = 0; i < 18; i++) scale = p.sample(0.25, scale)
+  assert.equal(scale, 0.62)
+  for (let i = 0; i < 290; i++) scale = p.sample(0.016, scale)
+  assert(scale > 0.62)
+})
 test('60 Hz target tolerates isolated stalls and high refresh', () => {
   const p = framePacer()
   for (let i = 0; i < 720; i++) assert.equal(p.sample(i % 31 ? 1 / 60 : 0.072, 1), 1)

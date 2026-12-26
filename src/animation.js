@@ -1,8 +1,10 @@
 import { driverGear } from './regalia.js'
 import * as T from 'three'
+import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js'
 import { teamPatch, shoulderPatches } from './patches.js'
 import { sculpture, facialMaterial } from './characters.js'
 import { routine } from './expressions.js'
+import { deck, canBlock, gestureDuration } from './items.js'
 import { V, pi, sphere, rod, torus, box, place, combine, surface, lettering, canvas } from './parts.js'
 import { clamp, ease, road, mod } from './sim.js'
 
@@ -137,18 +139,20 @@ function appendages(root, id) {
       }
     }
 }
-function arm(side, fabric, knuckles) {
+function arm(side, fabric, knuckles, low) {
   // Joints bind along +Y. The glove, cuff and thumb share a forearm pivot.
   const upper = new T.Group(),
     lower = new T.Group()
-  sphere(upper, fabric, 0, 0, 0, 0.129, 0.139, 0.132, 12)
-  rod(upper, fabric, 0.113, [0, 0.034, 0], [0, 0.266, 0], 12, 0.098)
-  sphere(upper, fabric, 0, 0.252, 0, 0.1, 0.094, 0.1, 10)
-  rod(lower, gloves, 0.101, [0, 0, 0], [0, 0.253, 0], 12, 0.082)
-  rod(lower, knuckles, 0.099, [0, 0.093, 0], [0, 0.133, 0], 12, 0.094)
-  rod(lower, knuckles, 0.083, [0, 0.219, 0], [0, 0.249, 0], 12, 0.085)
-  sphere(lower, knuckles, 0, 0.266, 0, 0.092, 0.101, 0.1, 12)
-  sphere(lower, knuckles, -side * 0.059, 0.249, 0.041, 0.043, 0.068, 0.046, 10)
+  const rings = low ? 8 : 12,
+    joint = low ? 7 : 10
+  sphere(upper, fabric, 0, 0, 0, 0.129, 0.139, 0.132, rings)
+  rod(upper, fabric, 0.113, [0, 0.034, 0], [0, 0.266, 0], rings, 0.098)
+  sphere(upper, fabric, 0, 0.252, 0, 0.1, 0.094, 0.1, joint)
+  rod(lower, gloves, 0.101, [0, 0, 0], [0, 0.253, 0], rings, 0.082)
+  rod(lower, knuckles, 0.099, [0, 0.093, 0], [0, 0.133, 0], rings, 0.094)
+  rod(lower, knuckles, 0.083, [0, 0.219, 0], [0, 0.249, 0], rings, 0.085)
+  sphere(lower, knuckles, 0, 0.266, 0, 0.092, 0.101, 0.1, rings)
+  sphere(lower, knuckles, -side * 0.059, 0.249, 0.041, 0.043, 0.068, 0.046, joint)
   return {
     side,
     upper: combine(upper),
@@ -197,21 +201,23 @@ export function pilot(low = false, standing = false) {
   const head = place(g, headGeometry(0, low), facialMaterial(faceMotion))
   const jacket = new T.Group()
   jacket.position.set(0, 0.4, 0.02)
+  const panel = (material, x, y, z, w, h, d, radius) =>
+    place(jacket, new RoundedBoxGeometry(w, h, d, low ? 1 : 2, radius), material, x, y, z)
   sphere(jacket, fabric, 0, 0.282, 0.057, 0.307, 0.325, 0.246, low ? 12 : 24)
-  box(jacket, fabric, 0, 0.349, 0.043, 0.563, 0.28, 0.393, 0.13)
+  panel(fabric, 0, 0.349, 0.043, 0.563, 0.28, 0.393, 0.13)
   for (const s of [-1, 1]) {
-    const seam = box(jacket, trim, s * 0.137, 0.329, -0.163, 0.06, 0.344, 0.031, 0.013)
+    const seam = panel(trim, s * 0.137, 0.329, -0.163, 0.06, 0.344, 0.031, 0.013)
     seam.rotation.z = -s * 0.28
     sphere(jacket, trim, s * 0.269, 0.409, 0.017, 0.107, 0.113, 0.137, 12)
   }
-  box(jacket, trim, 0, 0.134, 0.055, 0.549, 0.092, 0.402, 0.033)
+  panel(trim, 0, 0.134, 0.055, 0.549, 0.092, 0.402, 0.033)
   if (!low) {
     box(jacket, piping, 0.122, 0.364, -0.17, 0.087, 0.052, 0.016, 0.006)
     box(jacket, trim, 0, 0.279, -0.199, 0.022, 0.341, 0.019, 0.006)
   }
   const band = torus(g, trim, 0, 0.924, 0.052, 0.207, 0.05, 0, pi / 2, low ? 15 : 29)
   const knuckles = surface(0xffffff, 0.54, 0.036)
-  const arms = [arm(-1, fabric, knuckles), arm(1, fabric, knuckles)]
+  const arms = [arm(-1, fabric, knuckles, low), arm(1, fabric, knuckles, low)]
   g.add(combine(jacket))
   for (const { side, lower, upper } of arms) g.add(upper, lower)
   const shapes = Array.from({ length: 10 }, (_, id) => {
@@ -272,8 +278,6 @@ export function pilot(low = false, standing = false) {
     nod: 0,
     deflect: 0,
     blink: 0,
-    throwPose: 0,
-    lastUse: 0,
     lastPlace: 0,
   }
   return g
@@ -348,18 +352,27 @@ export function animatePilot(
   far = false,
   look = car.look || 0,
   concealed = false,
+  cut = false,
+  reduced = false,
 ) {
   const m = g.userData
-  if (m.species !== id || m.menu !== menu || time < m.poseTime || m.stand !== stand) {
-    m.lastUse = car.stats?.uses || 0
+  if (
+    cut ||
+    m.species !== id ||
+    m.menu !== menu ||
+    time < m.poseTime ||
+    time - m.poseTime > 0.45 ||
+    m.stand !== stand
+  ) {
     m.lastPlace = place
-    m.lastPerfect = car.stats?.perfect || 0
-    m.nod = m.deflect = m.lean = m.throwPose = m.joy = 0
+    m.nod = m.deflect = m.lean = m.joy = 0
     m.menu = menu
     m.stand = stand
     m.shock = m.recoil = m.pass = m.surprise = m.caught = m.cheer = m.cue = m.rival = m.gaze = 0
     m.faceMotion.set(0, 0, 0)
   }
+  // Snap the dampers to the sampled pose on a camera cut or paused seek.
+  if (cut) dt = 1
   m.poseTime = time
   dress(g, id, outfit, look)
   const { arms, head, jacket, band, attachments } = m
@@ -390,8 +403,6 @@ export function animatePilot(
     m.rival = Math.sign(glance)
     m.rivalAt = time
   } else if (time - m.rivalAt > 0.45) m.rival = 0
-  const use = car.stats?.uses || 0,
-    perfect = car.stats?.perfect || 0
   if (racing && place && m.lastPlace && speed > 0.3 && !impact && m.cue <= 0) {
     if (place > m.lastPlace) {
       m.surprise = 0.81
@@ -403,19 +414,27 @@ export function animatePilot(
       m.cue = 0.47
     }
   }
-  if (racing && (use > m.lastUse || perfect > m.lastPerfect)) m.throwPose = 0.73
-  if (impact) m.surprise = m.throwPose = m.pass = 0
+  if (impact) m.surprise = m.pass = 0
   const surprise = (m.shock = ease(m.shock || 0, m.surprise > 0.28 ? 1 : 0, m.surprise > 0.28 ? 13 : 9, dt))
   const pass = (m.cheer = ease(m.cheer, m.pass > 0.24 ? 1 : 0, 12, dt))
   m.surprise = Math.max(0, m.surprise - dt)
   m.pass = Math.max(0, m.pass - dt)
   m.cue = Math.max(0, m.cue - dt)
   const punch = pass * (0.77 + 0.23 * Math.sin(m.pass * 12))
-  m.lastPerfect = perfect
   m.lastPlace = place
-  m.lastUse = use
-  const gesture = Math.sin(pi * clamp(m.throwPose / 0.73, 0, 1)) ** 2
-  m.throwPose = Math.max(0, m.throwPose - dt)
+  // Use simulation clocks so a scrubbed throw has the same wind-up, release
+  // and follow-through as the original, even if its target is long gone.
+  const free = racing && !reduced && !impact && !car.air
+  const wind = free && car.gestureTime ? 1 - car.gestureTime / gestureDuration : 0
+  const block = free && car.parry ? Math.sin((pi * car.parry) / 0.72) ** 2 : 0
+  const link = free && car.exitPerfect && car.chain > 1 ? Math.sin((pi * car.exitPerfect) / 0.55) ** 2 : 0
+  const gesture = wind && !car.parry ? Math.sin(pi * wind) ** 2 : 0
+  const rear = car.gesture < 0 ? gesture : 0
+  const item = deck[car.gesture - 1]
+  const guard = canBlock(item) ? gesture : 0
+  const shoot =
+    item === 'missile' || item === 'bolt' || item === 'hook' || item === 'freeze' || item === 'bounce'
+  const celebrate = Math.max(block, link)
   m.lean = ease(m.lean, steering * (car.drift ? 0.168 : 0.104), 10, dt)
   // Two sweeps on selection. On the rostrum, give the winner time to
   // land and recover first. Stagger the other drivers' greetings.
@@ -434,15 +453,22 @@ export function animatePilot(
       ? 0.96
       : surprise > 0.1
         ? 0
-        : Math.max(greet, gesture, pass, trick, flight * 0.6, boost) * (1 - kick),
+        : Math.max(greet, gesture, pass, trick, flight * 0.6, boost, celebrate) * (1 - kick),
     9,
     dt,
   )
   m.deflect = ease(m.deflect, Math.min(1, boost * 0.48 + speed * 0.32 + kick * 0.9 + trick * 0.42), 12, dt)
-  m.nod = ease(m.nod, -kick * 0.31 - 0.088 * boost + flight * 0.11 + pass * 0.075, 16, dt)
+  m.nod = ease(
+    m.nod,
+    -kick * 0.31 - 0.088 * boost + flight * 0.11 + pass * 0.075 - guard * 0.18 + block * 0.18,
+    16,
+    dt,
+  )
   const lean = podium
     ? 0.035 * tick
-    : m.lean + side * (pass * 0.059 + trick * 0.068 + kick * 0.051) - m.caught * surprise * 0.07
+    : m.lean +
+      side * (pass * 0.059 + trick * 0.068 + kick * 0.051 + rear * 0.084 - celebrate * 0.056) -
+      m.caught * surprise * 0.07
   const nod = bob + (h - 1) * 0.61 + flight * 0.046 + surprise * 0.041 + pass * 0.03 - kick * 0.062
   head.position.set(lean, 1.209 + nod, 0.042 + 0.057 * boost - kick * 0.054)
   const gaze = podium
@@ -451,8 +477,8 @@ export function animatePilot(
       ? 0.423 + 0.094 * Math.sin(phase * 0.55) + greet * 0.18
       : clamp(
           -steering * 0.45 +
-            side * (gesture * 0.5 + pass * 0.87 + trick * 0.47) +
-            glance * 0.96 +
+            side * (gesture * 0.36 - rear * 1.69 + pass * 0.87 + trick * 0.47 - celebrate * 1.1) +
+            glance * 0.96 * (1 - rear) +
             surprise * 0.84 * m.caught,
           -1.21,
           1.21,
@@ -473,7 +499,9 @@ export function animatePilot(
   const wink =
     menu && winkDrivers.includes(id)
       ? side * ramp((hello - 0.42) / 0.09) * ramp((0.72 - hello) / 0.12)
-      : dance.wink
+      : celebrate && winkDrivers.includes(id)
+        ? -side * ramp((celebrate - 0.64) / 0.3)
+        : dance.wink
   const focus = racing ? -gaze : menu ? 0.42 * Math.sin(phase * 0.74) + 0.38 * greet : -gaze - dance.turn
   faceMotion.x = ease(faceMotion.x, clamp(focus, -1, 1), 20, dt)
   faceMotion.y = clamp(surprise + 0.43 * kick + 0.2 * flight, 0, 1) * (1 - eyes * 0.8)
@@ -488,7 +516,7 @@ export function animatePilot(
   head.rotation.x += surprise * 0.2 + dance.tilt
   head.rotation.z += 0.13 * trick * side - 0.13 * surprise * m.caught + 0.18 * kick * side
   jacket.rotation.z = -lean * 1.35
-  jacket.rotation.y = racing ? tracking * 0.19 : 0
+  jacket.rotation.y = racing ? tracking * (0.19 + rear * 0.24 + celebrate * 0.14) : 0
   jacket.position.y = 0.4 + (nod - (h - 1) * 0.61) * 0.6
   band.position.set(lean * 0.7, 0.917 + nod, 0.049)
   band.rotation.x = pi / 2 - 0.071 * boost
@@ -567,12 +595,36 @@ export function animatePilot(
         z = -0.141
       }
     } else {
-      if (s === side) raise = Math.max(raise, gesture, punch)
+      if (s === side) raise = Math.max(raise, gesture, punch, celebrate)
       const spread = glideDrivers.includes(id)
       const flair = trick * (spread ? 0.25 + 0.12 * tick : side === s ? 0.08 : -0.19)
       x += (s * (0.646 + (spread ? 0.116 * trick : 0)) - x) * raise
       y += (1.216 - flair - y) * raise
       z += (-0.179 + 0.13 * trick - z) * raise
+      if (s === side) {
+        // The outside arm releases behind the shoulder or reaches past the
+        // steering wheel. The other glove remains planted on the rim.
+        if (rear) {
+          x += (s * 0.65 - x) * rear
+          y += (0.99 + 0.14 * Math.sin(wind * pi * 2) - y) * rear
+          z += (0.29 - z) * rear
+        } else if (shoot) {
+          x += (s * 0.47 - x) * gesture
+          y += (0.99 - y) * gesture
+          z += (-0.46 - z) * gesture
+        } else if (guard) {
+          x += (s * 0.46 - x) * guard
+          y += (0.93 - y) * guard
+          z += (-0.31 - z) * guard
+        }
+        if (celebrate) {
+          const beat = Math.sin((car.parry || car.exitPerfect) * 19 + wave * 0.61)
+          const wide = spread || wave === 4
+          x += (s * (wide ? 0.72 : 0.49 + 0.064 * beat) - x) * celebrate
+          y += ((wide ? 1.003 : 1.234) + 0.073 * beat - y) * celebrate
+          z += (0.018 + 0.11 * beat - z) * celebrate
+        }
+      }
       // A hard hit flings both gloves out before they return to the wheel.
       const brace = kick * (car.reaction === 9 ? 0.18 : 0.65)
       x += (s * 0.513 - x) * brace
@@ -728,5 +780,71 @@ export function podiumScene(scene) {
       papers.setMatrixAt(i, temp.matrix)
     }
     papers.instanceMatrix.needsUpdate = true
+  }
+}
+
+// The seven near rivals share the same sleeve and glove shapes. Keep every
+// shoulder, elbow and wrist pose independent while submitting their colors
+// and transforms together. The two thumbs require opposite geometry.
+export function batchArms(scene, rivals) {
+  const parts = new Map()
+  const actors = rivals.map((kart) => {
+    const avatar = kart.userData.avatar
+    const limbs = []
+    for (const { side, upper, lower } of avatar.userData.arms) {
+      for (const joint of [upper, lower]) {
+        const bindings = []
+        for (const piece of joint.children) {
+          const name = piece.material === gloves ? 'cuff' : joint === upper ? 'sleeve' : 'glove' + side
+          if (!parts.has(name)) {
+            const material = piece.material.clone()
+            material.color.set(0xffffff)
+            const mesh = new T.InstancedMesh(piece.geometry, material, rivals.length * 2)
+            mesh.name = name
+            mesh.visible = mesh.frustumCulled = false
+            mesh.receiveShadow = true
+            mesh.instanceMatrix.setUsage(T.DynamicDrawUsage)
+            mesh.setColorAt(0, material.color)
+            mesh.instanceColor.setUsage(T.DynamicDrawUsage)
+            scene.add(mesh)
+            parts.set(name, mesh)
+          }
+          bindings.push({ piece, batch: parts.get(name) })
+        }
+        limbs.push({ joint, bindings })
+      }
+    }
+    return { kart, avatar, limbs }
+  })
+  let enabled = false
+  const box = new T.Sphere()
+  return (bounds) => {
+    if (!bounds && !enabled) return
+    if (enabled !== !!bounds) {
+      enabled = !!bounds
+      for (const actor of actors)
+        for (const limb of actor.limbs) for (const { piece } of limb.bindings) piece.visible = !enabled
+    }
+    for (const mesh of parts.values()) mesh.count = 0
+    if (enabled)
+      for (const { kart, avatar, limbs } of actors) {
+        if (!kart.visible || !avatar.visible || !limbs[0].joint.visible) continue
+        avatar.updateWorldMatrix(true, false)
+        box.center.set(0, 0.9, 0).applyMatrix4(avatar.matrixWorld)
+        box.radius = 1.18 * avatar.matrixWorld.getMaxScaleOnAxis()
+        if (!bounds.intersectsSphere(box)) continue
+        for (const { joint, bindings } of limbs) {
+          if (!joint.visible) continue
+          joint.updateWorldMatrix(false, false)
+          for (const { piece, batch } of bindings) {
+            batch.setMatrixAt(batch.count, joint.matrixWorld)
+            batch.setColorAt(batch.count++, piece.material.color)
+          }
+        }
+      }
+    for (const mesh of parts.values()) {
+      mesh.visible = !!mesh.count
+      if (mesh.visible) mesh.instanceMatrix.needsUpdate = mesh.instanceColor.needsUpdate = true
+    }
   }
 }

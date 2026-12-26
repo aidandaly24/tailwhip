@@ -1,7 +1,7 @@
 import { sectorStep, sectorLine } from './dynamics.js'
 import { tactics } from './rivals.js'
 import { gridLane } from './start.js'
-import { pickup, powerTick, strike, crush } from './items.js'
+import { pickup, powerTick, strike, crush, scoreHit, gestureDuration } from './items.js'
 import {
   road,
   L,
@@ -64,6 +64,8 @@ export function driver(i, color = i, grid = i) {
     driftExit: 0,
     exitPerfect: 0,
     exitWindow: 0,
+    exitSpan: 0,
+    exitTier: 0,
     chain: 0,
     chainTime: 0,
     linkDir: 0,
@@ -76,6 +78,10 @@ export function driver(i, color = i, grid = i) {
     driftAge: 0,
     exitOpen: false,
     rival: null,
+    matchPlan: null,
+    lastVictim: -1,
+    hitCount: 0,
+    strikes: new Uint16Array(8),
     duel: null,
     duelUntil: 0,
     moveLine: 0,
@@ -129,6 +135,9 @@ export function driver(i, color = i, grid = i) {
     wait: 0,
     heldUse: false,
     shield: 0,
+    parryWindow: 0,
+    parry: 0,
+    heldSwap: false,
     comet: 0,
     stun: 0,
     immune: 0,
@@ -137,6 +146,8 @@ export function driver(i, color = i, grid = i) {
     effect: 0,
     mask: 0,
     castTime: 0,
+    gesture: 0,
+    gestureTime: 0,
     shot: 0,
     shotD: 0,
     shotX: 0,
@@ -164,6 +175,7 @@ export function driver(i, color = i, grid = i) {
       tricks: 0,
       drafts: 0,
       hits: 0,
+      parries: 0,
       shortcuts: 0,
       perfect: 0,
       clean: 0,
@@ -200,7 +212,7 @@ export function cpu(c, leader, level = 1, cars = []) {
   const preview = bend(c.d + c.v * 0.29, 16),
     corner = bend(c.d + c.v * 0.65, 24)
   const tacticsNow = tactics(c, cars, level, preview, corner)
-  const { style, mistake, evade, use, rear, drift } = tacticsNow
+  const { style, mistake, evade, use, rear, drift, swap } = tacticsNow
   let line = tacticsNow.line
   const hazard = hazards.find((h) => mod(h.d - c.d, L) < 38)
   if (hazard && Math.abs(line) < 7) {
@@ -208,20 +220,31 @@ export function cpu(c, leader, level = 1, cars = []) {
     if (p.active && Math.abs(p.x - line) < p.w * 0.5 + 1.2) line = p.x > 0 ? -3.05 : 3.05
   }
   // The racing line and braking point vary by character, never by grid slot.
+  const aggression = style.attack - 0.65
+  const setup = spec(c)
+  const turnIn = Math.min(1, Math.abs(corner) * 48)
+  const pace = (setup.speed - 3) * (1 - turnIn) + (setup.grip - 3) * turnIn
   const desired =
-    [28.4, 34.65, 40.8][level] * (1 - Math.min(0.32, Math.abs(corner) * (5.68 - style.attack * 0.85))) +
-    gap * 1.69 -
+    ([28.4, 34.65, 40.8][level] + pace * 0.14) *
+      (1 - Math.min(0.32, Math.abs(corner) * (5.23 - aggression * 0.36))) +
+    gap * 1.97 -
     mistake * (4.5 - level)
+  // Spend a boost on a straight. The regular braking point takes over as
+  // the bend tightens, even for a driver who likes braking late.
+  const runout = c.boost
+    ? (0.51 + level * 2.3 + style.jump * 1.2 + style.block * 1.47) * Math.max(0, 1 - 25 * Math.abs(corner))
+    : 0
   line = sectorLine(c, line)
   const turn = clamp((line - c.x) * 0.237 - c.heading * 1.25 - c.slide * 0.019 + preview * c.v * 0.59, -1, 1)
   return {
     ai: true,
     evade,
     gas: c.v < desired || !!c.rail,
-    brake: c.v > desired + 2.47 + style.attack * 1.98,
+    brake: c.v > desired + 3.83 + aggression * 0.62 + runout,
     steer: c.rail ? -c.rail : evade ? (c.x > 0 ? -1 : 1) : turn,
     use,
     rear,
+    swap,
     drift: evade || drift,
     trick:
       c.flight > 0.21 - 0.11 * style.jump && (style.jump > 0.7 || level > 0 || (c.lap + courseId) % 2 === 0),
@@ -344,7 +367,7 @@ function drifting(c, keys, dt, notify) {
       future < arc
     ) {
       c.exitOpen = true
-      c.exitWindow = keys.driftAssist ? 0.49 : 0.36
+      c.exitSpan = c.exitWindow = keys.driftAssist ? 0.49 : 0.36
     }
     c.driftExit = 0
   } else if (c.drift || c.driftDir) {
@@ -354,6 +377,7 @@ function drifting(c, keys, dt, notify) {
     if (released) {
       if (!keys.ai) {
         c.driftExit = 0.24
+        c.exitTier = c.tier
         c.exitDir = c.driftDir
       }
       if (clean) {
@@ -373,7 +397,13 @@ function drifting(c, keys, dt, notify) {
       const bonus = linked ? Math.min(0.72, 0.37 + (c.chain - 1) * 0.21) : clean ? 0.37 : 0
       c.boost = Math.max(c.boost, [0, 0.66, 1.24, 2.18][c.tier] + bonus)
       c.stats.slides++
-      if (c.tier === 3) c.stats.perfect++
+      if (c.tier === 3) {
+        c.stats.perfect++
+        if (!c.gestureTime) {
+          c.gesture = 0
+          c.gestureTime = gestureDuration
+        }
+      }
       notify(
         linked
           ? `Switchback ×${c.chain}!`
@@ -700,8 +730,23 @@ export function collide(a, b, remote = false) {
   if (a.done || b.done || a.offline || b.offline || Math.abs(a.air - b.air) > 1.15) return
   const z = mod(b.d - a.d + L * 0.5, L) - L * 0.5,
     x = b.x - a.x
-  const reach = a.giant || b.giant ? 2.06 : 1.58
-  if (Math.abs(z) > 2.12 || Math.abs(x) > reach) return
+  // The splitter sits 1.33 m forward of the center, the rear bumper
+  // 1.20 m behind and the outside tire faces about 0.93 m to either side.
+  const large = !!(a.giant || b.giant)
+  const reach = large ? 2.21 : 1.86,
+    length = large ? 3.02 : 2.54
+  let lateral = reach - Math.abs(x),
+    longitudinal = length - Math.abs(z)
+  if (longitudinal < 0 || lateral < 0) return
+  // Round the four corners so a grazing pass won't snag a square edge.
+  const radius = 0.58
+  if (longitudinal < radius && lateral < radius) {
+    const dx = radius - lateral,
+      dz = radius - longitudinal
+    if (dx * dx + dz * dz > radius * radius) return
+    lateral = Math.sqrt(radius * radius - dz * dz) - dx
+    longitudinal = Math.sqrt(radius * radius - dx * dx) - dz
+  }
   const localA = a.local !== false,
     localB = !remote && b.local !== false
   // Once flattened, let the wheels pass over the victim. Normal separation
@@ -712,20 +757,17 @@ export function collide(a, b, remote = false) {
     const [big, small, ownBig, ownSmall] = a.giant ? [a, b, localA, localB] : [b, a, localB, localA]
     if (!ownSmall) return
     if (strike(small, crush)) {
-      if (ownBig) {
-        big.stats.hits++
-        big.confirm = 0.45
-      }
+      if (ownBig) scoreHit(big, small)
       return
     }
   }
   const wa = weight(a),
     wb = weight(b)
-  if (Math.abs(z) > 1.45 && Math.abs(x) < 1.18) {
+  if (Math.abs(z) > 1.35 && longitudinal <= lateral) {
     const rear = z > 0 ? a : b,
       front = z > 0 ? b : a
     if (rear.local !== false && (!remote || rear === a)) {
-      rear.d = Math.max(-38, rear.d - (2.12 - Math.abs(z)))
+      rear.d = Math.max(-38, rear.d - longitudinal)
       const delta = Math.max(0, rear.v - front.v)
       const kick = (delta * weight(rear)) / (wa + wb)
       if (front.local !== false && !remote && !front.rail) front.v = Math.min(49, front.v + kick * 0.65)
@@ -735,7 +777,7 @@ export function collide(a, b, remote = false) {
     }
   } else {
     const side = x < 0 ? -1 : 1,
-      depth = (reach + 0.01 - Math.abs(x)) * side
+      depth = (lateral + 0.01) * side
     const kick = Math.max(0, (a.slide - b.slide) * side) * 1.36
     if (localA) {
       a.x -= depth * (localB ? wb / (wa + wb) : 1)

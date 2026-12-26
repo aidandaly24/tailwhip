@@ -78,6 +78,10 @@ const assert = require('node:assert/strict')
     assert.equal(await page.evaluate(() => qa.career.races), 1)
     console.log('finish', finish, await panel.innerText())
     while (await page.locator('.reveal').count()) await press('collect')
+    if (await page.locator('.film').count()) {
+      assert(await page.evaluate(() => qa.replay.photo))
+      await press('film-stop')
+    }
     await press('solo')
     assert.equal((await step(0.5)).mode, 'race')
     await press('skip')

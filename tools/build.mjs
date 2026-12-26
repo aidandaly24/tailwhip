@@ -11,11 +11,13 @@ for (const [name, weight] of [
   copyFileSync(path + 'files/' + name + '-latin-' + weight + '.woff2', 'dist/' + name + '.woff2')
   copyFileSync(path + 'LICENSE', 'dist/' + name + '-LICENSE.txt')
 }
+copyFileSync('node_modules/mediabunny/LICENSE', 'dist/mediabunny-LICENSE.txt')
 await build({
-  entryPoints: ['src/main.js'],
+  entryPoints: { game: 'src/main.js', 'clip-encoder': 'src/clip-encoder.js' },
+  external: ['/clip-encoder.js'],
   bundle: true,
   minify: true,
   format: 'esm',
-  outfile: 'dist/game.js',
+  outdir: 'dist',
   legalComments: 'eof',
 })

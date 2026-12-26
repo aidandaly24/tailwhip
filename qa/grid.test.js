@@ -89,6 +89,34 @@ test('on real bends after turn-in, countersteer widens the arc while the body st
   selectCourse(0)
 })
 
+test('bumpers separate wheel and nose contact while a rounded corner allows close passes', () => {
+  const pair = (x, d) => {
+    const a = Object.assign(driver(0), { d: 200, x: 0, v: 28 })
+    const b = Object.assign(driver(1), { d: 200 + d, x, v: 24 })
+    return [a, b]
+  }
+  const [me, ahead] = pair(0.05, 2.33)
+  collide(me, ahead)
+  assert(Math.abs(ahead.d - me.d - 2.54) < 1e-6)
+  assert(me.v < 28 && ahead.v > 24)
+  const [left, right] = pair(1.72, 0.2)
+  collide(left, right)
+  assert(right.x - left.x >= 1.86)
+  const close = pair(1.76, 2.43)
+  const clear = structuredClone(close)
+  collide(...close)
+  assert.deepEqual(close, clear)
+
+  // Approaching over the finish-line seam behaves like any other stretch.
+  const [local, remote] = pair(0, 2.29)
+  remote.d -= courses[0].length
+  remote.local = false
+  const snapshot = structuredClone(remote)
+  collide(local, remote, true)
+  assert.deepEqual(remote, snapshot)
+  assert(local.v < 28)
+})
+
 test('a clean timed launch gains places without ramming the next kart or breaking pulse range', () => {
   selectCourse(0)
   function run(n, press) {

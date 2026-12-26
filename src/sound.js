@@ -20,6 +20,8 @@ const engines = [
   [1.27, 1.36, 0.73, 1.32, 7.4], // Formula
 ]
 let exitBurst = 0,
+  blockBurst = 0,
+  confirmed = 0,
   charge = 0
 let warningStep = 0,
   squashLeft = 0
@@ -204,6 +206,8 @@ export function drive(c, audible, podium = false, { sound: on, music, voices }, 
     warningStep = squashLeft = 0
     charge = c.tier || 0
     exitBurst = c.exitPerfect || 0
+    blockBurst = c.parry || 0
+    confirmed = c.confirm || 0
     boost = hit = roll = land = airborne = false
     digit = 4
     voiceUntil = 0
@@ -231,6 +235,10 @@ export function drive(c, audible, podium = false, { sound: on, music, voices }, 
     if (linked) effectSweep(540, 2800, 0.145)
   }
   exitBurst = c.exitPerfect || 0
+  if (c.parry > blockBurst) effectSweep(780, 3140, 0.16)
+  blockBurst = c.parry || 0
+  if (c.confirm > confirmed) effectSweep(c.hitCount > 1 ? 1850 : 1340, 440, 0.088)
+  confirmed = c.confirm || 0
   const v = c.v,
     f = Math.min(1, v / 40),
     gear = Math.floor(v / ratio)

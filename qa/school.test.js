@@ -1,0 +1,93 @@
+import { test } from 'node:test'
+import assert from 'node:assert/strict'
+import { driver, advance } from '../src/sim.js'
+import { lessonRun } from '../src/school.js'
+import { selectCourse } from '../src/courses.js'
+selectCourse(0)
+function attempt(id, driverID = 0, hz = 120, touch = true) {
+  const c = driver(0, driverID)
+  const run = lessonRun(id, c)
+  let t = 0,
+    finished = false
+  const step = (duration, input = {}) => {
+    const keys = { gas: true, touch, ...input }
+    for (let i = 0; i < Math.round(duration * hz) && !finished; i++) {
+      if (!run.begin(keys)) continue
+      t += 1 / hz
+      advance(c, keys, 1 / hz, t)
+      finished = run.tick(t)
+    }
+  }
+  return {
+    c,
+    run,
+    step,
+    get finished() {
+      return finished
+    },
+  }
+}
+const right = { steer: 1, drift: true },
+  left = { steer: -1, drift: true }
+test('rolling starts wait for both inputs, preserve the grid and cannot earn competitive progress', () => {
+  const { run, c, step } = attempt(0)
+  const line = c.d
+  step(1, { steer: 1 })
+  step(1, { drift: true })
+  step(1, left)
+  assert(!run.started && c.d === line)
+  step(1.49, right)
+  assert(c.tier === 3 && c.exitWindow)
+  step(0.65)
+  assert.equal(run.result.stars, 3)
+  assert(!c.done && !c.stats.pickups && c.trial)
+  assert(run.result.speed > 138)
+})
+test('the two drift challenges use achievable windows for ten drivers and both steering models', () => {
+  for (let id = 0; id < 10; id++)
+    for (const touch of [true, false])
+      for (const hz of [30, 60, 120]) {
+        const a = attempt(0, id, hz, touch)
+        a.step(1.55, right)
+        a.step(0.55)
+        assert(a.finished && a.run.result.stars === 3, JSON.stringify([id, touch, hz, a.run.result]))
+        const b = attempt(1, id, hz, touch)
+        b.step(1.2, right)
+        b.step(0.2)
+        b.step(1.3, left)
+        b.step(0.6)
+        assert(b.finished && b.run.result.stars === 3, JSON.stringify([id, touch, hz, b.run.result]))
+        assert.equal(b.c.stats.chains, 1)
+      }
+})
+test('feedback distinguishes an early release from missing the end of gold', () => {
+  for (const [delay, note] of [
+    [0.68, 'Early release'],
+    [1.8, 'Late release'],
+  ]) {
+    const a = attempt(0)
+    a.step(delay, right)
+    a.step(0.6)
+    assert(a.finished)
+    assert.equal(a.run.result.title, note)
+    assert.equal(a.run.result.stars, 1)
+  }
+})
+test('the defense drill waits for a swap and distinguishes a perfect block from an early shield or a hit', () => {
+  for (const [when, stars] of [
+    [1.39, 3],
+    [0.52, 2],
+    [1.8, 0],
+  ]) {
+    const a = attempt(2)
+    a.step(1, { use: true })
+    assert(!a.run.started && a.c.reserve === 'shield')
+    a.step(1 / 120, { swap: true })
+    a.step(when)
+    a.step(0.02, { use: true })
+    a.step(2)
+    assert(a.finished)
+    assert.equal(a.run.result.stars, stars)
+    assert.equal(a.c.stats.parries, Number(stars === 3))
+  }
+})

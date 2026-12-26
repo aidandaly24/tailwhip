@@ -1,8 +1,12 @@
 import { sharedTables } from './social-config.js'
+import { cupDuel } from './duel.js'
+import { lessons, lessonRun } from './school.js'
+import { schoolMenu, lessonResult, coachPanel, coach, paceToggle } from './school-ui.js'
 import { deviceClub, teamQuery, packGhost, unpackGhost } from './travel.js'
 import { controller, feedback } from './feedback.js'
 import { finishReel, honors, updatePlaces } from './replay.js'
-import { standing, masteryPage } from './mastery.js'
+import { replayStudio } from './studio.js'
+import { standing, masteryPage, liveryXP } from './mastery.js'
 import { clubsUI, ghostUI, linkId, memberId, postRace, linkResults } from './social.js'
 import * as mobile from './steering.js'
 import { canAimBack, deck, markLeader } from './items.js'
@@ -45,6 +49,8 @@ let cloud,
   bench = null,
   report = null,
   queuedRear = false,
+  queuedSwap = false,
+  queuedRelease = false,
   steering = null,
   aiming = null
 let saved = true,
@@ -63,36 +69,83 @@ function read(key) {
   }
 }
 let film = null,
+  duel = null,
+  lesson = null,
+  slow = false,
   replay = null,
+  studio = null,
   gamepad = null,
   watchCam = 0
 const lowMotion = matchMedia('(prefers-reduced-motion: reduce)').matches
+const attempts = lessons.map(() => 0),
+  bestDrills = lessons.map(() => 0)
 function resetFilm() {
+  leaveStudio()
   replay = null
   watchCam = 0
   film = trial || bench ? null : finishReel(cars)
+  duel = series && !online ? cupDuel(series, cars) : null
 }
 function showReplay(clip) {
+  leaveStudio()
   replay = clip
   if (!clip) {
     renderUI()
     return
   }
-  layer.innerHTML =
-    '<section class="film"><div><small>TAILWHIP &nbsp; / &nbsp; REPLAY</small><b>' +
-    clip.title +
-    '</b></div><button data-action="film-stop">Skip ›</button><i></i></section>'
+  reward.watched = true
+  clip.seek(0)
+  layer.innerHTML = ui.screening(clip, film.highlights())
+}
+function leaveStudio() {
+  studio?.dispose()
+  studio = null
+}
+function seekReplay(fraction) {
+  replay.paused = true
+  replay.changed = true
+  replay.seek(fraction)
+  ui.playbackControls(replay)
+}
+function controlReplay(action) {
+  if (action === 'stop') return showReplay(null)
+  if (studio) return studio.action(action)
+  if (action === 'studio') {
+    studio = replayStudio(replay, layer, view, () => {
+      leaveStudio()
+      replay.changed = true
+      layer.innerHTML = ui.screening(replay, film.highlights())
+      ui.playbackControls(replay)
+    })
+    return
+  }
+  if (action === 'pause') {
+    if (replay.paused && replay.progress === 1) replay.seek(0)
+    replay.paused = !replay.paused
+  } else if (action === 'camera') {
+    replay.angle = (replay.angle + 1) % ui.filmAngles.length
+    replay.changed = true
+  } else if (action === 'next' || action === 'prev') {
+    const list = film.highlights()
+    const i = list.findIndex((h) => h.category === replay.category)
+    return showReplay(film.clip(list[mod(i + (action === 'next' ? 1 : -1), list.length)].category))
+  }
+  ui.playbackControls(replay)
 }
 let masteryID = 0,
   inspectLevel = 1,
   turnTo = null
 function inspectGear(level) {
   inspectLevel = level
-  turnTo = [0, -1.88, -0.35, 0.58, -0.43, 0.17][level - 1]
+  turnTo = [0, -1.88, -0.35, 0.58, -0.43, 0.17, -0.29][level - 1]
   if (test || lowMotion) angle = turnTo
 }
 function prestige(id) {
-  return 1 + Math.floor(Math.max(0, (career.mastery[id] || 0) - 1650) / 750)
+  return testDrive ? 2 : Math.max(1, standing(career.mastery[id]).prestige)
+}
+function inspectEarned(id) {
+  const level = gear(id)
+  inspectGear(level === 6 && prestige(id) >= 2 ? 7 : level)
 }
 function gear(id) {
   if ((career.hiddenGear >> id) & 1) return 1
@@ -350,14 +403,16 @@ function finish() {
   const player = cars[0]
   syncCareer()
   const before = career
+  const match = duel?.settle(ranking)
   const medal = series ? scoreCup(series, ranking) : 0
   const result = settle(career, player, ranking.indexOf(player) + 1, !!online, raceJob, {
     cup: series?.id,
+    rivalWin: match?.won,
     medal,
   })
   career = result.next
   fresh = [...new Set([...fresh, ...result.unlocks.map((k) => k.id)])]
-  reward = { ...result, medal, revealIndex: 0 }
+  reward = { ...result, match, medal, revealIndex: 0 }
   if (!online) {
     const col = trial ? 3 : (series?.level ?? settings.level)
     const record = career.records[courseId]
@@ -372,6 +427,7 @@ function finish() {
     reward.best = record[col]
     if (series) active = series.round < 4 ? series : null
     if (tape) {
+      reward.sectors = tape.timing.results()
       reward.ghostSaved = tape.finish()
       reward.shareable = !testDrive && !!tape.share()
       if (ghostRun) reward.versus = player.done - ghostRun.time
@@ -550,7 +606,9 @@ function start(kind = 'quick', resume = null) {
     return
   enable()
   preview = reward = null
-  trial = kind === 'trial'
+  const practice = kind === 'lesson'
+  lesson = null
+  trial = kind === 'trial' || practice
   series = kind === 'cup' ? (resume ?? newCup(selectedCup, settings.character, settings.level)) : null
   if (series) {
     active = series
@@ -558,7 +616,7 @@ function start(kind = 'quick', resume = null) {
   }
   if (!trial) ghostRun = null
   pickTrack(
-    bench
+    bench || practice
       ? 0
       : trial && ghostRun
         ? ghostRun.track
@@ -591,9 +649,13 @@ function start(kind = 'quick', resume = null) {
     return c
   })
   resetFilm()
-  tape = trial ? recording(courseId, cars[0], career, ghostRun) : null
+  if (practice) {
+    automation = false
+    lesson = lessonRun(resume, cars[0])
+  }
+  tape = trial && !lesson ? recording(courseId, cars[0], career, ghostRun) : null
   mode = 'race'
-  count = 5.1
+  count = lesson ? 0 : 5.1
   sim = 0
   time = 0
   toast = ''
@@ -619,10 +681,11 @@ function lapTick(dt) {
     revGrid(player, count, revPressed(), dt)
     return
   }
-  sim += dt
-  time = sim
+  // On a busy frame an up/down pair can arrive between two simulation
+  // ticks. Give the old drift its release before starting the next one.
+  const releaseDrift = queuedRelease && player.heldDrift
   const controls = {
-    gas: gamepad?.gas || ui.touch || inputs.has('ArrowUp') || inputs.has('KeyW'),
+    gas: !!lesson || gamepad?.gas || ui.touch || inputs.has('ArrowUp') || inputs.has('KeyW'),
     brake: gamepad?.brake || inputs.has('ArrowDown') || inputs.has('KeyS'),
     steer:
       (steering
@@ -632,9 +695,10 @@ function lapTick(dt) {
         : gamepad?.axis || null) ??
       +(inputs.has('ArrowRight') || inputs.has('KeyD')) - +(inputs.has('ArrowLeft') || inputs.has('KeyA')),
     driftAssist: settings.driftAssist,
-    drift: gamepad?.drift || inputs.has('Space') || queuedTrick,
-    trick: queuedTrick && player.air > 0,
+    drift: !releaseDrift && (gamepad?.drift || inputs.has('Space') || queuedTrick),
+    trick: !releaseDrift && queuedTrick && player.air > 0,
     touch: ui.touch,
+    swap: !aiming && (gamepad?.swap || queuedSwap || inputs.has('KeyX')),
     rear: gamepad?.rear || queuedRear || inputs.has('KeyQ'),
     use:
       gamepad?.use ||
@@ -644,7 +708,11 @@ function lapTick(dt) {
       inputs.has('ShiftRight') ||
       inputs.has('KeyE'),
   }
-  queuedRear = queuedItem = queuedTrick = false
+  queuedRear = queuedItem = queuedSwap = queuedRelease = false
+  if (!releaseDrift) queuedTrick = false
+  if (lesson && !lesson.begin(controls)) return
+  sim += dt
+  time = sim
   for (const c of cars) {
     if (c.local === false || c.done) continue
     const input = c.i || automation ? cpu(c, player.d, series?.level ?? settings.level, cars) : controls
@@ -662,6 +730,17 @@ function lapTick(dt) {
       cars,
     )
   }
+  // Practice never enters the record, reward or championship paths.
+  if (lesson) {
+    if (lesson.tick(sim)) {
+      attempts[lesson.id]++
+      bestDrills[lesson.id] = Math.max(bestDrills[lesson.id], lesson.result.stars)
+      mode = 'lessonResult'
+      clear()
+      renderUI()
+    }
+    return
+  }
   if (trial) tape.record(sim)
   for (let i = 0; i < cars.length; i++)
     for (let j = i + 1; j < cars.length; j++) {
@@ -670,7 +749,10 @@ function lapTick(dt) {
       if (!a.offline && !b.offline && (a.local || b.local)) collide(a, b)
     }
   if (film) {
-    if (Math.floor(sim * 10) !== Math.floor((sim - dt) * 10)) updatePlaces(cars, sim)
+    if (Math.floor(sim * 10) !== Math.floor((sim - dt) * 10)) {
+      updatePlaces(cars, sim)
+      duel?.observe(sim)
+    }
     film.record(sim)
   }
   if (!online && player.done) {
@@ -700,7 +782,7 @@ let drag = null,
 const pointers = new Map()
 function clear() {
   inputs.clear()
-  queuedRear = queuedItem = queuedTrick = false
+  queuedRear = queuedItem = queuedTrick = queuedSwap = queuedRelease = false
   for (const b of pointers.values()) b.classList.remove('held', 'backwards')
   pointers.clear()
   steering?.pad.classList.remove('active')
@@ -717,11 +799,26 @@ function revealing() {
 function change(action) {
   let [kind, key, val] = action.split('-')
   if (replay) {
-    if (kind === 'film') showReplay(null)
+    if (kind === 'film') controlReplay(key)
     return
   }
   if (kind === 'film' && mode === 'results') {
-    showReplay(film?.clip())
+    showReplay(film?.clip(key === 'play' ? undefined : key))
+    return
+  }
+  if (kind === 'school' && !online) {
+    clear()
+    lesson = tape = reward = duel = film = series = null
+    trial = false
+    cars = []
+    mode = 'school'
+    renderUI()
+    return
+  }
+  if (kind === 'lesson' && !online && lessons[+key]) return start('lesson', +key)
+  if (kind === 'slow' && (mode === 'school' || (mode === 'paused' && lesson))) {
+    slow = key === '1'
+    renderUI()
     return
   }
   if (kind === 'lens' && mode === 'spectate') {
@@ -777,18 +874,28 @@ function change(action) {
     else if (key === 'back') renderUI()
     else {
       const player = cars[0]
-      if (key === 'dodge' && count <= 0) {
+      const counter = key === 'block' && count <= 0
+      if (counter || (key === 'dodge' && count <= 0)) {
         player.crownCooldown = player.mark = 0
+        if (counter) {
+          player.shield = player.giant = player.comet = player.stun = player.immune = 0
+          player.parryWindow = player.parry = player.hit = 0
+        }
         markLeader(player, 1.6, 0)
-      } else if (deck.includes(key)) {
+      } else if (!deck.includes(key)) return
+      if (key !== 'dodge') {
         player.pending = player.reserve = player.pendingReserve = null
         player.reserveLoot = player.guard = player.trail = 0
         player.guardItem = null
         player.roll = player.wait = 0
-        player.heldUse = false
-        player.item = key
-        player.loot = deck.indexOf(key) + 1
-      } else return
+        player.heldUse = player.heldSwap = false
+        player.item = counter ? 'nitro' : key
+        player.loot = deck.indexOf(player.item) + 1
+        if (counter) {
+          player.reserve = 'shield'
+          player.reserveLoot = deck.indexOf('shield') + 1
+        }
+      }
       pause()
     }
     return
@@ -932,6 +1039,7 @@ function change(action) {
     return
   }
   if (kind === 'restart') {
+    if (lesson) return start('lesson', lesson.id)
     start(series ? 'cup' : trial ? 'trial' : 'quick', series)
     return
   }
@@ -948,6 +1056,7 @@ function change(action) {
     return
   }
   if (kind === 'races') {
+    lesson = null
     mode = 'races'
     preview = null
     modeChoice = key || 'quick'
@@ -972,14 +1081,14 @@ function change(action) {
   if (kind === 'mastery' && mode === 'garage' && unlocked(career, crew[+key])) {
     masteryID = +key
     mode = 'mastery'
-    inspectGear(gear(masteryID))
+    inspectEarned(masteryID)
   }
-  if (kind === 'inspect' && mode === 'mastery' && /^[1-6]$/.test(key)) {
+  if (kind === 'inspect' && mode === 'mastery' && /^[1-7]$/.test(key)) {
     inspectGear(+key)
   }
   if (kind === 'dress' && mode === 'mastery' && +key === masteryID) {
     career.hiddenGear ^= 1 << masteryID
-    inspectGear(gear(masteryID))
+    inspectEarned(masteryID)
     save()
   }
   if (kind === 'garage') {
@@ -1035,7 +1144,7 @@ function change(action) {
     club = ghostRun = null
     mode = 'home'
     cars = []
-    series = tape = reward = null
+    lesson = series = tape = reward = null
     trial = false
     focusIndex = 0
     count = 0
@@ -1077,6 +1186,7 @@ function change(action) {
   renderUI()
 }
 layer.addEventListener('input', (e) => {
+  if (replay && !studio && e.target.id === 'film-scrub') seekReplay(e.target.valueAsNumber / 1000)
   if (e.target.id === 'room-name') racingName = e.target.value
 })
 layer.addEventListener('submit', (e) => {
@@ -1109,6 +1219,7 @@ layer.addEventListener('pointerdown', (e) => {
     } else {
       inputs.add(key)
       if (key === 'KeyE') queuedItem = true
+      if (key === 'KeyX') queuedSwap = true
     }
     if (key === 'Space') queuedTrick = true
     b.setPointerCapture(e.pointerId)
@@ -1183,6 +1294,7 @@ function release(e) {
       aiming = null
     }
     if (![...pointers.values()].includes(b)) {
+      if (b.dataset.key === 'Space' && !gamepad?.drift) queuedRelease = true
       inputs.delete(b.dataset.key)
       b.classList.remove('held', 'backwards')
     }
@@ -1191,17 +1303,38 @@ function release(e) {
 }
 for (const name of ['pointerup', 'pointercancel', 'lostpointercapture']) layer.addEventListener(name, release)
 addEventListener('resize', () => {
+  studio?.interrupt()
+  if (replay) replay.changed = true
   if (mode === 'race' && ui.touch) clear()
   repaint()
   if (bench) bench = benchmark()
 })
 document.addEventListener('visibilitychange', () => {
   if (bench) bench = benchmark()
+  if (document.hidden) studio?.interrupt()
   if (document.hidden) clear()
 })
 addEventListener('keydown', (e) => {
+  if (studio) return studio.keydown(e)
   if (replay) {
-    if (['Escape', 'Enter', 'Space'].includes(e.code)) showReplay(null)
+    if (e.target.tagName === 'BUTTON' && ['Enter', 'Space'].includes(e.code)) return
+    if (e.target.id === 'film-scrub' && e.code.startsWith('Arrow')) return
+    if (['ArrowLeft', 'ArrowRight'].includes(e.code)) {
+      e.preventDefault()
+      seekReplay(replay.progress + (e.code === 'ArrowLeft' ? -0.025 : 0.025))
+    }
+    const action = {
+      Escape: 'stop',
+      Enter: 'stop',
+      Space: 'pause',
+      KeyC: 'camera',
+      KeyN: 'next',
+      KeyP: 'studio',
+    }[e.code]
+    if (action) {
+      e.preventDefault()
+      if (!e.repeat) controlReplay(action)
+    }
     return
   }
   if (layer.inert) return
@@ -1213,6 +1346,20 @@ addEventListener('keydown', (e) => {
     return
   }
   if (e.target.matches('input,textarea') && e.code !== 'Escape') return
+  if (
+    lesson &&
+    !e.repeat &&
+    ((e.code === 'KeyR' && mode === 'race') ||
+      (e.code === 'Enter' && mode === 'lessonResult' && e.target.tagName !== 'BUTTON'))
+  ) {
+    e.preventDefault()
+    change('restart')
+    return
+  }
+  if (e.code === 'Escape' && !e.repeat && ['school', 'lessonResult'].includes(mode)) {
+    change(mode === 'school' ? 'races' : 'school')
+    return
+  }
   if (mode === 'home' && ['ArrowLeft', 'ArrowRight'].includes(e.code)) {
     e.preventDefault()
     change('driver-' + mod((preview ?? settings.character) + (e.code === 'ArrowLeft' ? -1 : 1), crew.length))
@@ -1245,6 +1392,7 @@ addEventListener('keydown', (e) => {
   }
   if (mode === 'race') {
     if (!e.repeat && e.code === 'Space' && count <= 0) queuedTrick = true
+    if (!e.repeat && e.code === 'KeyX' && count <= 0) queuedSwap = true
     e.preventDefault()
     inputs.add(e.code)
     if (!e.repeat && ['ShiftLeft', 'ShiftRight', 'KeyE', 'KeyQ'].includes(e.code)) {
@@ -1253,13 +1401,19 @@ addEventListener('keydown', (e) => {
     }
   }
 })
-addEventListener('keyup', (e) => inputs.delete(e.code))
+addEventListener('keyup', (e) => {
+  if (e.code === 'Space' && inputs.has(e.code) && !gamepad?.drift) queuedRelease = true
+  inputs.delete(e.code)
+})
 addEventListener('blur', () => {
   clear()
   if (mode === 'race' && !test && !online && !bench) pause()
 })
 function renderUI() {
-  if (mode !== 'results') replay = null
+  if (mode !== 'results') {
+    leaveStudio()
+    replay = null
+  }
   if (mode === 'results' && replay) return
   repaint()
   if (mode === 'home') {
@@ -1268,7 +1422,7 @@ function renderUI() {
   }
   if (mode === 'mastery')
     layer.innerHTML = masteryPage(
-      standing(testDrive ? 1650 : career.mastery[masteryID]),
+      standing(testDrive ? liveryXP : career.mastery[masteryID]),
       masteryID,
       crew[masteryID].name,
       !((career.hiddenGear >> masteryID) & 1),
@@ -1310,6 +1464,9 @@ function renderUI() {
   if (mode === 'lobby' && club)
     layer.querySelector('.eyebrow').textContent += club.name ? ' · ' + club.name : ' · Club race'
   if (mode === 'controls') layer.innerHTML = ui.controls(settings)
+  if (mode === 'school') layer.innerHTML = schoolMenu(bestDrills, slow, settings)
+  if (mode === 'lessonResult')
+    layer.innerHTML = lessonResult(lesson, slow, attempts[lesson.id], bestDrills[lesson.id])
   if (mode === 'settings') layer.innerHTML = ui.prefs(settings, testDrive)
   if (mode === 'race') {
     if (exitPrompt)
@@ -1322,7 +1479,12 @@ function renderUI() {
       )
     else {
       layer.innerHTML =
-        ui.racing(trial, online, settings) + (online ? '<div class="net" id="net"></div>' : '')
+        ui.racing(trial && !lesson?.block, online, settings, duel) +
+        (online ? '<div class="net" id="net"></div>' : '')
+      if (lesson) {
+        layer.querySelector('.hud').classList.add('in-lesson')
+        layer.insertAdjacentHTML('beforeend', coachPanel(lesson, slow))
+      }
       if (bench)
         layer.insertAdjacentHTML(
           'beforeend',
@@ -1335,9 +1497,14 @@ function renderUI() {
     layer.innerHTML = ui.panel(
       'Paused',
       ui.steeringChoices(settings) +
+        (lesson ? paceToggle(slow) : '') +
         ui.btn('pause', 'Resume', 'play', true) +
         (testDrive && !trial && !online ? ui.btn('practice-pick', 'Try a power-up', 'trophy') : '') +
-        (testDrive ? ui.btn('chooser', 'Change track', 'flag') : '') +
+        (lesson
+          ? ui.btn('school', 'Driving school', 'flag')
+          : testDrive
+            ? ui.btn('chooser', 'Change track', 'flag')
+            : '') +
         ui.btn('restart', 'Restart', 'retry') +
         ui.btn('home', 'Main menu', 'home'),
     )
@@ -1347,15 +1514,15 @@ function renderUI() {
     layer.innerHTML = ui.results(cars, ranking, reward.best, reward, saved, series)
   }
   if (mode === 'results' && trial && reward) {
-    layer.querySelector('.splits')?.insertAdjacentHTML('afterend', linkResults(reward))
-    if (!layer.querySelector('.ghost-share'))
-      layer.querySelector('.finish article header')?.insertAdjacentHTML('afterend', linkResults(reward))
+    layer.querySelector('.sector-sheet, .split')?.insertAdjacentHTML('afterend', linkResults(reward))
     if (reward.versus != null)
       layer.querySelector('.finish h2').textContent =
-        (reward.versus < 0 ? 'Won by ' : 'Behind by ') + Math.abs(reward.versus).toFixed(2) + 's'
+        Math.abs(reward.versus) < 0.005
+          ? 'Dead heat'
+          : (reward.versus < 0 ? 'Won by ' : 'Behind by ') + Math.abs(reward.versus).toFixed(2) + 's'
   }
   if (mode === 'results' && !trial && reward) {
-    const clip = film?.clip()
+    const highlights = film?.highlights() || []
     const titles = honors(cars)
       .map(
         (a) =>
@@ -1368,23 +1535,15 @@ function renderUI() {
           '</em></div>',
       )
       .join('')
-    const extra =
-      (clip
-        ? '<button class="film-link" data-action="film-play">' +
-          ui.icon('play') +
-          ' Replay · ' +
-          clip.title +
-          '</button>'
-        : '') + (titles ? '<div class="honors">' + titles + '</div>' : '')
+    const extra = ui.reelChoices(highlights) + (titles ? '<div class="honors">' + titles + '</div>' : '')
     const panel = layer.querySelector('.finish article')
     if (panel) {
       const payout = panel.querySelector('.payout')
       if (payout) payout.insertAdjacentHTML('beforebegin', extra)
       else panel.insertAdjacentHTML('beforeend', extra)
     }
-    if (clip?.photo && !reward.watched && !revealing() && !lowMotion) {
-      reward.watched = true
-      showReplay(clip)
+    if (highlights[0]?.photo && !reward.watched && !revealing() && !lowMotion) {
+      showReplay(film.clip())
       return
     }
   }
@@ -1410,14 +1569,14 @@ function renderUI() {
   updateAudio()
 }
 function updateAudio() {
-  const racing = mode === 'race' || mode === 'spectate'
+  const racing = (mode === 'race' && (!lesson || lesson.started)) || mode === 'spectate'
   drive(
     cars[focusIndex],
     racing,
     mode === 'results',
     settings,
     count,
-    !racing && !['results', 'paused', 'report'].includes(mode),
+    !racing && !['race', 'lessonResult', 'results', 'paused', 'report'].includes(mode),
   )
 }
 // Mobile browsers require a user gesture. On touch devices the initial
@@ -1430,7 +1589,8 @@ function unlockAudio() {
 for (const type of ['pointerdown', 'pointerup', 'keydown'])
   addEventListener(type, unlockAudio, { capture: true, once: true })
 function hud() {
-  ui.update(cars, ranking, sim, count, toast, until, raceJob)
+  ui.update(cars, ranking, sim, count, toast, until, raceJob, duel, tape?.timing.live(sim), !!lesson)
+  if (lesson) coach(lesson, cars[0], settings.steering)
   updateAudio()
 }
 
@@ -1469,7 +1629,7 @@ function frame(now) {
   }
   if (online?.epoch && ['race', 'results', 'spectate'].includes(mode)) onlineStep(dt)
   else if (mode === 'race') {
-    acc += dt
+    acc += dt * (lesson && slow ? 0.65 : 1)
     while (acc >= 1 / 120) {
       lapTick(1 / 120)
       acc -= 1 / 120
@@ -1477,18 +1637,26 @@ function frame(now) {
     hud()
   }
   if (replay && mode === 'results') {
+    if (replay.paused && !replay.changed && !studio?.filming) return
+    studio?.tick()
     if (replay.sample(dt)) {
-      const bar = layer.querySelector('.film i')
-      if (bar) bar.style.transform = 'scaleX(' + replay.progress + ')'
+      if (!studio) ui.playbackControls(replay)
       view.draw({
         mode: 'race',
         cars: replay.cars,
         ranking: [...replay.cars].sort(order),
         focusIndex: replay.focus,
         time: replay.time,
-        dt,
-        film: replay.progress,
+        dt: studio?.filming ? studio.dt : replay.paused ? 0 : dt,
+        orbit: studio?.orbit,
+        filmSide: replay.side,
+        capture: !!studio,
+        film: replay.angle === 0 ? replay.progress : null,
+        lens: replay.angle === 2 ? 2 : replay.angle === 3 ? 1 : 0,
+        cut: replay.changed,
       })
+      replay.changed = false
+      studio?.drawn()
       return
     }
     showReplay(null)
@@ -1499,13 +1667,13 @@ function frame(now) {
     if (!podium && settings.sound && settings.music) podiumMusic()
     podium += dt
   }
-  const inRace = ['race', 'paused', 'spectate', 'results'].includes(mode)
+  const inRace = ['race', 'paused', 'spectate', 'results', 'lessonResult'].includes(mode)
   if (!inRace) menuTime += dt
   if (mode === 'race' && !online) ranking = [...cars].sort(order)
   if (mode === 'spectate') drive(cars[focusIndex], true, false, settings)
   if (
     !unlocking &&
-    ((inRace && mode !== 'paused') ||
+    ((inRace && mode !== 'paused' && mode !== 'lessonResult') ||
       test ||
       dirty > 0 ||
       ((mode === 'home' || mode === 'garage' || mode === 'mastery') &&
@@ -1524,7 +1692,7 @@ function frame(now) {
     }
     if (!inRace) lastMenuFrame = now
     view.draw({
-      mode,
+      mode: mode === 'lessonResult' ? 'paused' : mode,
       cars,
       time: inRace ? time : menuTime,
       dt,
@@ -1532,10 +1700,16 @@ function frame(now) {
       count,
       preview: mode === 'mastery' ? masteryID : preview,
       concealed: mystery(career, preview),
-      rear: mode === 'race' && count <= 0 && (inputs.has('KeyR') || gamepad?.view),
+      rear: !lesson && mode === 'race' && count <= 0 && (inputs.has('KeyR') || gamepad?.view),
       lens: mode === 'spectate' ? watchCam : 0,
-      gear: inRace ? 1 : mode === 'mastery' ? inspectLevel : gear(preview ?? settings.character),
-      prestige: inRace ? 1 : prestige(mode === 'mastery' ? masteryID : (preview ?? settings.character)),
+      gear: inRace ? 1 : mode === 'mastery' ? Math.min(inspectLevel, 6) : gear(preview ?? settings.character),
+      prestige: inRace
+        ? 1
+        : mode === 'mastery'
+          ? inspectLevel === 7
+            ? Math.max(2, prestige(masteryID))
+            : 1
+          : prestige(preview ?? settings.character),
       tryLook: mode === 'garage' ? tryLook : null,
       ranking: podiumGrid(),
       focusIndex,
@@ -1543,6 +1717,10 @@ function frame(now) {
       intro: Math.min(1, Math.max(0, 1 - (count - 3) / (online ? 2.7 : 2.1))),
       ghost: tape?.frame(sim) || null,
     })
+    if (mode === 'race' && count <= 0 && !trial) {
+      ui.pursuit(view.pressure, duel)
+      if (duel) ui.rivalMarker(duel, view, cars[0])
+    }
   }
 }
 function progress(percent, label) {
@@ -1621,7 +1799,9 @@ async function boot() {
   else if (!testDrive && team) openDeviceClub(team, query.get('title'))
   else if (!testDrive && ghostCode) void socialPage(ghostCode, 'ghost')
   else if (!testDrive && clubCode) void socialPage(clubCode, 'club')
-  else if (testDrive) {
+  else if (testDrive && query.get('school') === '1') {
+    mode = 'school'
+  } else if (testDrive) {
     mode = 'races'
     trackPage = 1
     selectedCup = 1
@@ -1649,6 +1829,12 @@ async function boot() {
       },
       get series() {
         return series
+      },
+      get duel() {
+        return duel
+      },
+      get lesson() {
+        return lesson
       },
       get ghost() {
         return tape?.frame(sim)

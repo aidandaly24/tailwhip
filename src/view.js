@@ -1,11 +1,13 @@
 import { driverGear, kartGear } from './regalia.js'
 import { impactEffects } from './impacts.js'
 import { crush, crownHit } from './items.js'
-import { animatePilot, podiumScene } from './animation.js'
+import { animatePilot, podiumScene, batchArms } from './animation.js'
 import { fracture, rampHeight, courseId } from './courses.js'
 import { weapons } from './weapons.js'
 import { V, pi } from './parts.js'
 import { effects, airflow, trailSystem } from './effects.js'
+import { tireLights } from './traction.js'
+import { blocksChase } from './visibility.js'
 import * as T from 'three'
 import { clamp, road, driver, palette, L, mod, ease, gates } from './sim.js'
 import { kart, rival, customize, batchRivals } from './kart.js'
@@ -16,6 +18,12 @@ function sideHop(car) {
   const dir = car.local === false ? Math.sign(car.steer) : car.hopDir
   return (dir || 0) * (car.hop || 0)
 }
+function shotCenter(car, at, scale) {
+  const aim = at.p.clone()
+  aim.y += 0.91 * scale + (car.air || rampHeight(car.d, car.x)) + (car.hop || 0)
+  return aim
+}
+const orbitRadius = (aspect) => (aspect < 0.95 ? Math.max(4.22, 3.5 / aspect) : 4.8)
 export async function createView(root, settings, progress, stage) {
   const base = new URLSearchParams(location.search).has('baseline')
   const scenery = sceneryFiles(base)
@@ -53,6 +61,7 @@ export async function createView(root, settings, progress, stage) {
   for (let i = 2; i < 8; i++) karts.push(rival(i, karts[1]))
   const ghostKart = rival(1, karts[1])
   const batches = batchRivals(scene, karts.slice(1))
+  const sleeves = batchArms(scene, karts.slice(1))
   const fx = karts.map((g) => {
     const contact = new T.Group()
     // Keep projected tire contact on the road when the chassis is in flight.
@@ -69,6 +78,9 @@ export async function createView(root, settings, progress, stage) {
     projection = new T.Matrix4(),
     region = new T.Sphere()
   const trails = trailSystem(scene)
+  const lights = tireLights(scene)
+  const sight = V()
+  const pressure = { car: null, offset: 0, gap: 0 }
   const wind = airflow(scene, camera)
   const ghostMat = new T.ShaderMaterial({
     uniforms: { strength: { value: 0 } },
@@ -136,6 +148,7 @@ export async function createView(root, settings, progress, stage) {
     lastStyle = -1
   let cameraSide = 1,
     lastLens = 0
+  const markerPoint = new T.Vector3()
   let power = 0,
     bank = 0,
     altitude = 0,
@@ -167,6 +180,10 @@ export async function createView(root, settings, progress, stage) {
     rear = false,
     lens = 0,
     film = null,
+    filmSide = 0,
+    capture = false,
+    orbit = null,
+    cut = false,
     ranking = [],
   }) {
     if (currentCourse !== courseId) setCourse(courseId)
@@ -192,6 +209,7 @@ export async function createView(root, settings, progress, stage) {
         (settings.exhaust || 0)
       : 0
     const changed =
+      cut ||
       style !== lastStyle ||
       c !== lastCar ||
       mode !== lastMode ||
@@ -238,7 +256,9 @@ export async function createView(root, settings, progress, stage) {
       const dist = portrait
         ? mode === 'garage'
           ? Math.max(4.35 / aspect, 8.5)
-          : Math.max(3.86 / aspect, 6)
+          : mode === 'mastery'
+            ? Math.max(4.14 / aspect, 6.35)
+            : Math.max(3.86 / aspect, 6)
         : mode === 'mastery'
           ? Math.max(5.65, 11.9 / aspect)
           : Math.max(4.63, 8.5 / aspect)
@@ -305,19 +325,38 @@ export async function createView(root, settings, progress, stage) {
       // Stay on one side for the entire shot, even across the centre line.
       if (changed || lens !== lastLens) cameraSide = c.x > 0 ? -1 : 1
       lastLens = lens
-      if (!flyby && (rear || lens || film !== null)) {
+      if (orbit) {
+        const scale = c.giant ? 1.46 : 1
+        const radius = (orbitRadius(aspect) * scale) / orbit.zoom
+        const side = radius * Math.cos(orbit.pitch)
+        const aim = shotCenter(c, r, scale)
+        camera.position
+          .set(side * Math.sin(orbit.yaw), radius * Math.sin(orbit.pitch), -side * Math.cos(orbit.yaw))
+          .applyAxisAngle(up, r.yaw)
+          .add(aim)
+        camera.lookAt(aim)
+        camera.fov = orbit.fov || (portrait ? 54 : 38)
+      } else if (film !== null || (filmSide && lens === 1)) {
+        // Offset the eye from the actual kart in its local road frame.
+        // Looking down a different part of a tight bend can miss a jump.
         const shot = film !== null
+        const side = filmSide || cameraSide
+        const scale = 1 + 0.46 * giant
+        const aim = shotCenter(c, r, scale)
+        const lateral = side * (shot ? (portrait ? Math.max(6.4, 3.18 / aspect) : 5.4) : 4.2)
+        const along = shot ? 6.3 - 6.1 * film : 4.6
+        const rise = shot ? 0.54 + 2.25 * (1 - film) ** 2 : 0.73
+        camera.position.set(lateral, rise, -along).multiplyScalar(scale).applyAxisAngle(up, r.yaw).add(aim)
+        camera.lookAt(aim)
+        camera.fov = portrait ? 61 : 43
+      } else if (!flyby && (rear || lens)) {
         const high = lens === 2,
           side = cameraSide
-        const lateral = rear ? 0 : high ? 2.6 : shot ? side * (portrait ? 6.4 : 5.4) : side * 4.2
-        const along = rear ? 5.3 : high ? -4 : shot ? 6.3 - 6.1 * film : 4.6
-        const altitude = high ? 10.4 : rear ? 2.18 : shot ? 1.45 + 2.25 * (1 - film) ** 2 : 1.64
+        const lateral = rear ? 0 : high ? 2.6 : side * 4.2
+        const along = rear ? 5.3 : high ? -4 : 4.6
+        const altitude = high ? 10.4 : rear ? 2.18 : 1.64
         const point = road(c.d + along, c.x + lateral, altitude + (c.air || 0) * 0.66)
-        const aim = road(
-          c.d + (rear ? -5 : high ? 3 : 0),
-          c.x * (shot ? 0.72 : 0.93),
-          0.92 + (c.air || 0) * 0.66,
-        )
+        const aim = road(c.d + (rear ? -5 : high ? 3 : 0), c.x * 0.93, 0.92 + (c.air || 0) * 0.66)
         camera.position.copy(point.p)
         camera.lookAt(aim.p)
         camera.fov = rear ? 68 : high ? 63 : portrait ? 61 : 43
@@ -330,14 +369,46 @@ export async function createView(root, settings, progress, stage) {
       bounds.setFromProjectionMatrix(
         projection.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse),
       )
+    // Directly following karts must not hide the steering target or fill
+    // the chase camera. Keep racing, weapons and the rear camera independent.
+    const chase = race && !flyby && !rear && !orbit && !lens && film === null && count <= 0
+    pressure.car = null
+    pressure.gap = Infinity
+    if (chase) {
+      sight.copy(r.p)
+      sight.y += (c.air || 0) + (c.hop || 0) + (c.giant ? 1.37 : 0.92)
+    }
     impacts.begin()
     karts.forEach((g, i) => {
       const car = menu ? (i ? null : menuCar) : race ? cars[i] : null
       const { contact, body, avatar, wheelRefs } = g.userData
-      const behind = rear ? 166 : film !== null || lens ? 85 : 12
+      const behind = rear ? 166 : film !== null || lens || orbit ? 85 : 12
       const z = car ? mod(car.d - c.d + behind, L) - behind : 0
       let visible = !!car && z < 170 && (!race || !car.offline)
       const pos = visible ? road(car.d, car.x) : null
+      const blocked =
+        visible &&
+        chase &&
+        car !== c &&
+        z < -1.17 &&
+        z > -9 &&
+        blocksChase(
+          camera.position,
+          sight,
+          pos.p,
+          pos.p.y + (car.air || 0) + (car.hop || 0),
+          car.giant,
+          !changed && g.userData.obscured,
+        )
+      g.userData.obscured = blocked
+      if (blocked) {
+        visible = false
+        if (-z < pressure.gap) {
+          pressure.car = car
+          pressure.gap = -z
+          pressure.offset = car.x - c.x
+        }
+      }
       // Check the airborne body, keeping a margin for contact shadows and attached effects.
       // Projectiles and track hazards continue simulating and rendering independently.
       if (crop && visible && car !== c) {
@@ -358,22 +429,27 @@ export async function createView(root, settings, progress, stage) {
       const place = menu ? 0 : ranking.indexOf(car) + 1
       let gaze = 0
       if (race && !far && !reduced && !car.stun && !car.air) {
+        let urgency = 0
         for (const other of cars) {
           const gap = car.d - other.d
+          const rival = other.character === car.rival
           if (
             other !== car &&
             !other.offline &&
             gap > 0.4 &&
-            gap < 8 &&
-            other.v > car.v + 1.5 &&
-            Math.abs(other.x - car.x) < 4
+            gap < (rival ? 11 : 8) &&
+            other.v > car.v + (rival ? 0.5 : 1.5) &&
+            Math.abs(other.x - car.x) < (rival ? 5 : 4)
           ) {
-            gaze = other.x >= car.x ? -1 : 1
-            break
+            const threat = (other.v - car.v) / gap + (rival ? 1.5 : 0)
+            if (threat > urgency) {
+              urgency = threat
+              gaze = (other.x >= car.x ? -1 : 1) * (rival ? 1.28 : 1)
+            }
           }
         }
       }
-      car.glance = ease(car.glance || 0, gaze, 7, delta)
+      car.glance = cut ? gaze : ease(car.glance || 0, gaze, 7, delta)
       const salute = mode === 'mastery' && gear === 4 && !reduced
       if (menu) menuCar.gear = gear
       animatePilot(
@@ -389,6 +465,8 @@ export async function createView(root, settings, progress, stage) {
         far,
         menu ? look : car.look,
         masked,
+        cut,
+        reduced,
       )
       const kit = masked || far ? 1 : menu ? gear : car.gear || 1
       const rank = menu ? prestige : car.prestige || 1
@@ -451,10 +529,12 @@ export async function createView(root, settings, progress, stage) {
           : 0
         wheel.rotation.x = (-side * car.d) / (front ? 0.243 : 0.282)
       }
+      g.userData.raceWheels?.(crop)
       if (race) impacts.apply(g, car, far, reduced)
     })
     impacts.end()
-    batches.update()
+    batches.update(crop ? bounds : null)
+    sleeves(crop ? bounds : null)
     ghostKart.visible = false
     if (ghost && race) {
       const gap = mod(ghost.d - c.d + 7, L) - 7
@@ -485,9 +565,10 @@ export async function createView(root, settings, progress, stage) {
       karts,
       time,
       delta,
-      lastCar !== c && lastMode !== 'spectate' && mode !== 'spectate',
+      cut || (lastCar !== c && lastMode !== 'spectate' && mode !== 'spectate'),
       mobile || settings.quality === 'fast',
     )
+    lights(race && !flyby && !reduced ? c : null, karts[focusIndex], time, changed)
     wind(time, race && !flyby ? power : 0, race && !reduced ? c.draft || 0 : 0)
     weaponUpdate(race ? cars : [], time)
     podiumUpdate(results ? (ranking.length ? ranking : cars) : null, reduced ? 0 : podium, delta)
@@ -515,7 +596,7 @@ export async function createView(root, settings, progress, stage) {
     })
     track.update(time, camera, !race, c.d)
     if (!pipeline) track.cull(camera)
-    if (pipeline) pipeline.render({ focus: r.p, dt, menu, results, cut: changed, car: c })
+    if (pipeline) pipeline.render({ focus: r.p, dt, menu, results, cut: changed, car: c, capture })
     else renderer.render(scene, camera)
     lastStyle = style
     lastMode = mode
@@ -527,6 +608,40 @@ export async function createView(root, settings, progress, stage) {
   }
   return {
     draw,
+    pressure,
+    orbitFromCamera(car) {
+      const at = road(car.d, car.x)
+      const scale = car.giant ? 1.46 : 1
+      const offset = camera.position
+        .clone()
+        .sub(shotCenter(car, at, scale))
+        .applyAxisAngle(up, -at.yaw)
+      return {
+        yaw: Math.atan2(offset.x, -offset.z),
+        pitch: Math.atan2(offset.y, Math.hypot(offset.x, offset.z)),
+        zoom: (orbitRadius(camera.aspect) * scale) / Math.max(0.01, offset.length()),
+        fov: camera.fov,
+      }
+    },
+    projectRacer(car) {
+      const model = karts[car.i]
+      if (!model?.visible) return null
+      markerPoint.copy(model.position)
+      markerPoint.y += car.giant ? 3.55 : 2.54
+      markerPoint.project(camera)
+      const x = Math.round(width * (0.5 + markerPoint.x * 0.5))
+      const y = Math.round(height * (0.5 - markerPoint.y * 0.5))
+      if (
+        markerPoint.z < -1 ||
+        markerPoint.z > 1 ||
+        x < 42 ||
+        x > width - 42 ||
+        y < Math.min(height * 0.34, 129) ||
+        y > height * 0.71
+      )
+        return null
+      return { x, y }
+    },
     greet(time) {
       menuCar.greetAt = time
     },

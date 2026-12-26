@@ -79,15 +79,25 @@ function tire(front, paint, lod, hub) {
     [0.84, 1],
     [0.58, 1],
   ].map(([x, y]) => new T.Vector2(x * r, y * b))
-  place(wheel, new T.LatheGeometry(profile, lod ? 20 : 44), rubber, 0, 0, 0, 0, 0, -pi / 2)
+  const race = lod === 'race'
+  place(wheel, new T.LatheGeometry(profile, race ? 26 : lod ? 20 : 44), rubber, 0, 0, 0, 0, 0, -pi / 2)
   rod(wheel, black, r * 0.605, [-b, 0, 0], [b * 0.782, 0, 0], lod ? 18 : 32)
   const ring = (m, x, radius, width) =>
-    place(wheel, new T.TorusGeometry(r * radius, width, 5, lod ? 18 : 36), m, x, 0, 0, 0, pi / 2)
+    place(
+      wheel,
+      new T.TorusGeometry(r * radius, width, race ? 4 : 5, race ? 22 : lod ? 18 : 36),
+      m,
+      x,
+      0,
+      0,
+      0,
+      pi / 2,
+    )
   ring(hub, b * 0.975, 0.581, 0.012)
-  if (!lod) {
-    ring(black, b, 0.869, 0.0024)
+  if (!lod || race) {
+    if (!race) ring(black, b, 0.869, 0.0024)
     ring(paint, b + 0.004, 0.646, 0.005)
-    ring(hub, b + 0.002, 0.523, 0.004)
+    if (!race) ring(hub, b + 0.002, 0.523, 0.004)
     decal(wheel, tireLabel, b * 1.011, 0, 0, r * 2, r * 2, pi / 2)
     // Dished six-spoke alloys with a cutout at each fork.
     for (let i = 0; i < 6; i++) {
@@ -109,20 +119,57 @@ function tire(front, paint, lod, hub) {
           -0.113,
         )
       }
-      rod(
-        wheel,
-        hub,
-        0.007,
-        [b * 0.94, 0.048 * Math.cos(a), 0.048 * Math.sin(a)],
-        [b + 0.014, 0.048 * Math.cos(a), 0.048 * Math.sin(a)],
-        6,
-      )
+      if (!race)
+        rod(
+          wheel,
+          hub,
+          0.007,
+          [b * 0.94, 0.048 * Math.cos(a), 0.048 * Math.sin(a)],
+          [b + 0.014, 0.048 * Math.cos(a), 0.048 * Math.sin(a)],
+          6,
+        )
     }
   }
   rod(wheel, black, 0.061, [b * 0.76, 0, 0], [b + 0.01, 0, 0], 16)
   rod(wheel, paint, 0.037, [b + 0.009, 0, 0], [b + 0.021, 0, 0], 10)
   rod(wheel, hub, 0.025, [b + 0.02, 0, 0], [b + 0.028, 0, 0], 6)
   return combine(wheel)
+}
+
+// A wheel in a moving phone shot is tens of pixels across. Draw one
+// rounded, fork-spoke wheel per finish, instanced at the four real axle
+// transforms. Keep full-size detailing in the garage and in high quality.
+function racingWheels(group, refs, paint, hub) {
+  const front = new T.Vector3(0.151 / 0.19, 0.243 / 0.282, 0.243 / 0.282)
+  const pose = new T.Matrix4()
+  let parts
+  return (active) => {
+    if (!active && !parts) return
+    if (!parts) {
+      parts = tire(false, paint, 'race', hub).children.map((part) => {
+        const mesh = new T.InstancedMesh(part.geometry, part.material, refs.length)
+        mesh.instanceMatrix.setUsage(T.DynamicDrawUsage)
+        mesh.receiveShadow = true
+        mesh.frustumCulled = false
+        group.add(mesh)
+        return mesh
+      })
+    }
+    for (let i = 0; i < refs.length; i++) {
+      const ref = refs[i]
+      ref.g.visible = !active
+      if (!active) continue
+      ref.axis.updateMatrix()
+      ref.g.updateMatrix()
+      pose.multiplyMatrices(ref.axis.matrix, ref.g.matrix)
+      if (ref.front) pose.scale(front)
+      for (const mesh of parts) mesh.setMatrixAt(i, pose)
+    }
+    for (const mesh of parts) {
+      mesh.visible = active
+      if (active) mesh.instanceMatrix.needsUpdate = true
+    }
+  }
 }
 export function kart(id = 0, color = 0, lod = false) {
   livery()
@@ -141,16 +188,17 @@ export function kart(id = 0, color = 0, lod = false) {
   group.add(body)
   body.add(avatar)
   const wheelRefs = []
+  const wheels = [tire(false, paint, lod, hub), tire(true, paint, lod, hub)]
   const shadow = decal(group, shade, 0, 0.022, 0, 2.95, 3.65, 0, -pi / 2)
   shadow.castShadow = false
   for (let side of [-1, 1])
     for (let front of [true, false]) {
-      const g = tire(front, paint, lod, hub),
+      const g = side < 0 ? wheels[+front] : wheels[+front].clone(),
         axis = new T.Group(),
         x = side * (front ? 0.715 : 0.754),
         z = front ? -0.68 : 0.68
       axis.position.set(x, front ? 0.243 : 0.282, z)
-      if (side === -1) ((g.rotation.order = 'YXZ'), (g.rotation.y = pi))
+      g.rotation.set(0, side === -1 ? pi : 0, 0, 'YXZ')
       axis.add(g)
       group.add(axis)
       wheelRefs.push({ axis, g, side, front })
@@ -179,6 +227,7 @@ export function kart(id = 0, color = 0, lod = false) {
     avatar,
     hub,
     wheelRefs,
+    raceWheels: racingWheels(group, wheelRefs, paint, hub),
     body,
     ...trim,
     ...details,
@@ -291,10 +340,16 @@ export function batchRivals(scene, rivals) {
     scene.add(mesh)
     siblings.forEach((m) => m.removeFromParent())
   }
-  const matrix = new T.Matrix4()
+  const matrix = new T.Matrix4(),
+    shell = new T.Sphere(),
+    at = new T.Sphere()
+  for (const mesh of meshes) {
+    mesh.geometry.computeBoundingSphere()
+    shell.union(mesh.geometry.boundingSphere)
+  }
   return {
     meshes,
-    update() {
+    update(bounds) {
       let count = 0
       for (const g of rivals) {
         if (!g.visible) continue
@@ -302,6 +357,7 @@ export function batchRivals(scene, rivals) {
         const body = g.userData.body
         body.updateMatrix()
         matrix.multiplyMatrices(g.matrix, body.matrix)
+        if (bounds && !bounds.intersectsSphere(at.copy(shell).applyMatrix4(matrix))) continue
         for (const mesh of meshes) mesh.setMatrixAt(count, matrix)
         count++
       }

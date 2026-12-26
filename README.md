@@ -4,6 +4,10 @@
 
 ![Ember, Reef and Zippy racing on Alpine GP in Tailwhip](public/tailwhip-signature.jpg)
 
+Try [Driving School](https://racing.aidan-daly.com/test-drive?school=1) for a rolling start on Alpine GP. Learn to time a gold drift exit, link two corners and block a Crownshot. Each drill has instant retries, three stars and a 65% speed option. The coach waits for your first input. Stars last for the session. Practice leaves race results, records and XP alone.
+
+[See six phone screenshots](docs/rival-cup.jpg) · [Race balance and mobile rendering checks](docs/race-checks.md)
+
 ## Drive
 
 | Action | Keyboard | Touch |
@@ -16,13 +20,14 @@
 | Drift | Hold Space through a turn | Hold Drift through a turn |
 | Air trick | Press Space after taking off from a ramp | Tap Drift in the air |
 | Fire or defend | E or Shift | Tap or hold the item above Drift |
+| Swap two ready items | X | Tap the smaller item |
 | Throw backward | Q | Swipe down on the item |
 | Look behind | Hold R | Hold the mirror under Pause |
 | Pause solo or open the online race menu | Esc | Pause icon |
 
 On mobile, choose **Steering** in Settings or while paused. Buttons is the default. Press either arrow or slide between them. With Drag, touch the road and slide left or right. With Thumbstick, start anywhere in the lower-left area. The stick follows long swipes, so you can reverse direction without lifting. Lift to center. Your choice stays on this device.
 
-Adjust Drag and Thumbstick sensitivity in Settings. Drift assist widens the clean exit window. On a standard gamepad steer with the left stick, drive with RT, brake with LT, drift or trick with A, fire with B, aim back with X and look behind with Y. Vibration depends on browser and device support.
+Adjust Drag and Thumbstick sensitivity in Settings. Drift assist widens the clean exit window. On a standard gamepad steer with the left stick, drive with RT, brake with LT, drift or trick with A, fire with B, aim back with X, swap items with LB and look behind with Y. Vibration depends on browser and device support.
 
 Time your revs during the countdown for a launch boost. Mobile auto-acceleration works even when you skip REV.
 
@@ -34,7 +39,9 @@ Each race lasts three laps. Alpine GP has a rock gallery and rolling snowballs. 
 
 Quick Race and Grand Prix offer Easy, Sport and Pro. Each cup awards 15, 12, 10, 8, 6, 4, 2 and 1 points per race. The fourth race breaks ties. Resume an unfinished cup from Grand Prix. Time trials have no rivals or item pickups. Recordings sample the kart ten times a second for interpolated playback on this device.
 
-Later laps open new lines or change a hazard on every track. On Alpine GP, watch for a mountain cut after the avalanche. Look for the raised drawbridge on Neon Harbor, the manta's wake on Midnight Reef and collapsing lanes on Sky Regatta and Volcano Run. CPU drivers have different styles. Later in a cup, they focus on nearby rivals in the points table.
+**Cup rivalries** start about 20 seconds into the opening race. Passes, items that actually hit and time spent racing side by side help pick an opponent. Watch their marker on the course and minimap. Beat them to the line to earn 25 extra XP. A late overtake can make them cover the inside in the next round, and they may try to return a hit. The matchup and its score travel with a saved cup. Championship points still depend on finishing position.
+
+Later laps open new lines or change a hazard on every track. The arrow and distance show where to go. Green marks an opportunity and amber marks a hazard. On Alpine GP, watch for a mountain cut after the avalanche. Look for the raised drawbridge on Neon Harbor, the manta's wake on Midnight Reef and collapsing lanes on Sky Regatta and Volcano Run. The manta cue predicts the safe side at your arrival speed.
 
 [Compare the previous and current builds side by side](docs/track-comparison.jpg). The first three rows show the same third-lap approaches on Midnight Reef, Neon Harbor and Volcano Run in Test Drive. The last row shows a timed drift release in the Alpine GP time trial with the same inputs.
 
@@ -66,7 +73,7 @@ Ember and Reef start unlocked. The driver picker lets you preview drivers you ca
 
 Garage → Looks remembers a separate choice for each driver. Signature and Classic come with the driver. Earn two stars to wear the alternate look or three to wear Gold. In solo races, finish in the top three for two stars and win for three. In time trials and rooms with friends, complete the race challenge for two and add five drift boosts for three. Stars earned before the update count. You can preview every look before earning it. These changes do not affect handling.
 
-Open **Garage → Mastery** to see the selected driver's challenge, mastery points and next reward. Tap a level to preview that driver’s wing, scarf, victory routine, animated trim or crown on the kart. Drag to turn the model. Locked previews stay in the garage. A level-up puts the new reward at the top of the results. Complete the challenge in one race for 65 extra points. After level 6, every 750 points adds a prestige rank. Mastery gear can be hidden and has no effect on speed, grip or item odds.
+Open **Garage → Mastery** to see the selected driver's challenge, mastery points and next reward. Tap a level to preview that driver’s wing, scarf, victory routine, animated trim or crown on the kart. Drag to turn the model. Locked previews stay in the garage. A level-up puts the new reward at the top of the results. Complete the challenge in one race for 65 extra points. After level 6, every 750 points adds a prestige rank. At **2,400 mastery points**, Prestige 2 unlocks the Champion livery. It adds foil highlights to the current paint and boost trails in the driver's color. Mastery gear can be hidden and has no effect on speed, grip or item odds.
 
 [Compare the garage, projectile collision, Zap and Foxfire on mobile](docs/mastery-comparison.jpg). The three race comparisons use the same staged coordinates, camera and effect timing on Alpine GP.
 
@@ -75,6 +82,8 @@ Selecting a driver triggers a wave. The menu theme starts with the first interac
 Question marks start a randomized spin weighted by position. Double pickups can stock two different powers at once. The smaller icon shows what comes next. Hold a mine, oil slick or Tail guard to trail it behind the kart, then release to deploy it. Projectiles can collide in flight. Each driver has a signature power in addition to the standard pool. Ember can burn a pursuer with Foxfire and Zippy can take flight with Wingbeat. The sixteen standard powers are Nitro, Shield, Pulse, Zap, Comet, Seeker, Oil slick, Mine, Grapple, Giant, Magnet, Portal, Tail guard, Frost, Ricochet and Crownshot. Seeker, Zap, Ricochet and Frost can aim in either direction. Mines and oil always drop behind you. Hold Tail guard behind the kart to defend, then release to shoot. How to play lists all effects.
 
 Crownshot targets the leader when fired, even a lap away. Watch the gold bar and tap Drift or Space just before impact, or use a shield or Tail guard. There’s a 14-second cooldown. A big gap also makes speed and distance items more common. Giant flattens karts, Oil sends the rear wheels sliding, and Frost traps the driver in ice.
+
+To earn a **Perfect block**, activate Shield or start holding Mine, Oil slick or Tail guard in the final 0.32 seconds before a hit. The defense absorbs the attack and gives you a boost. With two items ready you can swap first to save your offensive item. A held defense must be released or spent before you can swap again.
 
 In [Test Drive](https://racing.aidan-daly.com/test-drive), pause a solo race and choose **Try a power-up**. Pick any item or send a Crownshot at yourself after the start to practice the timing. The picker is unavailable in time trials and friend rooms. Test Drive leaves saves untouched.
 
@@ -86,9 +95,13 @@ To play on another device, choose **Sign in → Create account**, use an email a
 
 Drivers, XP, records, garage choices and unfinished solo cups sync across devices. When saves differ at sign-in or two devices make competing changes, compare their XP, race counts and cups before choosing which to keep. Ghost recordings, settings, racing names and friend history stay local.
 
-## Finish replays and friend challenges
+## Replays and friend challenges
 
-A tight finish triggers a skippable slow-motion replay after collecting unlocks. Reduced motion disables auto-play. Choose **Replay** on the results page to watch the finish again. Drift, comeback and hit awards appear when earned. While spectating, switch between chase, trackside and aerial views.
+A tight finish triggers a skippable slow-motion replay after collecting unlocks. Reduced motion disables auto-play. Race results can include your own finish, the leaders' photo finish, a driving highlight and a battle. Drift, comeback and hit awards appear when earned. While spectating, switch between chase, trackside and aerial views.
+
+Pick a highlight to play, pause or scrub. Use **C** to cycle Flyby, Chase, Aerial and Trackside, **Space** to pause, the arrow keys to seek, **N** for the next moment and **Esc** to return. Tap the camera or press **P** for Replay Studio. Drag to orbit, zoom and save a PNG. Browsers with compatible WebCodecs encoders can render a silent 24 fps MP4 or WebM. The encoder loads on demand. The game draws each frame locally without the HUD or driver labels. Keep the tab visible during export. Use Save to download the file or Share on supported devices. Save favorite moments before leaving the results screen.
+
+**Time trials** show the running gap to a personal best or a friend's ghost. Negative values mean you're ahead. Each lap has three sectors. The split under the clock compares the section you just drove. The results table highlights your fastest lap through each sector. Local ghosts keep exact split times. Older recordings and shared links use estimates from the racing line.
 
 Finish a **Time trial** and select **Share ghost**. The short link works for 60 days and includes the course, time, racing name and ghost recording. If the service is unavailable, the game builds a longer link carrying a compact racing line. Friends can open either link without an account. Their personal best recording stays separate.
 
@@ -123,6 +136,7 @@ Run the [20-second device test](https://racing.aidan-daly.com/?benchmark=1) or o
 ## Verify
 
 - Run `node qa/balance.mjs` for seeded simulations with finishing gaps, item use and wins by grid slot.
+- For repeatable comparisons see [race balance and mobile rendering measurements](docs/race-checks.md).
 - On a loopback test server, `node qa/social.mjs` checks club rounds and shared ghosts with in-memory storage. `node qa/season.cjs` exercises the UI. Set `PORTABLE=1` for device-only links. Run `node qa/pair.cjs --club` to test two devices joining via the club URL, finishing a race and checking points after leaving. Set `sharedTables` to false in `src/social-config.js` for a deployment without the social tables.
 - Run `KART_MATRIX=1 npm test` to add an eight-driver simulation at every difficulty on each course. Run `npm test` for physics, progress, cup, save migration, power-up and course tests.
 - Start the local server in test mode and run `node qa/eight.mjs`, `node qa/join.mjs` and `node qa/relay.mjs` for championships, simultaneous seats and the bot relay.
@@ -131,6 +145,7 @@ Run the [20-second device test](https://racing.aidan-daly.com/?benchmark=1) or o
 - Run `node qa/launch.cjs` and `DESK=1 node qa/launch.cjs` for touch and keyboard launch timing, drift stages, release, menu music and jump cheers. Run `node qa/handling.cjs` for a repeatable Alpine GP comparison. It captures the grid, launch, drift entry, full steering after 1.5 seconds and exit after release.
 - Run `node qa/progression.cjs` to check the solo unlock path, mystery slots, podium cutoffs and reward shortcuts. Run `node qa/roster.cjs` to check a returning Zippy player and the shared portrait sheet. Run `node qa/phone.cjs` for touch input, item aim, unlocks, podium and viewport changes. Run `node qa/performance.cjs` to test the normal browser loop and asset loading without QA mode. `node qa/mobile.cjs tuned` captures full-frame render counters, and `node qa/ceremony.cjs tuned` captures podium poses with the same three drivers. Replace `tuned` with `stock` when testing the earlier build.
 - Run `node qa/steering.cjs` for mobile steering and simultaneous input. Run `node qa/powerups.cjs` for practice items, Crownshot warnings, squash and recovery.
+- Run `node qa/school.cjs` to earn all nine stars with touch and keyboard, then inspect earned and locked liveries. Run `node qa/competition.cjs` to resume current and legacy cups, check the rival score, replay highlights and compare all nine sectors. Repeat with `REDUCED=1` to check reduced motion. Run `node qa/studio.cjs` to check camera controls, framing, export cancellation, photo and video downloads and a return to the original results. Set `CAPTURE_DIR` to an existing directory to keep the exports.
 - Run `node qa/practice.cjs` to check that an unlocked test session leaves career saves and ghosts untouched. Capture the same views on two builds with `node qa/karts.cjs before` and `node qa/karts.cjs after`, then run `node qa/karts.cjs --compare before after` to refresh the garage image.
 - Run `node qa/looks.cjs` for look previews, gear changes, persistence and audio preferences. Run `node qa/motion.cjs` to capture a staged trick and podium using the game renderer and mixer. The script writes frames and stereo PCM to `/tmp/tailwhip-frames`. Use `node qa/portraits.cjs` to refresh the 40 portraits after changing driver meshes, then rebuild and update the portrait version.
 - Run `node qa/tour.cjs` to exercise the mastery viewer, locked previews, saved appearance, mobile layouts and rendering counters. Use `LIVE=1 node qa/tour.cjs` to let the real animation loop finish a replay, skip another and return to a race. Use `COMPARE=1 node qa/tour.cjs` to reproduce staged effects captures.
@@ -142,4 +157,5 @@ Run the [20-second device test](https://racing.aidan-daly.com/?benchmark=1) or o
 - [Qwantani Late Afternoon](https://polyhaven.com/a/qwantani_late_afternoon) from Poly Haven, CC0.
 - [Asphalt025B](https://ambientcg.com/view?id=Asphalt025B), [Grass004](https://ambientcg.com/view?id=Grass004) and [Rock030](https://ambientcg.com/view?id=Rock030) from ambientCG, CC0.
 - Barlow, Barlow Condensed and Anton from Fontsource. The build includes their license files.
+- Replay Studio uses [Mediabunny 1.66.8](https://www.npmjs.com/package/mediabunny/v/1.66.8) for local video export. The build includes its [MPL 2.0 license](https://racing.aidan-daly.com/mediabunny-LICENSE.txt).
 - Original procedural track, karts, drivers, signs and livery. Generated alpine panorama, spruce cutout and social preview art. Original generated engine, tire, boost, crowd, driver, impact and weather samples. Original menu theme, race instrumental and podium fanfare. The game audio is included in the public assets.
