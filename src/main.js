@@ -1,6 +1,6 @@
 import { sharedTables } from './social-config.js'
 import { cupDuel } from './duel.js'
-import { lessons, lessonRun } from './school.js'
+import { lessons, lessonDelta, lessonRun } from './school.js'
 import { schoolMenu, lessonResult, coachPanel, coach, paceToggle } from './school-ui.js'
 import { deviceClub, teamQuery, packGhost, unpackGhost } from './travel.js'
 import { controller, feedback } from './feedback.js'
@@ -1629,7 +1629,7 @@ function frame(now) {
   }
   if (online?.epoch && ['race', 'results', 'spectate'].includes(mode)) onlineStep(dt)
   else if (mode === 'race') {
-    acc += dt * (lesson && slow ? 0.65 : 1)
+    acc += lesson ? lessonDelta(dt, slow) : dt
     while (acc >= 1 / 120) {
       lapTick(1 / 120)
       acc -= 1 / 120

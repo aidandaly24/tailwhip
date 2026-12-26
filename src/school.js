@@ -8,6 +8,13 @@ export const lessons = [
   { name: 'Perfect block', goal: 'Swap to a shield and stop a Crownshot.', d: 2, x: 0, v: 26 },
 ]
 
+// The coach can only show one cue per painted frame. During a stall,
+// leave at least six frames to react to the 320 ms shield window.
+// The lesson clock still uses the regular 120 Hz physics steps.
+export function lessonDelta(dt, slow) {
+  return Math.min(dt, 1 / 20) * (slow ? 0.65 : 1)
+}
+
 export function lessonRun(id, car) {
   const task = lessons[id]
   const block = id === 2

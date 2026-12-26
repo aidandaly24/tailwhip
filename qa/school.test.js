@@ -1,7 +1,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { driver, advance } from '../src/sim.js'
-import { lessonRun } from '../src/school.js'
+import { lessonDelta, lessonRun } from '../src/school.js'
 import { selectCourse } from '../src/courses.js'
 selectCourse(0)
 function attempt(id, driverID = 0, hz = 120, touch = true) {
@@ -29,6 +29,22 @@ function attempt(id, driverID = 0, hz = 120, touch = true) {
 }
 const right = { steer: 1, drift: true },
   left = { steer: -1, drift: true }
+test('the coach preserves normal frame timing and keeps a block playable through long stalls', () => {
+  for (const slow of [false, true]) {
+    for (const hz of [20, 30, 60, 90, 120]) {
+      assert.equal(lessonDelta(1 / hz, slow), (1 / hz) * (slow ? 0.65 : 1))
+    }
+    const a = attempt(2)
+    a.step(1 / 120, { swap: true })
+    a.step(1.3)
+    assert(a.c.mark > 0 && a.c.mark <= 0.32)
+    for (let frame = 0; frame < 4; frame++) a.step(lessonDelta(0.25, slow))
+    assert(a.c.mark > 0)
+    a.step(1 / 120, { use: true })
+    a.step(1)
+    assert.equal(a.run.result.stars, 3)
+  }
+})
 test('rolling starts wait for both inputs, preserve the grid and cannot earn competitive progress', () => {
   const { run, c, step } = attempt(0)
   const line = c.d

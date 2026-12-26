@@ -136,6 +136,7 @@ Run the [20-second device test](https://racing.aidan-daly.com/?benchmark=1) or o
 ## Verify
 
 - Run `node qa/balance.mjs` for seeded simulations with finishing gaps, item use and wins by grid slot.
+- Run `node qa/rival-cups.mjs` for all 18 cups with Rook and Sol, including 54 saved cup reloads and a frame check for each replay.
 - For repeatable comparisons see [race balance and mobile rendering measurements](docs/race-checks.md).
 - On a loopback test server, `node qa/social.mjs` checks club rounds and shared ghosts with in-memory storage. `node qa/season.cjs` exercises the UI. Set `PORTABLE=1` for device-only links. Run `node qa/pair.cjs --club` to test two devices joining via the club URL, finishing a race and checking points after leaving. Set `sharedTables` to false in `src/social-config.js` for a deployment without the social tables.
 - Run `KART_MATRIX=1 npm test` to add an eight-driver simulation at every difficulty on each course. Run `npm test` for physics, progress, cup, save migration, power-up and course tests.
