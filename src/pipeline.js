@@ -1,3 +1,4 @@
+import { framePacer } from './pacing.js'
 import * as T from 'three'
 import { HDRLoader } from 'three/examples/jsm/loaders/HDRLoader.js'
 import { FullScreenQuad } from 'three/examples/jsm/postprocessing/Pass.js'
@@ -51,7 +52,9 @@ function lighting(ctx, textures) {
   renderer.shadowMap.autoUpdate = false
   back.colorSpace = T.SRGBColorSpace
   back.wrapS = T.MirroredRepeatWrapping
-  let skyGeo = new T.SphereGeometry(389, 80, 48)
+  // The shader samples a normalized direction. A camera-centered cube has
+  // the same projected rays, and rendering it last lets opaque surfaces reject sky pixels.
+  const skyGeo = new T.BoxGeometry(2, 2, 2)
   const dome = new T.Mesh(
     skyGeo,
     new T.ShaderMaterial({
@@ -59,12 +62,12 @@ function lighting(ctx, textures) {
       depthWrite: false,
       uniforms: { ridge: { value: back }, theme: { value: 0 }, cover: { value: 0 }, clock },
       vertexShader:
-        'varying vec3 d;void main(){d=position;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}',
+        'varying vec3 d;void main(){d=position;gl_Position=(projectionMatrix*modelViewMatrix*vec4(position,1.)).xyww;}',
       fragmentShader: skySource,
     }),
   )
   dome.frustumCulled = false
-  dome.renderOrder = -1
+  dome.renderOrder = 1000
   scene.add(dome)
   function repeat(t) {
     t.wrapS = t.wrapT = T.RepeatWrapping
@@ -444,8 +447,7 @@ export function upgrade(ctx, textures) {
     frame = 0,
     history = false,
     auto = 1,
-    avg = 0.017,
-    lastScale = 0,
+    pacer = framePacer(),
     fast = false,
     low = false,
     ceremony = false,
@@ -500,15 +502,12 @@ export function upgrade(ctx, textures) {
       menu = isMenu
       resize()
     }
-    if (!menu && !ceremony && dt > 0.005 && dt < 0.23 && settings.quality === 'auto') {
-      avg = avg * 0.94 + dt * 0.06
-      if (frame - lastScale > (avg > 0.022 ? 48 : 180)) {
-        const next = clamp(auto + (avg > 0.022 ? -0.14 : avg < 0.0174 ? 0.07 : 0), 0.62, 1)
-        if (next !== auto) {
-          auto = next
-          resize()
-        }
-        lastScale = frame
+    if (cut || menu || ceremony || settings.quality !== 'auto') pacer.reset()
+    else {
+      const next = pacer.sample(dt, auto)
+      if (next !== auto) {
+        auto = next
+        resize()
       }
     }
     if (cut) history = false

@@ -65,6 +65,9 @@ export async function createView(root, settings, progress, stage) {
   const podiumUpdate = podiumScene(scene)
   const weaponUpdate = weapons(scene)
   const impacts = impactEffects(scene, camera)
+  const bounds = new T.Frustum(),
+    projection = new T.Matrix4(),
+    region = new T.Sphere()
   const trails = trailSystem(scene)
   const wind = airflow(scene, camera)
   const ghostMat = new T.ShaderMaterial({
@@ -160,6 +163,7 @@ export async function createView(root, settings, progress, stage) {
     focusIndex = 0,
     ghost = null,
     gear = 1,
+    prestige = 1,
     rear = false,
     lens = 0,
     film = null,
@@ -179,6 +183,7 @@ export async function createView(root, settings, progress, stage) {
     const look = masked ? 1 : menu ? (tryLook ?? settings.looks?.[chosen] ?? 0) : 0
     const style = menu
       ? (masked ? 1 << 20 : 0) +
+        gear * 2097152 +
         65536 * look +
         4096 * settings.color +
         64 * (settings.body || 0) +
@@ -219,15 +224,12 @@ export async function createView(root, settings, progress, stage) {
     giant = motion(giant, c.giant ? 1 : 0, 8)
     altitude = motion(altitude, (c.air || 0) * 0.74 + rampHeight(c.d, c.x) * 0.61, 14)
     viewYaw = motion(viewYaw, c.yaw || 0, c.hopTime ? 5.5 : 8)
-    bank = motion(bank, reduced ? 0 : -viewYaw * 0.084, 6)
+    const burst = reduced || !c.exitPerfect ? 0 : Math.min(1, c.exitPerfect * 3.6)
+    bank = motion(bank, reduced ? 0 : -viewYaw * (c.drift ? 0.112 : 0.074), c.drift ? 6 : 8)
     const chaseFov =
-      (near ? 65 : 57) +
-      power * 8.1 +
-      c.v * 0.124 +
-      giant * 3 +
-      (reduced ? 0 : Math.min(1, (c.exitPerfect || 0) * 3.5) * 4.8)
+      (near ? 65 : 57) + power * 8.1 + c.v * 0.124 + giant * 3 + burst * (c.chain > 1 ? 5.6 : 4.8)
     const goal = menu ? (portrait ? 45 : 32) : results ? 38 : chaseFov
-    fov = motion(fov, goal, 6)
+    fov = motion(fov, goal, burst && fov < goal ? 10 : 5.8)
     camera.clearViewOffset()
     camera.fov = flyby ? T.MathUtils.lerp(portrait ? 43 : 34, fov, blend) : fov
     camera.aspect = aspect
@@ -237,7 +239,9 @@ export async function createView(root, settings, progress, stage) {
         ? mode === 'garage'
           ? Math.max(4.35 / aspect, 8.5)
           : Math.max(3.86 / aspect, 6)
-        : Math.max(4.63, 8.5 / aspect)
+        : mode === 'mastery'
+          ? Math.max(5.65, 11.9 / aspect)
+          : Math.max(4.63, 8.5 / aspect)
       camera.position
         .copy(r.p)
         .add(V(Math.sin(a) * dist, 0.69 + dist * 0.075, -Math.cos(a) * dist).applyAxisAngle(up, r.yaw))
@@ -246,8 +250,10 @@ export async function createView(root, settings, progress, stage) {
         width,
         height,
         // Center the projecting front splitter as the kart turns.
-        portrait ? width * Math.sin(a) * 0.055 : -width * 0.154,
-        portrait ? height * (mode === 'garage' ? 0.26 : 0.073) : -height * 0.04,
+        portrait
+          ? width * Math.sin(a) * (mode === 'mastery' ? 0.061 * Math.cos(a) : 0.055)
+          : -width * (mode === 'mastery' ? 0.224 : 0.154),
+        portrait ? height * (mode === 'garage' ? 0.26 : mode === 'mastery' ? 0.175 : 0.073) : -height * 0.04,
         width,
         height,
       )
@@ -269,7 +275,7 @@ export async function createView(root, settings, progress, stage) {
         height,
       )
     } else {
-      const back = (near ? (portrait ? 5.3 : 3.81) : portrait ? 6.9 : 5.35) + giant * 1.36 + power * 0.16
+      const back = (near ? (portrait ? 5.3 : 3.81) : portrait ? 6.9 : 5.35) + giant * 1.36 + power * 0.26
       const kick = (c.hit || 0) > 0 && !reduced ? 0.061 * Math.sin(time * 63) * (c.hit / 0.32) : 0
       const dip =
         reduced || c.settle || c.hopTime ? 0 : (karts[focusIndex] || karts[0]).userData.compression * 0.174
@@ -319,17 +325,30 @@ export async function createView(root, settings, progress, stage) {
     }
     camera.updateProjectionMatrix()
     camera.updateMatrixWorld()
+    const crop = race && (mobile || settings.quality === 'fast') && settings.quality !== 'high'
+    if (crop)
+      bounds.setFromProjectionMatrix(
+        projection.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse),
+      )
     impacts.begin()
     karts.forEach((g, i) => {
       const car = menu ? (i ? null : menuCar) : race ? cars[i] : null
       const { contact, body, avatar, wheelRefs } = g.userData
       const behind = rear ? 166 : film !== null || lens ? 85 : 12
       const z = car ? mod(car.d - c.d + behind, L) - behind : 0
-      const visible = !!car && z < 170 && (!race || !car.offline)
+      let visible = !!car && z < 170 && (!race || !car.offline)
+      const pos = visible ? road(car.d, car.x) : null
+      // Check the airborne body, keeping a margin for contact shadows and attached effects.
+      // Projectiles and track hazards continue simulating and rendering independently.
+      if (crop && visible && car !== c) {
+        region.center.copy(pos.p)
+        region.center.y += 1 + (car.air || 0)
+        region.radius = car.giant || car.signatureTime || car.hit ? 6 : 3.65
+        visible = bounds.intersectsSphere(region)
+      }
       g.visible = contact.visible = visible
       fx[i](visible && race ? car : null, cars, time)
       if (!visible) return
-      const pos = road(car.d, car.x)
       const id = menu ? chosen : car.character
       const appearance = menu ? settings : car
       const paint = masked ? '#344776' : palette[menu ? (preview ?? settings.color) : car.color]
@@ -355,6 +374,8 @@ export async function createView(root, settings, progress, stage) {
         }
       }
       car.glance = ease(car.glance || 0, gaze, 7, delta)
+      const salute = mode === 'mastery' && gear === 4 && !reduced
+      if (menu) menuCar.gear = gear
       animatePilot(
         avatar,
         car,
@@ -362,16 +383,17 @@ export async function createView(root, settings, progress, stage) {
         masked ? 2 : appearance.outfit || 0,
         time,
         delta,
-        menu,
-        -1,
+        menu && !salute,
+        salute ? 0 : -1,
         place,
         far,
         menu ? look : car.look,
         masked,
       )
       const kit = masked || far ? 1 : menu ? gear : car.gear || 1
-      kartGear(g, id, kit, time)
-      driverGear(avatar, id, kit, time)
+      const rank = menu ? prestige : car.prestige || 1
+      kartGear(g, id, kit, reduced ? 0 : time, rank)
+      driverGear(avatar, id, kit, reduced ? 0 : time, rank)
       const giantSize = 1 + 0.48 * (g.userData.size = motion(g.userData.size || 0, car.giant ? 1 : 0, 10))
       const ramp = rampHeight(car.d, car.x)
       const air = (car.air || ramp) + (car.hop || 0)
@@ -470,9 +492,17 @@ export async function createView(root, settings, progress, stage) {
     weaponUpdate(race ? cars : [], time)
     podiumUpdate(results ? (ranking.length ? ranking : cars) : null, reduced ? 0 : podium, delta)
     track.items.forEach((g, i) => {
-      const z = mod(gates[i].d - c.d + 30, L) - 30
+      const z = mod(gates[i].d - c.d + (rear ? 145 : 30), L) - (rear ? 145 : 30)
       g.visible =
-        race && !c.trial && z < 140 && z > -5 && !(z <= 0 && c.roll && Math.abs(gates[i].x - c.x) < 1.61)
+        race &&
+        !c.trial &&
+        (rear ? z > -140 && z < 5 : z < 140 && z > -5) &&
+        !(z <= 0 && c.roll && Math.abs(gates[i].x - c.x) < 1.61)
+      if (crop && g.visible) {
+        region.center.copy(g.position)
+        region.radius = g.userData.double ? 2.9 : 1.6
+        g.visible = bounds.intersectsSphere(region)
+      }
       if (g.visible) {
         g.rotation.y = g.userData.yaw + 0.49 * Math.sin(i + time * 2.6)
         g.rotation.z = 0.17 * Math.cos(time * 2 + i)

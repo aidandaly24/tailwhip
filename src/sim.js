@@ -1,4 +1,4 @@
-import {sectorStep,sectorLine} from './dynamics.js'
+import { sectorStep, sectorLine } from './dynamics.js'
 import { tactics } from './rivals.js'
 import { gridLane } from './start.js'
 import { pickup, powerTick, strike, crush } from './items.js'
@@ -64,6 +64,11 @@ export function driver(i, color = i, grid = i) {
     driftExit: 0,
     exitPerfect: 0,
     exitWindow: 0,
+    chain: 0,
+    chainTime: 0,
+    linkDir: 0,
+    exitDir: 0,
+    yawRate: 0,
     apex: 0,
     cornerIntent: 0,
     cornerWork: 0,
@@ -162,6 +167,7 @@ export function driver(i, color = i, grid = i) {
       shortcuts: 0,
       perfect: 0,
       clean: 0,
+      chains: 0,
     },
     cool: 0,
     lap: 0,
@@ -206,7 +212,7 @@ export function cpu(c, leader, level = 1, cars = []) {
     [28.4, 34.65, 40.8][level] * (1 - Math.min(0.32, Math.abs(corner) * (5.68 - style.attack * 0.85))) +
     gap * 1.69 -
     mistake * (4.5 - level)
-  line=sectorLine(c,line)
+  line = sectorLine(c, line)
   const turn = clamp((line - c.x) * 0.237 - c.heading * 1.25 - c.slide * 0.019 + preview * c.v * 0.59, -1, 1)
   return {
     ai: true,
@@ -247,7 +253,10 @@ function aerial(c, keys, dt, notify) {
   }
 }
 export const driftBands = [0.38, 0.89, 1.48]
+const smooth = (t) => t * t * (3 - 2 * t)
 function drifting(c, keys, dt, notify) {
+  if (c.chain && (!c.chainTime || c.stun || c.comet || c.rail || c.wallLoad || c.hit || c.iced))
+    c.chainTime = c.chain = 0
   const pressed = keys.drift && !c.heldDrift
   c.heldDrift = !!keys.drift
   if (pressed && !c.slideCool && c.v > 9 && !c.air && !c.stun && !c.comet) {
@@ -285,6 +294,10 @@ function drifting(c, keys, dt, notify) {
       c.landed = 0.18
     }
   }
+  // A quick re-press in an S can arrive while the steering filter
+  // is still returning to center. Commit the new input, not the old arc.
+  const switching = !keys.ai && c.driftExit && keys.steer * c.exitDir < -0.15
+  const engaged = Math.abs(c.steer) > (keys.touch && !keys.ai ? 0.095 : 0.12)
   const drifting =
     !!keys.drift &&
     !c.stun &&
@@ -293,10 +306,10 @@ function drifting(c, keys, dt, notify) {
     !c.hit &&
     !c.air &&
     c.v > 10 &&
-    (Math.abs(c.steer) > 0.12 || !!c.drift)
+    (engaged || !!switching || !!c.drift)
   if (drifting) {
     if (!c.driftDir || !c.drift) {
-      c.driftDir = Math.sign(c.steer)
+      c.driftDir = Math.sign(switching ? keys.steer : c.steer)
       c.apex = c.cornerIntent = c.cornerWork = c.driftAge = c.straightTime = c.exitWindow = 0
       c.exitOpen = false
     }
@@ -335,18 +348,39 @@ function drifting(c, keys, dt, notify) {
     }
     c.driftExit = 0
   } else if (c.drift || c.driftDir) {
-    if (c.tier && !c.hit && !c.rail && !c.stun && !c.air && !keys.drift) {
-      if (!keys.ai) c.driftExit = 0.24
-      const clean = c.exitWindow > 0 && !c.iced && !c.wallLoad
+    const released = c.tier && !c.hit && !c.rail && !c.stun && !c.air && !keys.drift
+    const clean = released && c.exitWindow > 0 && !c.iced && !c.wallLoad
+    if (!clean) c.chainTime = c.chain = 0
+    if (released) {
+      if (!keys.ai) {
+        c.driftExit = 0.24
+        c.exitDir = c.driftDir
+      }
       if (clean) {
         c.exitPerfect = 0.55
         c.stats.clean++
+        // Require two real apexes, an opposite direction and uninterrupted
+        // control. A chain only extends boost duration, never the speed cap.
+        if (!keys.ai) {
+          c.chain = c.chainTime && c.linkDir === -c.driftDir ? c.chain + 1 : 1
+          c.linkDir = c.driftDir
+          c.chainTime = 2.65
+          if (c.chain > 1) c.stats.chains++
+        }
         c.v = Math.min(49, c.v + 2.7)
       }
-      c.boost = Math.max(c.boost, [0, 0.66, 1.24, 2.18][c.tier] + (clean ? 0.37 : 0))
+      const linked = clean && c.chain > 1
+      const bonus = linked ? Math.min(0.72, 0.37 + (c.chain - 1) * 0.21) : clean ? 0.37 : 0
+      c.boost = Math.max(c.boost, [0, 0.66, 1.24, 2.18][c.tier] + bonus)
       c.stats.slides++
       if (c.tier === 3) c.stats.perfect++
-      notify(clean ? 'Clean exit!' : ['', 'Drift boost', 'Super drift', 'Perfect drift!'][c.tier])
+      notify(
+        linked
+          ? `Switchback ×${c.chain}!`
+          : clean
+            ? 'Clean exit!'
+            : ['', 'Drift boost', 'Super drift', 'Perfect drift!'][c.tier],
+      )
     }
     c.exitWindow = c.driftAge = c.drift = c.tier = c.driftDir = 0
   }
@@ -442,7 +476,7 @@ function barrier(c, steer, dt, notify) {
 function events(c, last, elapsed, notify, cars) {
   const distance = c.d - last
   if (distance <= 0) return
-  sectorStep(c,last,elapsed,notify,strike)
+  sectorStep(c, last, elapsed, notify, strike)
   if (!c.trial && !c.roll && !c.reserve) {
     for (const g of gates) {
       if (mod(g.d - last, L) >= distance || Math.abs(g.x - c.x) >= 1.57) continue
@@ -490,6 +524,7 @@ export function advance(c, keys, dt, elapsed, notify = silent, cars = [c]) {
   if (c.done || c.local === false) return
   const last = c.d,
     specSheet = spec(c)
+  if (c.chain && (c.hit || c.stun)) c.chain = c.chainTime = 0
   c.braking = !!keys.brake
   c.elapsed = elapsed
   for (const k of [
@@ -503,6 +538,7 @@ export function advance(c, keys, dt, elapsed, notify = silent, cars = [c]) {
     'driftExit',
     'exitPerfect',
     'exitWindow',
+    'chainTime',
   ])
     if (c[k]) c[k] = Math.max(0, c[k] - dt)
   powerTick(c, keys, dt, cars, notify)
@@ -511,7 +547,15 @@ export function advance(c, keys, dt, elapsed, notify = silent, cars = [c]) {
   // Small thumb movements get a finer steering range. Reversing the wheel
   // bypasses some of the damping, but the chassis and tires keep momentum.
   const input = keys.touch ? steer * (0.78 + 0.22 * Math.abs(steer)) : steer
-  const wheelRate = input * c.steer < 0 ? 38 : Math.abs(input) < Math.abs(c.steer) ? 31 : 22
+  const reversing = input * c.steer < 0
+  const fine = keys.touch && !keys.ai ? 1 - Math.abs(input) : 0
+  const wheelRate = reversing
+    ? keys.ai
+      ? 38
+      : 51
+    : Math.abs(input) < Math.abs(c.steer)
+      ? 31
+      : 22 + 14 * fine
   c.steer = ease(c.steer, input, wheelRate, dt)
   const hopping = c.hopDir && c.hopTime
   const sliding = drifting(c, keys, dt, notify)
@@ -563,7 +607,10 @@ export function advance(c, keys, dt, elapsed, notify = silent, cars = [c]) {
     // Steering tightens or widens the arc instead of flipping the rear end.
     const dir = c.driftDir
     const turn = dir * c.steer
-    const across = dir * (0.49 + turn * (turn > 0 ? 3.1 : 3.62))
+    // Give small corrections enough bite to hold the middle line, with
+    // unchanged lock-to-lock travel at either end of the stick.
+    const bite = turn * (1 + 0.24 * (1 - Math.abs(turn)))
+    const across = dir * (0.49 + bite * (turn > 0 ? 3.1 : 3.62))
     const wash = clamp(throttle * c.v * 0.044, -3.1, 3.1)
     let lateral = across - wash
     if (keys.driftAssist) {
@@ -573,19 +620,30 @@ export function advance(c, keys, dt, elapsed, notify = silent, cars = [c]) {
       lateral *= clamp((clearance - 0.26) / 2.1, -0.25, 1)
     }
     const target = lateral / Math.max(31, c.v)
-    c.heading = ease(c.heading, target, turn < 0 ? 20 : 10, dt)
+    c.heading = ease(c.heading, target, 10 + 15 * clamp(-dir * input * 2, 0, 1), dt)
   } else {
-    const rotational = desired * (1 - (0.64 * c.driftExit) / 0.24) - throttle * (1 - assist)
+    // Keep the exit line stable when still holding into the bend. Permit
+    // an immediate correction in the other direction as tires hook up.
+    const unwind = c.steer * c.exitDir > 0 ? smooth(c.driftExit / 0.24) : 0
+    const rotational = desired * (1 - 0.64 * unwind) - throttle * (1 - assist)
     const response = sliding ? 6.1 + 6 * counter : 9 + 4 * counter + 5 * (1 - Math.abs(input))
     c.heading = clamp(ease(c.heading, rotational / yawDrag, response, dt), -0.72, 0.72)
   }
-  const roadGrip = controlled ? 12 + counter * 5 : sliding ? 6.9 : 16.4 + Math.max(0, 12 - c.v)
+  // Load the tires progressively at release. If steering across the line,
+  // let the front wheels bite immediately instead of fighting the correction.
+  const recovery = c.driftExit ? smooth(c.driftExit / 0.24) * (1 - counter) : 0
+  const roadGrip = controlled
+    ? 12 + counter * 5
+    : sliding
+      ? 6.9
+      : 16.4 + Math.max(0, 12 - c.v) - 4.4 * recovery
   const grip = c.air ? 3.3 : c.iced ? (c.reaction === 4 ? 1.32 + counter * 4 : 1.7) : roadGrip + 4 * counter
   // Split the contact tick. A short hop carries its impulse until the tires
   // actually touch down, even if landing falls between simulation steps.
   // A short tap carries the full side-hop impulse. On a hold, the
   // rear tires start taking load before touchdown so the kart settles.
-  const flight = controlled && c.hopTime < 0.245 ? 0 : c.hopDir ? dt : c.air ? 0 : Math.min(hopping, dt)
+  const contact = controlled ? smooth(clamp((0.295 - c.hopTime) / 0.1, 0, 1)) : 0
+  const flight = c.hopDir ? dt * (1 - contact) : c.air ? 0 : Math.min(hopping, dt)
   const targetSlide = Math.sin(c.heading) * c.v
   if (flight) {
     const start = c.slide
@@ -598,7 +656,18 @@ export function advance(c, keys, dt, elapsed, notify = silent, cars = [c]) {
     ? (0.379 + 0.019 * c.tier) * c.driftDir + 0.121 * c.steer
     : 0.237 * c.driftDir + 0.087 * c.steer
   const angle = (sliding ? slipAngle * Math.min(1, c.driftAge / 0.24) : 0) + c.heading
-  c.yaw = ease(c.yaw, clamp(angle, -0.91, 0.91), 12, dt)
+  const targetYaw = clamp(angle, -0.91, 0.91)
+  if (keys.ai) c.yaw = ease(c.yaw, targetYaw, 12, dt)
+  else {
+    // Analytic critically damped chassis spring. Preserve angular velocity
+    // through a lift/reversal instead of snapping at the release frame.
+    const rate = sliding ? 27 : 24
+    const delta = c.yaw - targetYaw
+    const step = (c.yawRate + rate * delta) * dt
+    const decay = Math.exp(-rate * dt)
+    c.yaw = targetYaw + (delta + step) * decay
+    c.yawRate = (c.yawRate - rate * step) * decay
+  }
   barrier(c, steer, dt, notify)
   const verge = Math.abs(c.x) > 6.58 && jumpWidth(c.d, Math.sign(c.x)) > 0
   if (verge && !c.air && !c.hop && !c.boost && !c.shield) c.v = Math.max(0, c.v - 5.8 * dt)
@@ -643,7 +712,10 @@ export function collide(a, b, remote = false) {
     const [big, small, ownBig, ownSmall] = a.giant ? [a, b, localA, localB] : [b, a, localB, localA]
     if (!ownSmall) return
     if (strike(small, crush)) {
-      if (ownBig) big.stats.hits++
+      if (ownBig) {
+        big.stats.hits++
+        big.confirm = 0.45
+      }
       return
     }
   }

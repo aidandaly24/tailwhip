@@ -73,16 +73,19 @@ export function effects(group, scene) {
       const age = time - flareAt
       const pulse = age >= 0 && age < 0.26 ? (1 - age / 0.26) ** 2 : 0
       spray.material.color.copy(sparkHues[tier]).multiplyScalar(1 + pulse * 1.3)
+      const linked = car.chain > 1 && flash > 0
       const count = flash ? 28 : 10 + tier * 6
-      if (flash) spray.material.color.setRGB(5, 2.8, 0.54)
+      if (linked) spray.material.color.setRGB(0.28, 5, 2.85)
+      else if (flash) spray.material.color.setRGB(5, 2.8, 0.54)
       sparks.setDrawRange(0, count * 2)
       spray.material.opacity = flash ? 0.89 * flash : 0.58 + tier * 0.1
       for (let i = 0; i < count; i++) {
         const t = (time * (2.5 + (i % 4) * 0.27) + i * 0.371) % 1
         const s = i % 2 ? 1 : -1
-        const x = s * (0.74 + (0.43 + pulse * 0.38) * t * Math.sin(i * 33)),
+        // The wake trails the rear axle’s actual sideways travel.
+        const x = s * (0.74 + (0.43 + pulse * 0.38) * t * Math.sin(i * 33)) - car.slide * 0.048 * t,
           y = 0.046 + (i % 7) * (0.17 + 0.056 * tier + pulse * 0.34) * t * (1 - t),
-          z = 0.85 + t * (0.6 + 0.45 * Math.min(car.drift, 2) + pulse * 0.56 + flash * 1.38)
+          z = 0.85 + t * (0.6 + 0.45 * Math.min(car.drift, 2) + pulse * 0.56 + flash * (linked ? 2.2 : 1.38))
         tails.setXYZ(i * 2, x, y, z)
         tails.setXYZ(i * 2 + 1, x + 0.031 * s, y + 0.013, z + (0.147 + pulse * 0.18) * (1 - t))
       }

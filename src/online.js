@@ -214,6 +214,7 @@ export class Online {
     if (opts.gear > 1) {
       this.kit[4] ??= 0
       this.kit.push(opts.gear)
+      if (opts.gear === 6 && opts.prestige > 1) this.kit.push(Math.min(6, opts.prestige))
     }
     this.name = opts.nickname || ''
     this.course = this.vote
@@ -495,6 +496,7 @@ export class Online {
             exhaust: kit[3] || 0,
             look: kit[4] || 0,
             gear: kit[5] || 1,
+            prestige: kit[6] || 1,
           })
           p.character = character
           const gridIndex = r.grid.findIndex((g) => g.slot === slot)

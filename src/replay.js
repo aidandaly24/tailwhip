@@ -41,6 +41,19 @@ const keys = [
   'settle',
   'hopDir',
   'exitPerfect',
+  'hit',
+  'shotId',
+  'castTime',
+  'clash',
+  'clashD',
+  'clashX',
+  'effect',
+  'rail',
+  'mask',
+  'tether',
+  'comet',
+  'blink',
+  'chain',
 ]
 const smooth = 15
 export function finishReel(cars) {

@@ -134,7 +134,9 @@ function cleanBots(a) {
 }
 const pick = (x, hi = trackOrder.length - 1) => Math.max(0, Math.min(hi, x | 0))
 const kit = (m) =>
-  Array.from({ length: m?.[5] ? 6 : m?.[4] ? 5 : 4 }, (_, i) => pick(m?.[i], i === 5 ? 6 : 3))
+  Array.from({ length: m?.[5] === 6 && m?.[6] ? 7 : m?.[5] ? 6 : m?.[4] ? 5 : 4 }, (_, i) =>
+    pick(m?.[i], i >= 5 ? 6 : 3),
+  )
 function vote(grid) {
   const counts = Array(trackOrder.length).fill(0)
   for (const p of grid) if (!p.bot) counts[p.vote]++

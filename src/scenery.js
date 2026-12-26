@@ -21,6 +21,16 @@ export function scenery(c) {
     return path.every(([q, w]) => (q.x - p.x) ** 2 + (q.z - p.z) ** 2 > (r + 8 + w) ** 2)
   }
   const context = { ...c, id, updates, cone, clear }
+  // Race cameras are already current at track.update. One shared frustum
+  // for compact scenery, including changes of lens and the rear camera.
+  if (c.compact) {
+    const clip = new T.Matrix4()
+    const view = new T.Frustum()
+    context.view = view
+    updates.push((time, camera) => {
+      view.setFromProjectionMatrix(clip.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse))
+    })
+  }
   if (id === 0) alpine(context)
   if (id === 1) harbor(context)
   if (id === 2) beach(context)
@@ -39,9 +49,61 @@ export function scenery(c) {
     for (const update of updates) update(t, camera, hide)
   }
 }
+// Keep the original tessellation, shared normals and one draw. Only repack
+// the index buffer when a tile enters or leaves the camera's field of view.
+function tileSurface(mesh, view, updates) {
+  if (!view) return
+  const geometry = mesh.geometry
+  const { widthSegments: nx, heightSegments: nz } = geometry.parameters
+  const position = geometry.attributes.position
+  const index = geometry.index.setUsage(T.DynamicDrawUsage)
+  const tiles = []
+  const point = new T.Vector3()
+  mesh.updateMatrix()
+  for (let z = 0; z < nz; z += 6) {
+    for (let x = 0; x < nx; x += 6) {
+      const width = Math.min(6, nx - x)
+      const depth = Math.min(6, nz - z)
+      const bounds = new T.Box3()
+      const indices = new Uint16Array(width * depth * 6)
+      for (let row = 0; row <= depth; row++) {
+        const first = ((z + row) * nx + x) * 6
+        if (row < depth) indices.set(index.array.subarray(first, first + width * 6), row * width * 6)
+        for (let col = 0; col <= width; col++)
+          bounds.expandByPoint(point.fromBufferAttribute(position, (z + row) * (nx + 1) + x + col))
+      }
+      // Include animated wave displacement, camera jitter and tile seams.
+      bounds.applyMatrix4(mesh.matrix).expandByScalar(1.5)
+      tiles.push({ bounds, indices, visible: true })
+    }
+  }
+  updates.push((time, camera, hidden) => {
+    let dirty = false
+    for (const tile of tiles) {
+      const visible = hidden || view.intersectsBox(tile.bounds)
+      if (tile.visible !== visible) {
+        tile.visible = visible
+        dirty = true
+      }
+    }
+    if (!dirty) return
+    let count = 0
+    for (const tile of tiles) {
+      if (!tile.visible) continue
+      index.array.set(tile.indices, count)
+      count += tile.indices.length
+    }
+    geometry.setDrawRange(0, count)
+    if (count) {
+      index.clearUpdateRanges()
+      index.addUpdateRange(0, count)
+      index.needsUpdate = true
+    }
+  })
+}
 // Rolling ground fills the long views across the valley. The signed distance
 // to the racing surface keeps both the road and the shoulders unobstructed.
-function highlands({ scene, center, random, tree, plane, instance, grass, id, compact }) {
+function highlands({ scene, center, random, tree, plane, instance, grass, id, updates, view }) {
   const nx = 90,
     nz = 80
   const ground = new T.PlaneGeometry(720, 640, nx, nz)
@@ -86,6 +148,7 @@ function highlands({ scene, center, random, tree, plane, instance, grass, id, co
   ground.computeVertexNormals()
   const terrain = place(scene, ground, grass)
   terrain.castShadow = false
+  tileSurface(terrain, view, updates)
 }
 // Shared instance colors let every chalet, mast and handrail batch with the static props.
 function builder({ instance, paint }) {
@@ -817,7 +880,7 @@ function volcano({ prop, instance, boulder, rock, dark, random, clear, updates, 
   }
 }
 
-function sea({ scene, id, updates, compact }) {
+function sea({ scene, id, updates, compact, view }) {
   const lava = id === 5
   const water = new T.ShaderMaterial({
     uniforms: { clock: { value: 0 }, theme: { value: id } },
@@ -859,10 +922,11 @@ function sea({ scene, id, updates, compact }) {
     -pi / 2,
   )
   ocean.castShadow = ocean.receiveShadow = false
+  tileSurface(ocean, view, updates)
   updates.push((t) => (water.uniforms.clock.value = t))
 }
 
-function audience({ scene, prop, random, dark, white, orange, updates, compact }) {
+function audience({ scene, prop, random, dark, white, orange, updates, compact, view }) {
   // Several seated rows with independent waving arms. One draw for all garments and skin.
   const stands = []
   const seats = 3 * 22,
@@ -929,6 +993,17 @@ function audience({ scene, prop, random, dark, white, orange, updates, compact }
       }
     }
   }
+  // Store unanimated poses once. If the visible set changes, restore only
+  // the displaced seats. Visible spectators keep their faces and both arms.
+  if (view) {
+    crowd.instanceColor.setUsage(T.DynamicDrawUsage)
+    for (const fan of stands) {
+      fan.bounds = new T.Sphere(fan.p, 1.25)
+      fan.pose = crowd.instanceMatrix.array.slice(fan.i * 16, (fan.i + parts) * 16)
+      fan.colors = crowd.instanceColor.array.slice(fan.i * 3, (fan.i + parts) * 3)
+    }
+  }
+  const previous = new Array(stands.length)
   const look = new T.Vector3(),
     delta = new T.Vector3()
   updates.push((time, camera) => {
@@ -937,7 +1012,19 @@ function audience({ scene, prop, random, dark, white, orange, updates, compact }
       camera.getWorldDirection(look).dot(delta.subVectors(stands[0].p, camera.position)) > -12
     crowd.visible = near
     if (!near) return
-    for (let { p, i, phase } of stands) {
+    let count = 0,
+      changed = false
+    for (const fan of stands) {
+      if (view && !view.intersectsSphere(fan.bounds)) continue
+      const { p, phase } = fan
+      const i = count * parts
+      if (view && previous[count] !== fan) {
+        crowd.instanceMatrix.array.set(fan.pose, i * 16)
+        crowd.instanceColor.array.set(fan.colors, i * 3)
+        previous[count] = fan
+        changed = true
+      }
+      count++
       const a = 0.92 + 0.64 * Math.sin(time * 5 + phase) + 0.32 * Math.cos(time * 4 + phase * 0.31)
       for (let s of [-1, 1]) {
         set(
@@ -962,6 +1049,16 @@ function audience({ scene, prop, random, dark, white, orange, updates, compact }
         )
       }
     }
+    crowd.count = count * parts
+    crowd.visible = !!crowd.count
+    if (!crowd.count) return
+    if (changed) {
+      crowd.instanceColor.clearUpdateRanges()
+      crowd.instanceColor.addUpdateRange(0, crowd.count * 3)
+      crowd.instanceColor.needsUpdate = true
+    }
+    crowd.instanceMatrix.clearUpdateRanges()
+    crowd.instanceMatrix.addUpdateRange(0, crowd.count * 16)
     crowd.instanceMatrix.needsUpdate = true
   })
 }

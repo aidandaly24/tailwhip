@@ -225,7 +225,11 @@ export function drive(c, audible, podium = false, { sound: on, music, voices }, 
   const powerslide = c.drift ? Math.min(1, c.drift * 0.44 + 0.1 * c.tier) : 0
   if (c.tier > charge) effectSweep(410 + c.tier * 165, 1580 + c.tier * 310, 0.082)
   charge = c.tier || 0
-  if (!exitBurst && c.exitPerfect) shot('boost', 0, 1.2, 0.59, 1.2)
+  if (c.exitPerfect > exitBurst) {
+    const linked = c.chain > 1
+    shot('boost', 0, 1.2, 0.59, linked ? 1.4 : 1.2)
+    if (linked) effectSweep(540, 2800, 0.145)
+  }
   exitBurst = c.exitPerfect || 0
   const v = c.v,
     f = Math.min(1, v / 40),
@@ -245,10 +249,13 @@ export function drive(c, audible, podium = false, { sound: on, music, voices }, 
     (0.06 + f * 0.16 + rev * 0.21 + 0.056 * powerslide) * engineVolume,
     (0.64 + f * 0.62 + rev * 0.97 + 0.17 * powerslide) * enginePitch,
   )
+  // Let the tire sound follow the actual angle of slip. Unwinding
+  // the wheel on a charged slide should audibly unload the rear tires.
+  const scrub = Math.min(1, Math.abs(c.yaw - Math.atan2(c.slide, Math.max(1, c.v))) * 1.85)
   layer(
     'drift',
-    road * (c.drift ? 0.22 + 0.043 * c.tier : c.stun ? 0.37 : 0),
-    0.8 + f * 0.13 + c.tier * 0.095,
+    road * (c.drift ? 0.11 + 0.13 * scrub + 0.043 * c.tier : c.stun ? 0.37 : 0),
+    0.72 + f * 0.13 + c.tier * 0.095 + scrub * 0.13,
   )
   layer('wind', 0.04 + 0.16 * f * f, 0.8 + 0.44 * f)
   layer('rain', courseId === 1 ? 0.18 * wetness(c.elapsed || 0) : 0)

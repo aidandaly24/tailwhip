@@ -1,4 +1,5 @@
 import * as T from 'three'
+import { sweepGeometry, sweepMaterial } from './spectacle.js'
 import { L, road } from './courses.js'
 import { shotModel } from './items.js'
 import { pi, combine, place, sphere, torus, rod, box, surface } from './parts.js'
@@ -162,21 +163,105 @@ export function weapons(scene) {
   combine(target)
   target.visible = false
   scene.add(target)
-  // Shared spark buffer for missile interceptions; zero draws when idle.
-  const debris = new T.InstancedMesh(new T.OctahedronGeometry(1), luminous(4.3, 1.98, 0.34), 112)
-  const piece = new T.Object3D()
-  debris.frustumCulled = false
-  debris.visible = false
-  debris.count = 0
-  scene.add(debris)
+  // Position samples stay in world space so the wake follows rail bounces,
+  // homing turns and track slopes. A new shot never inherits a stale trail.
+  const wakes = slots.map(() => ({ id: -1, points: Array.from({ length: 8 }, () => new T.Vector3()) }))
+  const piece = new T.Object3D(),
+    hue = new T.Color(),
+    axis = new T.Vector3(0, 0, 1),
+    delta = new T.Vector3()
+  const debris = new T.InstancedMesh(new T.OctahedronGeometry(1), new T.MeshBasicMaterial(), 8 * 40)
+  const waves = new T.InstancedMesh(sweepGeometry(), sweepMaterial(), 8 * 6)
+  for (const batch of [debris, waves]) {
+    batch.frustumCulled = false
+    batch.visible = false
+    batch.count = 0
+    batch.instanceMatrix.setUsage(T.DynamicDrawUsage)
+    scene.add(batch)
+  }
+  function draw(batch, color, strength = 1) {
+    if (batch.count >= batch.instanceMatrix.count) return
+    piece.updateMatrix()
+    batch.setMatrixAt(batch.count, piece.matrix)
+    batch.setColorAt(batch.count++, hue.setHex(color).multiplyScalar(strength))
+  }
+  function wake(i, shot, id, pos, time) {
+    const w = wakes[i]
+    const points = w.points
+    const disc = shot === 4,
+      rocket = shot === 1
+    const color = rocket ? 0xff5b09 : disc ? 0xa2fc0b : 0x00ffb4
+    const dist = points[0].distanceToSquared(pos)
+    if (w.id !== id || dist > 10 * 10) {
+      w.id = id
+      for (const point of points) point.copy(pos)
+    } else if (dist > 0.41 * 0.41) {
+      for (let j = points.length - 1; j > 0; j--) points[j].copy(points[j - 1])
+      points[0].copy(pos)
+    }
+    for (let j = 1; j < points.length; j++) {
+      const a = j === 1 ? pos : points[j - 1],
+        b = points[j]
+      delta.subVectors(a, b)
+      const length = delta.length()
+      if (length < 0.01) break
+      const u = j / points.length
+      const width = (1 - u) * (rocket ? 0.172 : disc ? 0.29 : 0.124)
+      piece.position.lerpVectors(a, b, 0.5)
+      piece.quaternion.setFromUnitVectors(axis, delta.multiplyScalar(1 / length))
+      piece.scale.set(width, disc ? 0.048 : width, 0.74 * length)
+      draw(debris, rocket && j < 3 ? 0xffc131 : color, 2.89 - 2 * u)
+    }
+    if (!rocket) {
+      piece.position.copy(pos)
+      piece.rotation.set(disc ? 0.18 : 0.8, time * (disc ? -11 : 9), 0.08)
+      piece.scale.setScalar(disc ? 0.68 : 0.51)
+      draw(waves, color, 1.6)
+    }
+  }
+  function clash(c) {
+    const u = 1 - Math.min(1, c.clash / 0.47)
+    const pos = road(c.clashD, c.clashX, 0.71)
+    const r = reduced ? 0.73 : 0.36 + 2.64 * (1 - (1 - u) ** 2)
+    const hot = u < 0.28
+    // Two cutting planes peel apart as the incandescent core contracts.
+    for (let j = 0; j < (reduced ? 2 : 4); j++) {
+      piece.position.copy(pos.p)
+      piece.rotation.set(pos.pitch + (j < 2 ? 0.19 : 1.18), pi * (j % 2) - u * 3, j < 2 ? 0 : 0.73, 'ZXY')
+      piece.scale.set(r, r, r * (j < 2 ? 1 : 0.72)).multiplyScalar(1 - u ** 5)
+      draw(waves, j < 2 ? 0xff7a15 : 0x8aeaff, 2.42)
+    }
+    if (reduced) return
+    for (let j = 0; j < 24; j++) {
+      const a = j * 2.39996323,
+        f = Math.min(1, u * (1.21 + 0.22 * Math.sin(j * 11)))
+      const distance = (0.27 + (1 - (1 - f) ** 2) * 2.28) * (1 + 0.37 * Math.sin(j * 9))
+      const fragment = j % 3 === 0
+      delta.set(Math.cos(a), 0.38 + 0.59 * Math.sin(j * 4), Math.sin(a)).normalize()
+      piece.position.copy(pos.p).addScaledVector(delta, distance)
+      piece.position.y -= 1.21 * f * f
+      piece.quaternion.setFromUnitVectors(axis, delta)
+      if (fragment) piece.rotateY(a + f * 8)
+      const width = fragment ? 0.151 : 0.072
+      piece.scale.set(width, width, fragment ? 0.207 : 0.68).multiplyScalar(1 - f)
+      draw(debris, fragment && !hot ? 0x283253 : j % 2 ? 0xff5411 : 0xffd85a, fragment ? 1.36 : 3.28)
+    }
+    if (u < 0.39) {
+      piece.position.copy(pos.p)
+      piece.rotation.set(u * 4, u * 7, 0)
+      piece.scale.setScalar(1.14 * (1 - u / 0.39))
+      draw(debris, hot ? 0xffe694 : 0xff4c1a, 3)
+    }
+  }
   return (cars, time) => {
     const d = cars?.[0]?.d ?? 0
-    debris.count = 0
+    debris.count = waves.count = 0
     target.visible = false
     for (let i = 0; i < slots.length; i++) {
       const c = cars?.[i],
         { container, all, coords, cable, trailer, cargo } = slots[i]
       container.visible = false
+      if (!c?.shot || c.done || c.offline) wakes[i].id = -1
       if (!c || c.done || c.offline) continue
       const gap = ((c.d - d + 4.5 * L) % L) - 0.5 * L
       if (i > 0 && cars[0].lockSlot === (c.slot ?? c.i) && Math.abs(gap) < 76) {
@@ -188,20 +273,7 @@ export function weapons(scene) {
         target.scale.setScalar(1 + Math.abs(gap) * 0.041)
       }
       if (c.clash && Math.abs(((c.clashD - d + 4.5 * L) % L) - 0.5 * L) < 120) {
-        const q = 1 - Math.min(1, c.clash / 0.47),
-          pos = road(c.clashD, c.clashX, 0.59)
-        const r = reduced ? 0.47 : 0.29 + 1.23 * q
-        for (let j = 0; j < 14; j++) {
-          const a = (j * 2 * pi) / 14
-          piece.position.copy(pos.p)
-          piece.position.x += Math.cos(a) * r
-          piece.position.y += 0.49 * r * Math.sin(j * 7) - q * q * 0.4
-          piece.position.z += Math.sin(a) * r
-          piece.rotation.set(0, pi / 2 - a, 0)
-          piece.scale.set(0.087, 0.087, 0.47).multiplyScalar(1 - q)
-          piece.updateMatrix()
-          debris.setMatrixAt(debris.count++, piece.matrix)
-        }
+        clash(c)
       }
       const shot = shotModel(c.shot)
       const steal = c.effect === 6 && c.castTime > 1.01
@@ -227,6 +299,16 @@ export function weapons(scene) {
           const h = shot === 2 || shot === 3 ? 0.047 : shot === 1 ? 0.97 : 0.67 + Math.sin(time * 7) * 0.086
           const p = road(localD, c.shotX, h),
             g = all[shot - 1]
+          if (!reduced && Math.abs(dist) < 92 && (shot === 1 || shot === 4 || shot === 5))
+            wake(i, shot, c.shotId, p.p, time)
+          if (!reduced && Math.abs(dist) < 68 && (shot === 2 || shot === 3)) {
+            const mine = shot === 3
+            piece.position.copy(p.p)
+            piece.position.y += mine ? 0.13 : 0.049
+            piece.rotation.set(p.pitch, p.yaw + time * (mine ? -4 : 0.91), 0, 'YXZ')
+            piece.scale.setScalar(mine ? 0.74 + 0.092 * Math.sin(12 * time) : 1.43)
+            draw(waves, mine ? 0xff3e08 : 0xe554ff, 1.89)
+          }
           g.position.copy(p.p)
           g.rotation.set(p.pitch, p.yaw, 0, 'YXZ')
           if (g === missile) {
@@ -279,12 +361,22 @@ export function weapons(scene) {
             const p = road(c.d + gap * t, c.x + (target.x - c.x) * t, h).p
             coords.setXYZ(j, p.x, p.y, p.z)
           }
+          if (!reduced)
+            for (let k = 0; k < 3; k++) {
+              const j = Math.round((1 - ((time * 1.47 + k / 3) % 1)) * count)
+              piece.position.fromBufferAttribute(coords, j)
+              piece.rotation.set(0, time * 6, 0)
+              piece.scale.set(0.12, 0.12, 0.21)
+              draw(debris, c.signatureID === 2 && c.signatureTime ? 0x1e89ff : 0x76faff, 2.8)
+            }
           coords.needsUpdate = true
           cable.visible = container.visible = true
         }
       }
     }
-    debris.visible = debris.count > 0
-    if (debris.visible) debris.instanceMatrix.needsUpdate = true
+    for (const batch of [debris, waves]) {
+      batch.visible = batch.count > 0
+      if (batch.visible) batch.instanceMatrix.needsUpdate = batch.instanceColor.needsUpdate = true
+    }
   }
 }

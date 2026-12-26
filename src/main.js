@@ -83,7 +83,17 @@ function showReplay(clip) {
     clip.title +
     '</b></div><button data-action="film-stop">Skip ›</button><i></i></section>'
 }
-let masteryID = 0
+let masteryID = 0,
+  inspectLevel = 1,
+  turnTo = null
+function inspectGear(level) {
+  inspectLevel = level
+  turnTo = [0, -1.88, -0.35, 0.58, -0.43, 0.17][level - 1]
+  if (test || lowMotion) angle = turnTo
+}
+function prestige(id) {
+  return 1 + Math.floor(Math.max(0, (career.mastery[id] || 0) - 1650) / 750)
+}
 function gear(id) {
   if ((career.hiddenGear >> id) & 1) return 1
   return testDrive ? 6 : standing(career.mastery[id]).level
@@ -469,6 +479,7 @@ function openRoom(join) {
       club: club?.device ? undefined : club?.id,
       member: club && !club.device ? member() : undefined,
       gear: gear(settings.character),
+      prestige: prestige(settings.character),
     },
   )
   if (club?.device) online.url += '&' + teamQuery(club)
@@ -564,6 +575,7 @@ function start(kind = 'quick', resume = null) {
     c.character = grid[i]
     c.look = i ? 0 : settings.looks[c.character]
     c.gear = i ? 1 : gear(c.character)
+    c.prestige = i ? 1 : prestige(c.character)
     c.bot = i !== 0
     if (series?.round) {
       const pts = series.totals
@@ -960,9 +972,14 @@ function change(action) {
   if (kind === 'mastery' && mode === 'garage' && unlocked(career, crew[+key])) {
     masteryID = +key
     mode = 'mastery'
+    inspectGear(gear(masteryID))
+  }
+  if (kind === 'inspect' && mode === 'mastery' && /^[1-6]$/.test(key)) {
+    inspectGear(+key)
   }
   if (kind === 'dress' && mode === 'mastery' && +key === masteryID) {
     career.hiddenGear ^= 1 << masteryID
+    inspectGear(gear(masteryID))
     save()
   }
   if (kind === 'garage') {
@@ -1118,7 +1135,12 @@ layer.addEventListener('pointerdown', (e) => {
     pad.style.setProperty('--reach', steering.range + 'px')
     layer.setPointerCapture(e.pointerId)
     turnThumb(e)
-  } else if (!b && (mode === 'home' || mode === 'garage') && !e.target.closest('.build')) {
+  } else if (
+    !b &&
+    (mode === 'home' || mode === 'garage' || mode === 'mastery') &&
+    !e.target.closest('.build, .pit-sheet')
+  ) {
+    turnTo = null
     drag = { origin: e.clientX, start: angle, id: e.pointerId }
     layer.setPointerCapture(e.pointerId)
   }
@@ -1245,15 +1267,12 @@ function renderUI() {
     if (cloud?.alert) document.querySelector('.career')?.classList.add('sync-alert')
   }
   if (mode === 'mastery')
-    layer.innerHTML = ui.panel(
+    layer.innerHTML = masteryPage(
+      standing(testDrive ? 1650 : career.mastery[masteryID]),
+      masteryID,
       crew[masteryID].name,
-      masteryPage(
-        standing(testDrive ? 1650 : career.mastery[masteryID]),
-        masteryID,
-        crew[masteryID].species,
-        !((career.hiddenGear >> masteryID) & 1),
-      ) + ui.btn('garage', 'Garage', 'left', true),
-      'Driver mastery',
+      !((career.hiddenGear >> masteryID) & 1),
+      inspectLevel,
     )
   if (mode === 'garage') layer.innerHTML = ui.garage(settings, career, garageTab, preview, fresh, tryLook)
   if (mode === 'home' || mode === 'garage') {
@@ -1426,7 +1445,10 @@ function podiumGrid() {
       .filter(Boolean)
   return ranking
 }
+const animate = !test || query.has('live')
 function frame(now) {
+  // Replays return early after drawing. Keep the next tick independent of the active scene.
+  if (animate) requestAnimationFrame(frame)
   const dt = Math.min(0.25, (now - last) / 1000) || 0.016
   last = now
   const previousPad = gamepad
@@ -1486,11 +1508,20 @@ function frame(now) {
     ((inRace && mode !== 'paused') ||
       test ||
       dirty > 0 ||
-      ((mode === 'home' || mode === 'garage') &&
+      ((mode === 'home' || mode === 'garage' || mode === 'mastery') &&
         document.visibilityState === 'visible' &&
         now - lastMenuFrame > 32))
   ) {
     if (dirty > 0) dirty--
+    if (mode === 'mastery' && turnTo !== null) {
+      const diff = turnTo - angle
+      const arc = Math.atan2(Math.sin(diff), Math.cos(diff))
+      angle += arc * (1 - Math.exp(-10 * Math.min(0.09, (now - lastMenuFrame) / 1000)))
+      if (Math.abs(arc) < 0.002) {
+        angle = turnTo
+        turnTo = null
+      }
+    }
     if (!inRace) lastMenuFrame = now
     view.draw({
       mode,
@@ -1499,11 +1530,12 @@ function frame(now) {
       dt,
       angle,
       count,
-      preview,
+      preview: mode === 'mastery' ? masteryID : preview,
       concealed: mystery(career, preview),
       rear: mode === 'race' && count <= 0 && (inputs.has('KeyR') || gamepad?.view),
       lens: mode === 'spectate' ? watchCam : 0,
-      gear: gear(preview ?? settings.character),
+      gear: inRace ? 1 : mode === 'mastery' ? inspectLevel : gear(preview ?? settings.character),
+      prestige: inRace ? 1 : prestige(mode === 'mastery' ? masteryID : (preview ?? settings.character)),
       tryLook: mode === 'garage' ? tryLook : null,
       ranking: podiumGrid(),
       focusIndex,
@@ -1512,7 +1544,6 @@ function frame(now) {
       ghost: tape?.frame(sim) || null,
     })
   }
-  if (!test) requestAnimationFrame(frame)
 }
 function progress(percent, label) {
   el('load-percent').textContent = percent + '%'
@@ -1600,6 +1631,7 @@ async function boot() {
     window.qa = {
       view,
       start,
+      refresh: renderUI,
       render: (dt = 1 / 60) => frame(last + dt * 1000),
       get ramps() {
         return ramps

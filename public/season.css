@@ -359,3 +359,281 @@
 .hud #driftHud.sweet #driftBands i {
   --hue: #ffd938;
 }
+
+/* Live driver workshop */
+.pit {
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(90deg, #060c19f7 4%, #080f1fe6 34%, transparent 63%);
+  color: var(--cream);
+  --slant: polygon(6px 0, 100% 0, calc(100% - 6px) 100%, 0 100%);
+}
+.pit svg {
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2;
+  stroke-linejoin: round;
+  stroke-linecap: round;
+}
+.pit-back,
+.pit-sheet :is(h1, h2, button, strong, b) {
+  font:
+    italic 800 23px/1 Condensed,
+    sans-serif;
+  text-transform: uppercase;
+  margin: 0;
+}
+.pit-back {
+  position: absolute;
+  left: var(--edge);
+  top: max(12px, env(safe-area-inset-top));
+  display: flex;
+  gap: 10px;
+  align-items: center;
+  background: #080f21ec;
+  clip-path: var(--slant);
+  padding: 0 20px 0 14px;
+  height: 44px;
+  font-size: 20px;
+}
+.pit-back svg {
+  width: 19px;
+  color: var(--paint);
+}
+.pit-spin {
+  position: absolute;
+  bottom: var(--bottom);
+  right: 29%;
+  text-shadow: 0 1px 4px black;
+  font-size: 13px;
+  letter-spacing: 0.06em;
+  padding: 4px 11px;
+  background: #070d1abe;
+  clip-path: var(--slant);
+}
+.pit-sheet {
+  position: absolute;
+  left: var(--edge);
+  top: 51%;
+  transform: translateY(-50%);
+  width: min(430px, 39vw);
+  max-height: calc(100% - 154px);
+  overflow-y: auto;
+  scrollbar-width: none;
+  touch-action: pan-y;
+  --gap: clamp(10px, 2.1vh, 22px);
+  padding: 3px;
+}
+.pit-sheet :is(header, .roadmap, footer, .fitting) {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 7px;
+}
+.pit-sheet :is(header, .roadmap) {
+  align-items: flex-end;
+}
+.pit-sheet small {
+  display: block;
+  color: var(--paint);
+  text-transform: uppercase;
+  font-size: 12px;
+  letter-spacing: 0.12em;
+}
+.pit-sheet h1 {
+  font-size: clamp(38px, 7.1vh, 65px);
+  text-shadow: 2px 4px #070b17;
+}
+.pit-sheet header strong {
+  clip-path: var(--slant);
+  color: #0a1020;
+  background: var(--paint);
+  padding: 5px 16px;
+  margin-bottom: 4px;
+}
+.pit-sheet .pit-meter {
+  height: 7px;
+  background: #333f55;
+  transform: skewX(-18deg);
+  margin: 10px 1px 7px;
+}
+.pit-sheet .pit-meter i {
+  display: block;
+  height: 100%;
+  background: linear-gradient(90deg, var(--paint), #ffeba9);
+}
+.pit-sheet .roadmap b {
+  font-size: 17px;
+}
+.pit-sheet .roadmap span,
+.pit-sheet footer span {
+  color: #d2d9e4;
+  font-size: 14px;
+  line-height: 1.15;
+  display: block;
+}
+.pit-sheet nav {
+  display: grid;
+  grid-template-columns: repeat(6, 1fr);
+  gap: 4px;
+  transform: skewX(-6deg);
+  margin: var(--gap) 4px 0;
+}
+.pit-sheet nav button {
+  position: relative;
+  background: #243147;
+  box-shadow: inset 0 -3px var(--paint);
+  font-size: 14px;
+  padding: 8px 0 10px;
+}
+.pit-sheet nav svg {
+  display: block;
+  margin: 0 auto 4px;
+  width: clamp(23px, 3.6vh, 32px);
+  transform: skewX(6deg);
+}
+.pit-sheet nav .sealed {
+  color: #aab4c3;
+  background: #152032;
+  box-shadow: inset 0 -3px #45546a;
+}
+.pit-sheet nav [aria-pressed='true'] {
+  background: var(--cream);
+  color: #111a28;
+  box-shadow: inset 0 -5px var(--paint);
+  transform: translateY(-3px);
+}
+.pit-sheet .fitting {
+  margin: var(--gap) 0;
+}
+.pit-sheet h2 {
+  font-size: clamp(21px, 3vw, 30px);
+  margin-top: 4px;
+}
+.pit-sheet .fitting button {
+  background: var(--orange);
+  color: white;
+  clip-path: var(--slant);
+  font-size: 19px;
+  flex-shrink: 0;
+  padding: 13px 17px;
+  text-shadow: 0 1px 2px #75210080;
+}
+.pit-sheet footer {
+  border-top: 1px solid #495062;
+  padding: var(--gap) 0 0;
+}
+.pit-sheet footer b {
+  font-size: 19px;
+  display: block;
+  margin-bottom: 4px;
+}
+.pit-sheet footer strong {
+  color: #ffcb5b;
+  font-size: 25px;
+}
+@media (orientation: portrait) {
+  .pit {
+    background: linear-gradient(0deg, #060c19 27%, #080f1ff2 41%, transparent 61%);
+  }
+  .pit-spin {
+    top: max(20px, calc(env(safe-area-inset-top) + 9px));
+    right: var(--edge);
+    bottom: auto;
+  }
+  .pit-sheet {
+    top: auto;
+    bottom: max(15px, env(safe-area-inset-bottom));
+    left: 50%;
+    transform: translateX(-50%);
+    width: min(92%, 500px);
+    max-height: 51%;
+    --gap: clamp(10px, 1.85vh, 20px);
+  }
+  .pit-sheet h1 {
+    font-size: clamp(32px, 5.4vh, 53px);
+  }
+  .pit-sheet h2 {
+    font-size: clamp(21px, 6.5vw, 30px);
+  }
+}
+@media (max-height: 655px) {
+  .pit-sheet {
+    --gap: 9px;
+  }
+  .pit-sheet h1 {
+    font-size: 32px;
+  }
+  .pit-sheet small {
+    font-size: 10px;
+  }
+  .pit-sheet .pit-meter {
+    margin: 5px 1px;
+  }
+  .pit-sheet nav button {
+    padding: 4px 0 7px;
+  }
+  .pit-sheet .roadmap span,
+  .pit-sheet footer span {
+    font-size: 12px;
+  }
+  .pit-sheet .fitting button {
+    padding: 11px 14px;
+  }
+}
+@media (orientation: landscape) and (max-height: 525px) {
+  .pit-sheet {
+    max-height: calc(100% - 20px);
+    width: 46%;
+    left: max(12px, env(safe-area-inset-left));
+  }
+  .pit-back {
+    left: auto;
+    right: var(--edge);
+  }
+  .pit-spin {
+    bottom: 8px;
+    right: 21%;
+  }
+  .pit-sheet .fitting button {
+    font-size: 16px;
+  }
+}
+
+.mastery-ticket {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  background: linear-gradient(115deg, color-mix(in srgb, var(--inkline), #161d32 50%), #182134 75%);
+  border-left: 4px solid var(--inkline);
+  margin: 12px 0;
+  padding: 6px 13px;
+  clip-path: polygon(0 0, 100% 0, calc(100% - 9px) 100%, 0 100%);
+  text-transform: uppercase;
+}
+.mastery-ticket > :first-child {
+  width: 48px;
+  height: 48px;
+  flex-shrink: 0;
+}
+.mastery-ticket small {
+  font-size: 12px;
+  letter-spacing: 0.06em;
+  color: #ffdd89;
+}
+.mastery-ticket b {
+  display: block;
+  color: var(--cream);
+  font: italic 800 22px/1.1 Condensed;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .mastery-ticket {
+    animation: ticket-arrive 0.36s ease-out backwards;
+  }
+  @keyframes ticket-arrive {
+    from {
+      transform: translateX(-24px);
+      opacity: 0;
+    }
+  }
+}

@@ -1,3 +1,4 @@
+import { faceWeights, expressionShader } from './expressions.js'
 import * as T from 'three'
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
 import { sphere, rod, box, torus, place, surface, pi, V } from './parts.js'
@@ -7,12 +8,25 @@ import { sculpture as classic } from './classic.js'
 // so the sun and HDR reflections never turn the dark ovals into mirrors.
 export const finish = surface(0xffffff, 0.53, 0.012, { vertexColors: true })
 finish.userData.plush = true
-finish.customProgramCacheKey = () => 'tailwhip-satin-1'
+finish.customProgramCacheKey = () => 'tailwhip-satin-2'
+// One uniform per independent rig. Materials share a shader and immutable
+// meshes, so one driver's wink cannot leak onto a second driver of that type.
+export function facialMaterial(motion) {
+  const material = finish.clone()
+  material.onBeforeCompile = (s) => {
+    finish.onBeforeCompile(s)
+    s.uniforms.faceMotion.value = motion
+  }
+  material.customProgramCacheKey = finish.customProgramCacheKey
+  return material
+}
 finish.onBeforeCompile = (s) => {
+  s.uniforms.faceMotion = { value: new T.Vector3() }
   s.vertexShader = s.vertexShader
+    .replace('#include <morphtarget_vertex>', expressionShader)
     .replace(
       '#include <common>',
-      '#include <common>\nattribute float detail; varying float vDetail; varying vec2 vFace;',
+      '#include <common>\nattribute vec4 feature; uniform vec3 faceMotion; attribute float detail; varying float vDetail; varying vec2 vFace;',
     )
     .replace('#include <begin_vertex>', '#include <begin_vertex>\nvDetail=detail; vFace=uv;')
   s.fragmentShader = s.fragmentShader
@@ -194,6 +208,7 @@ export function sculpture(id, low = false, style = 0) {
         2,
       )
       m.userData.smile = y
+      m.userData.curve = { center: x, width, gap, depth, tilt, lift }
     }
     piece(false)
     if (gap > 0.049 && id !== 1) piece(true)
@@ -597,9 +612,10 @@ export function sculpture(id, low = false, style = 0) {
       for (const side of sides) {
         const eye = line(teal, 0.018, [x, 0.102, -0.386], [x + side * 0.065, 0.036, -0.387], 0.017, 10, 3)
         eye.userData.lid = { x, y: 0.059, s }
-        oval(teal, x + side * 0.065, 0.036, -0.387, 0.017, 0.017, 0.018, 0, 0, 0, 3)
+        oval(teal, x + side * 0.065, 0.036, -0.387, 0.017, 0.017, 0.018, 0, 0, 0, 3).userData.lid =
+          eye.userData.lid
       }
-      oval(teal, x, 0.102, -0.386, 0.018, 0.017, 0.018, 0, 0, 0, 3)
+      oval(teal, x, 0.102, -0.386, 0.018, 0.017, 0.018, 0, 0, 0, 3).userData.lid = { x, y: 0.059, s }
       line(0x151a2d, 0.164, [s * 0.34, 0.014, 0.012], [s * 0.441, 0.014, 0.012], 0.164, 22)
       line(ace ? trim : gold, 0.131, [s * 0.425, 0.014, 0.012], [s * 0.466, 0.014, 0.012], 0.131, 22)
       line(ink, 0.024, [s * 0.192, 0.243, 0.098], [s * 0.275, 0.438, 0.157])
@@ -613,7 +629,7 @@ export function sculpture(id, low = false, style = 0) {
       (u, v) => [(u - 0.5) * 0.127, -0.047 - 0.061 * v * Math.sin(u * pi) ** 0.58, -0.382],
       false,
       3,
-    )
+    ).userData.smile = -0.047
     for (let j = -2; j <= 2; j++)
       block(j === 2 && !ace ? ink : teal, j * 0.075, 0, 0.316, 0.048, 0.128, 0.018, 0.006, 3)
     if (ace)
@@ -640,7 +656,7 @@ export function sculpture(id, low = false, style = 0) {
     sweep(cap, [0.046, 0.222, -0.243], [-0.07, 0.475, -0.12], [-0.165, 0.559, 0.298], 0.107, 0.116, [1, 0, 0])
     sweep(blue, [0.084, 0.236, -0.277], [0.002, 0.47, -0.216], [-0.123, 0.57, 0.272], 0.073, 0.069, [1, 0, 0])
     eyes(0.155, 0.021, -0.344, 1.04, 1.36)
-    oval(0xef6312, 0, -0.137, -0.329, 0.114, 0.047, 0.128)
+    oval(0xef6312, 0, -0.137, -0.329, 0.114, 0.047, 0.128).userData.beak = true
     sweep(
       0xffb717,
       [0, -0.083, -0.29],
@@ -745,8 +761,9 @@ export function sculpture(id, low = false, style = 0) {
           joy[i] = dx * 0.068
         }
       } else if (smile !== undefined) {
-        joy[i] = x * 0.075
-        joy[i + 1] = 0.015 * Math.min(1, Math.abs(x) * 7) + 0.12 * (y - smile)
+        joy[i] = (x - (o.userData.curve?.center || 0)) * 0.075
+        joy[i + 1] =
+          0.021 * Math.min(1, Math.abs(x - (o.userData.curve?.center || 0)) * 8) + 0.15 * (y - smile)
         joy[i + 2] = -0.003
       }
       const h = Math.max(0, y - 0.31)
@@ -772,6 +789,7 @@ export function sculpture(id, low = false, style = 0) {
       colors[i + 1] = (tones ? tones[i + 1] : c.g) * value
       colors[i + 2] = (tones ? tones[i + 2] : c.b) * value
     }
+    faceWeights(geo, o.userData, blink, id)
     geo.setAttribute('color', new T.BufferAttribute(colors, 3))
     geo.setAttribute('detail', new T.BufferAttribute(new Uint8Array(n).fill(detail), 1))
     for (const [name, array] of [

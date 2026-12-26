@@ -90,47 +90,40 @@ export function masteryCard(m, name) {
     '</small></div>'
   )
 }
-export function masteryPage(m, id, driver, equipped) {
+// Outlined level badges remain readable on a phone, even before unlocking the item.
+const emblems = [
+  'M5 21V3m0 1 7-1 8 2v10l-8-2-7 1M12 3v10M5 9l7-1 8 2',
+  'M2 7l10 2 10-2-1 4-9 2-9-2zM7 12v5m10-5v5M5 18h14',
+  'M4 5q7 4 16 0v6q-8 4-16 0zM8 13l-4 7 6-1 3-6m0 2 3 5 4-2-4-5',
+  'M7 4h10v6a5 5 0 0 1-10 0zM7 6H3q0 6 4 6m10-6h4q0 6-4 6m-5 3v5m-4 0h8',
+  'M12 2l2.6 7.4L22 12l-7.4 2.6L12 22l-2.6-7.4L2 12l7.4-2.6zM5 2v4M3 4h4',
+  'M3 6l5 5 4-7 4 7 5-5-2 11H5zM6 20h12',
+]
+export function masteryPage(m, id, driver, equipped, inspect = m.level) {
   const [title, , , goal] = missions[id]
-  return (
-    '<div class="pilot-level" style="--driver:' +
-    colors[id] +
-    '"><div><b>' +
-    driver +
-    ' · LV ' +
-    m.level +
-    '</b><span>' +
-    m.xp +
-    ' / ' +
-    m.next +
-    '</span></div><i><em style="width:' +
-    m.percent +
-    '%"></em></i><small>' +
-    title +
-    ' · ' +
-    goal +
-    ' in one race for +65</small></div><ol class="ladder">' +
-    rewards(id)
-      .slice(1)
-      .map(
-        (s, i) =>
-          '<li class="' +
-          (m.level >= i + 2 ? 'earned-part' : '') +
-          '"><b>LV ' +
-          (i + 2) +
-          '</b><span>' +
-          s +
-          '</span><em>' +
-          (m.level >= i + 2 ? '✓' : steps[i + 1]) +
-          '</em></li>',
-      )
-      .join('') +
-    '</ol><p>Prestige ' +
-    m.prestige +
-    ' · Earn another rank every 750 mastery after level 6. All rewards are cosmetic.</p><button class="pass" data-action="dress-' +
-    id +
-    '">' +
-    (equipped ? 'Hide' : 'Show') +
-    ' mastery gear</button>'
-  )
+  const names = rewards(id)
+  const locked = inspect > m.level
+  const next = m.prestige ? 'Prestige ' + (m.prestige + 1) : names[m.level]
+  const badge = m.prestige ? 'Prestige ' + m.prestige : 'Level ' + m.level
+  const hint = locked
+    ? steps[inspect - 1] - m.xp + ' mastery to unlock'
+    : inspect === 1
+      ? 'Base look'
+      : inspect === 4
+        ? 'Win a race to celebrate'
+        : equipped
+          ? 'Equipped'
+          : 'Unlocked'
+  return `<div class="pit" style="--paint:${colors[id]}">
+ <button class="pit-back" data-action="garage"><svg viewBox="0 0 20 20"><path d="M12 3l-7 7 7 7M5 10h14"/></svg>Garage</button>
+ <span class="pit-spin">Drag to rotate</span>
+ <section class="pit-sheet">
+ <header><div><small>Driver mastery</small><h1>${driver}</h1></div><strong>${badge}</strong></header>
+ <div class="pit-meter"><i style="width:${m.percent}%"></i></div>
+ <div class="roadmap"><b>${m.xp} / ${m.next}</b><span>Next · ${next}</span></div>
+ <nav aria-label="Preview mastery rewards">${names.map((name, i) => `<button data-action="inspect-${i + 1}" aria-label="Level ${i + 1} · ${name}${i >= m.level ? ' locked' : ''}" aria-pressed="${inspect === i + 1}" class="${i >= m.level ? 'sealed' : ''}"><svg viewBox="0 0 24 24"><path d="${emblems[i]}"/></svg>LV ${i + 1}</button>`).join('')}</nav>
+ <div class="fitting" aria-live="polite"><div><small>${locked ? 'Preview · ' : ''}${hint}</small><h2>${names[inspect - 1]}</h2></div>
+ <button data-action="dress-${id}" aria-label="${equipped ? 'Hide' : 'Wear'} earned mastery gear">${equipped ? 'Hide' : 'Wear'} gear</button></div>
+ <footer><div><b>${title}</b><span>${goal} in one race</span></div><strong>+65</strong></footer>
+ </section></div>`
 }

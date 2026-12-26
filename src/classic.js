@@ -1,3 +1,4 @@
+import { faceWeights } from './expressions.js'
 import * as T from 'three'
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
 import { sphere, rod, box, torus, place, surface, pi } from './parts.js'
@@ -361,6 +362,7 @@ export function sculpture(id, low = false) {
       colors[j * 3 + 1] = tint.g * value
       colors[j * 3 + 2] = tint.b * value
     }
+    faceWeights(geo, o.userData, blink, id)
     geo.setAttribute('color', new T.BufferAttribute(colors, 3))
     geo.setAttribute('blinkPose', new T.BufferAttribute(blink, 3))
     geo.setAttribute('joyPose', new T.BufferAttribute(joy, 3))

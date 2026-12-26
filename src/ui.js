@@ -311,7 +311,7 @@ export function controls(s) {
     'How to play',
     steeringChoices(s) +
       bindings.map(([name, key]) => '<div class="row">' + name + '<kbd>' + key + '</kbd></div>').join('') +
-      '<p>Double boxes fill both slots. Use one to bring up the next. Hold an oil slick, mine or Tail guard behind you. Each driver also has a signature power.</p><p>Gamepad · RT accelerates, LT brakes, A drifts, B fires, X aims back and Y looks behind.</p><p>Carry a drift through a bend and release when the bar turns gold for a clean exit.</p><p>Time your revs for a boost off the line.</p><p>Aim Seeker, Zap, Frost or Ricochet behind you. Oil and mines drop behind automatically. Hold Tail guard to block and release to fire.</p><p>Crownshot hunts the leader. Use a shield or tap Drift just as the gold bar runs out to hop over the hit.</p><p>Look for yellow AIR signs beside the track. Tap drift while steering to hop sideways over traps. Hold Drift to slide. Steer into the turn to tighten your line or steer out to widen it. Release on blue, orange or violet for a boost. Tap drift again in the air to trick. Follow close behind a kart for a slipstream. Follow the green arrows to take a shortcut.</p><details><summary>All ' +
+      '<p>Double boxes fill both slots. Use one to bring up the next. Hold an oil slick, mine or Tail guard behind you. Each driver also has a signature power.</p><p>Gamepad · RT accelerates, LT brakes, A drifts, B fires, X aims back and Y looks behind.</p><p>Carry a drift through a bend and release when the bar turns gold for a clean exit. Link another clean exit in the opposite direction within 2.65 seconds for a longer boost.</p><p>Time your revs for a boost off the line.</p><p>Aim Seeker, Zap, Frost or Ricochet behind you. Oil and mines drop behind automatically. Hold Tail guard to block and release to fire.</p><p>Crownshot hunts the leader. Use a shield or tap Drift just as the gold bar runs out to hop over the hit.</p><p>Look for yellow AIR signs beside the track. Tap drift while steering to hop sideways over traps. Hold Drift to slide. Steer into the turn to tighten your line or steer out to widen it. Release on blue, orange or violet for a boost. Tap drift again in the air to trick. Follow close behind a kart for a slipstream. Follow the green arrows to take a shortcut.</p><details><summary>All ' +
       reel.length +
       ' power-ups</summary>' +
       reel
@@ -536,11 +536,12 @@ export function update(cars, ranking, sim, count, toast, until, job) {
     else if (c.air > 0.12 && !c.trick) message = touch ? 'Tap drift to trick' : 'Space to trick'
   }
   if (!large && c.confirm > 0 && !c.blocked) message = 'Direct hit!'
-  if (!large && c.exitPerfect > 0 && !c.blocked) message = 'Clean exit!'
+  if (!large && c.exitPerfect > 0 && !c.blocked && !c.incoming)
+    message = c.chain > 1 ? 'Switchback ×' + c.chain + '!' : 'Clean exit!'
   writeText($('msg'), message)
   const tier = $('driftHud')
   tier.classList.toggle('sweet', c.exitWindow > 0)
-  tier.hidden = large || !(c.drift || c.draft > 0.08 || c.guard || c.iced)
+  tier.hidden = large || !(c.drift || c.draft > 0.08 || c.guard || c.iced || c.chainTime > 0)
   if (!tier.hidden)
     writeText(
       $('driftName'),
@@ -556,7 +557,9 @@ export function update(cars, ranking, sim, count, toast, until, job) {
             ? c.exitWindow > 0
               ? 'Clean exit · Release'
               : ['Drift', 'Release · Boost', 'Release · Super', 'Release · Perfect'][c.tier]
-            : 'Slipstream ' + Math.round(c.draft * 100) + '%',
+            : c.chainTime > 0
+              ? (c.chain > 1 ? '×' + c.chain + ' · ' : '') + 'Link opposite drift'
+              : 'Slipstream ' + Math.round(c.draft * 100) + '%',
     )
   if (!tier.hidden) {
     const meter = $('driftBands')
@@ -569,8 +572,11 @@ export function update(cars, ranking, sim, count, toast, until, job) {
         meter.children[i].style.setProperty('--charge', k.toFixed(2))
       }
   }
-  tier.style.color = ['#fff', '#69e6ff', '#ffa12b', '#f697ff'][c.tier] || 'white'
-  $('timer').textContent = clock(sim)
+  tier.style.color =
+    c.exitWindow > 0 || (!c.drift && c.chainTime > 0 && !c.guard && !c.iced)
+      ? '#ffcf55'
+      : ['#fff', '#69e6ff', '#ffa12b', '#f697ff'][c.tier] || 'white'
+  writeText($('timer'), clock(sim))
   const position = $('place')
   const keyRank = place + c.lap * 10
   if (position._key !== keyRank) {
@@ -583,7 +589,12 @@ export function update(cars, ranking, sim, count, toast, until, job) {
   }
   writeText($('speed'), Math.round(c.v * 3.6))
   $('bar').classList.toggle('boost', c.boost > 0)
-  $('bar').firstChild.style.transform = 'scaleX(' + (c.v / 49).toFixed(2) + ')'
+  const bar = $('bar').firstChild,
+    velocity = Math.round((c.v / 49) * 100)
+  if (bar._v !== velocity) {
+    bar._v = velocity
+    bar.style.transform = 'scaleX(' + velocity / 100 + ')'
+  }
   $('tip').hidden = large || sim > 2.3 || touch
   const slot = $('nitro'),
     fire = document.querySelector('.fire')
@@ -1044,6 +1055,7 @@ export function results(cars, ranking, best, reward, saved, series) {
       <div class="timing"><strong>${clock(c.done)}</strong><small>${reward.ghostSaved ? (reward.next.testDrive ? 'Session ghost' : 'Ghost saved') : reward.pb ? 'Personal best' : 'Best ' + clock(best)}</small></div>
     </header>
     <div class="split">${c.times.map((t, i) => '<span>L' + (i + 1) + ' &nbsp;' + clock(t) + '</span>').join('')}</div>
+    ${reward.mastery?.prizes.length && !reward.next.testDrive ? `<div class="mastery-ticket" style="--inkline:${palette[reward.driver]}">${face(reward.driver)}<div><small>${crew[reward.driver].name} · Level ${reward.mastery.level} · Unlocked</small><b>${reward.mastery.prizes.join(' + ')}</b></div></div>` : ''}
     ${raceTickets(reward, !more)}
     ${series?.round === 4 && cups[series.id + 1] && !cupOpen(reward.next, series.id + 1) ? '<p class="cup-retry">Finish in the top 3 overall to unlock ' + cups[series.id + 1].name + '.</p>' : ''}
     ${winnings(reward, saved)}

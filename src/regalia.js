@@ -1,53 +1,266 @@
 import * as T from 'three'
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
 import { colors } from './mastery.js'
-import { box, surface, combine, torus, sphere } from './parts.js'
+import { box, place, surface, torus, sphere } from './parts.js'
 
 const kit = new Map()
-const gold = surface(0xffc441, 0.24, 0.68, { emissive: 0xff9200, emissiveIntensity: 0.33 })
-const ink = surface(0x17203c, 0.28, 0.4)
+const gold = surface(0xffbf27)
+const ivory = surface(0xfff2cf)
+const ink = surface(0x16203b)
+const contrasts = [
+  0xffd348, 0x1148a4, 0x302448, 0xfb4033, 0x00775a, 0x22bcff, 0x843ee4, 0x2960ff, 0x2e1644, 0xe44914,
+]
+const coat = surface(0xffffff, 0.31, 0.32, { vertexColors: true })
+const cloth = surface(0xffffff, 0.62, 0.05, { vertexColors: true })
+const alloy = surface(0xffffff, 0.23, 0.59, {
+  vertexColors: true,
+  emissive: 0x461e03,
+  emissiveIntensity: 0.32,
+})
+// A single mesh per joint. All drivers and podium figures reuse the same buffers.
+function bake(group, finish) {
+  const parts = group.children.map((mesh) => {
+    mesh.updateMatrix()
+    const g = mesh.geometry.index ? mesh.geometry.toNonIndexed() : mesh.geometry
+    g.applyMatrix4(mesh.matrix)
+    g.deleteAttribute('uv')
+    const color = new T.Float32BufferAttribute(new Float32Array(3 * g.attributes.position.count), 3)
+    const c = mesh.material.color
+    for (let i = 0; i < color.count; i++) color.setXYZ(i, c.r, c.g, c.b)
+    return g.setAttribute('color', color)
+  })
+  const obj = new T.Mesh(mergeGeometries(parts), finish)
+  obj.castShadow = obj.receiveShadow = true
+  return obj
+}
+// Profiles seen from the side, in centimeters relative to the foil.
+const fins = [
+  [
+    [-22, -8],
+    [-15, 6],
+    [18, 22],
+    [11, 8],
+    [21, 10],
+    [13, -6],
+  ],
+  [
+    [-23, -7],
+    [-15, 5],
+    [4, 20],
+    [16, 23],
+    [11, 13],
+    [10, 6],
+    [16, -5],
+  ],
+  [
+    [-18, 0],
+    [-10, 12],
+    [10, 12],
+    [18, 0],
+    [10, -10],
+    [-10, -10],
+  ],
+  [
+    [-21, -9],
+    [-14, 10],
+    [-6, 6],
+    [3, 26],
+    [8, 9],
+    [21, 17],
+    [15, -6],
+  ],
+  [
+    [-20, -4],
+    [-16, 7],
+    [-7, 12],
+    [2, 11],
+    [5, 6],
+    [10, 11],
+    [17, 9],
+    [20, 1],
+    [15, -7],
+  ],
+  [
+    [-20, -6],
+    [-12, 6],
+    [9, 20],
+    [15, 18],
+    [17, 14],
+    [4, 4],
+    [21, 6],
+    [18, 0],
+    [9, -5],
+  ],
+  [
+    [-19, -7],
+    [-17, 7],
+    [-12, 17],
+    [-7, 14],
+    [-6, 5],
+    [1, 8],
+    [6, 23],
+    [12, 18],
+    [9, 6],
+    [19, 11],
+    [16, -7],
+  ],
+  [
+    [-20, -7],
+    [-20, 6],
+    [-12, 14],
+    [11, 14],
+    [17, 7],
+    [17, -7],
+    [11, -11],
+    [-16, -11],
+  ],
+  [
+    [-22, -7],
+    [-17, 4],
+    [19, 23],
+    [9, 9],
+    [21, 13],
+    [10, 2],
+    [20, 4],
+    [13, -6],
+  ],
+  [
+    [-20, -7],
+    [-16, 10],
+    [-9, 7],
+    [-6, 20],
+    [1, 11],
+    [12, 23],
+    [12, 9],
+    [21, 12],
+    [18, -5],
+  ],
+]
+function plate(root, mat, points, x, y, z, depth = 0.03) {
+  const outline = new T.Shape(points.map(([u, v]) => new T.Vector2(-u / 100, v / 100)))
+  const g = new T.ExtrudeGeometry(outline, { depth, bevelEnabled: false })
+  place(root, g, mat, x - depth * 0.5, y, z, 0, Math.PI / 2)
+}
 function shape(id) {
   if (kit.has(id)) return kit.get(id)
-  const color = surface(colors[id], 0.23, 0.36, { emissive: colors[id], emissiveIntensity: 0.19 })
+  const color = surface(colors[id]),
+    accent = surface(contrasts[id])
   const wing = new T.Group(),
     scarf = new T.Group(),
-    crown = new T.Group()
-  // A cantilevered upper plane and swept tips, sized for each silhouette.
-  const spread = [0.82, 0.91, 0.78, 0.86, 0.76, 0.9, 0.8, 0.83, 0.92, 0.88][id]
-  const rake = [0.32, 0.11, 0.06, 0.44, -0.12, 0.21, 0.15, 0, 0.36, 0.26][id]
-  for (const side of [-1, 1]) {
-    box(wing, ink, side * 0.314, 0.756, 0.94, 0.05, 0.31, 0.083, 0.012, 0.26)
+    crown = new T.Group(),
+    tails = new T.Group()
+  const spread = [0.88, 0.94, 0.83, 0.92, 0.84, 0.89, 0.85, 0.87, 0.94, 0.9][id]
+  const rake = [0.07, 0.04, 0, 0.11, 0.03, 0.08, 0.06, 0, 0.1, 0.06][id]
+  for (const s of [-1, 1]) {
+    box(wing, ink, s * 0.41, 0.88, 1.007, 0.044, 0.28, 0.1, 0, 0.14)
+    box(
+      wing,
+      accent,
+      s * spread * 0.5,
+      1.018,
+      0.993,
+      spread + 0.025,
+      0.061,
+      0.238,
+      0,
+      -0.11,
+      -s * rake,
+      s * 0.043,
+    )
     box(
       wing,
       color,
-      side * spread * 0.495,
-      0.878,
-      0.983,
-      spread + 0.05,
-      0.054,
-      0.195,
-      0.021,
-      -0.13,
-      -side * rake * 0.33,
-      side * 0.055,
+      s * spread * 0.5,
+      1.037,
+      1.037,
+      spread + 0.03,
+      0.066,
+      0.191,
+      0,
+      -0.11,
+      -s * rake,
+      s * 0.043,
     )
-    box(wing, ink, side * spread, 0.956, 1, 0.043, 0.196, 0.249, 0.018, -0.24, 0, -side * rake)
-    box(wing, gold, side * spread, 0.997, 1, 0.053, 0.034, 0.23, 0.013, -0.24, 0, -side * rake)
+    for (let j = 0; j < 3; j++)
+      box(
+        wing,
+        j === 0 ? gold : ivory,
+        s * (spread - 0.11 - j * 0.077),
+        1.063 - j * 0.003,
+        1.045 + rake * 0.58,
+        0.038,
+        0.08,
+        0.196,
+        0,
+        -0.11,
+        -s * rake + 0.17 * s,
+        s * 0.043,
+      )
+    const tip = spread * s
+    plate(wing, ink, fins[id], tip, 1.061, 1 + rake, 0.048)
+    plate(
+      wing,
+      color,
+      fins[id].map(([u, v]) => [u * 0.89, v * 0.83]),
+      tip + s * 0.025,
+      1.065,
+      1 + rake,
+      0.024,
+    )
+    plate(
+      wing,
+      gold,
+      [
+        [-13, -2],
+        [9, 5],
+        [6, 0],
+        [-13, -4],
+      ],
+      tip + s * 0.039,
+      1.066,
+      1 + rake,
+      0.01,
+    )
   }
-  torus(scarf, color, 0, 0, 0, 0.288, 0.066, 0, Math.PI / 2, 20)
-  torus(scarf, gold, 0, 0.038, 0, 0.293, 0.024, 0, Math.PI / 2, 20)
-  for (const s of [-1, 1]) {
-    box(scarf, color, s * 0.17, -0.051, 0.374, 0.142, 0.04, 0.4, 0.008, 0.24, 0.38 * s)
-    box(scarf, gold, s * 0.218, -0.082, 0.5, 0.147, 0.047, 0.039, 0.008, 0.24, 0.38 * s)
+  torus(scarf, accent, 0, 0, 0, 0.308, 0.079, 0, Math.PI / 2, 18)
+  torus(scarf, ivory, 0, -0.023, 0, 0.377, 0.014, 0, Math.PI / 2, 18)
+  sphere(scarf, accent, -0.294, 0, 0.157, 0.13, 0.106, 0.123, 9)
+  for (let j = 0; j < 2; j++) {
+    const factor = j ? -0.56 : -0.79
+    for (let i = 0; i < 6; i++) {
+      const u = (i + 0.5) / 6,
+        l = j ? 0.48 : 0.7
+      box(
+        tails,
+        i === 4 ? ivory : i === 5 ? color : accent,
+        Math.sin(factor) * l * u,
+        Math.sin(u * 5 + j) * 0.035 + 0.08 * u,
+        Math.cos(factor) * l * u,
+        0.145 - j * 0.023,
+        0.032,
+        l / 6 + 0.007,
+        0,
+        -0.14 - 0.2 * Math.cos(u * 5 + j),
+        factor,
+        0.18,
+      )
+    }
   }
-  torus(crown, gold, 0, 0, 0, 0.16, 0.032, 0, Math.PI / 2, 18)
-  for (let j = 0; j < 6; j++) {
-    const a = (j * Math.PI) / 3
-    const spike = new T.Mesh(new T.ConeGeometry(0.082, 0.16, 5), gold)
-    spike.position.set(0.156 * Math.cos(a), 0.077, 0.156 * Math.sin(a))
-    crown.add(spike)
-    sphere(crown, color, spike.position.x, 0.147, spike.position.z, 0.032, 0.033, 0.032, 6)
+  torus(crown, gold, 0, 0, 0, 0.161, 0.034, 0, Math.PI / 2, 16)
+  torus(crown, ink, 0, 0.037, 0, 0.161, 0.018, 0, Math.PI / 2, 16)
+  const points = [7, 5, 6, 7, 5, 6, 6, 4, 5, 8][id]
+  for (let j = 0; j < points; j++) {
+    const a = (j * 2 * Math.PI) / points
+    const h = j === 0 ? 0.201 : 0.159
+    const x = 0.156 * Math.sin(a),
+      z = -0.156 * Math.cos(a)
+    const spike = place(crown, new T.ConeGeometry(0.101, h, 5), gold, x, h * 0.5, z)
+    spike.rotation.x = -0.19 * Math.cos(a)
+    spike.rotation.z = -0.19 * Math.sin(a)
+    sphere(crown, j === 0 ? ivory : color, x * 1.09, h - 0.004, z * 1.09, 0.029, 0.031, 0.029, 6)
   }
-  const forms = [combine(wing), combine(scarf), combine(crown)]
+  sphere(crown, color, 0, 0.081, -0.212, 0.049, 0.053, 0.028, 8)
+  const forms = [bake(wing, coat), bake(scarf, cloth), bake(crown, alloy), bake(tails, cloth)]
   kit.set(id, forms)
   return forms
 }
@@ -56,10 +269,14 @@ function add(group, id, index) {
   group.add(mesh)
   return mesh
 }
-export function kartGear(group, id, level, t) {
+function prism(mat, phase) {
+  mat.emissive.setHSL(phase % 1, 0.94, 0.24)
+  mat.color.setHSL((phase + 0.045) % 1, 0.96, 0.49)
+}
+export function kartGear(group, id, level, t, rank = 1) {
   const data = group.userData
   if (data.wing && data.wingId !== id) {
-    data.body.remove(data.wing)
+    data.wing.removeFromParent()
     data.wing = null
   }
   if (level >= 2 && !data.wing) {
@@ -67,34 +284,52 @@ export function kartGear(group, id, level, t) {
     data.wingId = id
   }
   if (data.wing) data.wing.visible = level >= 2
-  if (level >= 5 && data.hub) {
-    data.hub.emissive.setHSL((id * 0.137 + t * 0.145) % 1, 0.93, 0.31)
-    data.hub.color.setHSL((id * 0.137 + t * 0.145 + 0.09) % 1, 0.82, 0.57)
+  // Customize resets wheel and stripe paint every draw. Clear any old luminous finish too.
+  if (data.stripe && data.prism && level < 5) data.stripe.emissive.set(0)
+  data.prism = level >= 5
+  if (data.prism) {
+    const phase = id * 0.137 + t * 0.144 + (level === 6 ? (rank - 1) * 0.107 : 0)
+    if (data.hub) prism(data.hub, phase)
+    if (data.stripe) prism(data.stripe, phase + 0.18)
   }
 }
-export function driverGear(group, id, level, t) {
+export function driverGear(group, id, level, t, rank = 1) {
   const data = group.userData
   if (data.trimId !== id) {
-    if (data.scarf) group.remove(data.scarf)
-    if (data.coronet) group.remove(data.coronet)
+    data.scarf?.removeFromParent()
+    data.tails?.removeFromParent()
+    data.coronet?.removeFromParent()
     data.trimId = id
-    data.scarf = data.coronet = null
+    data.scarf = data.tails = data.coronet = null
   }
-  if (level >= 3 && !data.scarf) data.scarf = add(group, id, 1)
+  if (level >= 3 && !data.scarf) {
+    data.scarf = add(group, id, 1)
+    data.tails = add(group, id, 3)
+  }
   if (level >= 6 && !data.coronet) data.coronet = add(group, id, 2)
   if (data.scarf) {
-    data.scarf.visible = level >= 3
+    data.tails.visible = data.scarf.visible = level >= 3
     data.scarf.position.copy(data.band.position)
-    data.scarf.position.y -= 0.031
-    data.scarf.rotation.x = 0.12 * Math.sin(9 * t)
+    data.scarf.position.y -= 0.11
+    data.scarf.rotation.x = 0.043 * Math.sin(8 * t)
+    data.tails.position.copy(data.scarf.position)
+    data.tails.position.x -= 0.31
+    data.tails.position.z += 0.174
+    data.tails.rotation.set(
+      -0.17 + 0.16 * Math.sin(9 * t + id),
+      0.108 * Math.sin(7 * t),
+      -0.09 + 0.11 * Math.sin(11 * t + id),
+    )
   }
   if (data.coronet) {
     data.coronet.visible = level >= 6
-    const [x, y, z] = [0, [0.53, 0.62, 0.45, 0.54, 0.57, 0.56, 0.51, 0.48, 0.46, 0.57][id], -0.074]
+    const y = [0.476, 0.569, 0.436, 0.492, 0.535, 0.483, 0.453, 0.459, 0.432, 0.523][id]
     data.coronet.position
-      .set(x, y + 0.014 * Math.sin(t * 3), z)
+      .set(0, y + 0.012 * Math.sin(t * 3), -0.075)
       .applyQuaternion(data.head.quaternion)
       .add(data.head.position)
     data.coronet.quaternion.copy(data.head.quaternion)
+    data.coronet.rotateZ(-0.11)
+    data.coronet.scale.setScalar(1 + 0.048 * Math.min(5, Math.max(0, rank - 1)))
   }
 }

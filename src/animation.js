@@ -1,7 +1,8 @@
 import { driverGear } from './regalia.js'
 import * as T from 'three'
 import { teamPatch, shoulderPatches } from './patches.js'
-import { sculpture, finish } from './characters.js'
+import { sculpture, facialMaterial } from './characters.js'
+import { routine } from './expressions.js'
 import { V, pi, sphere, rod, torus, box, place, combine, surface, lettering, canvas } from './parts.js'
 import { clamp, ease, road, mod } from './sim.js'
 
@@ -19,6 +20,8 @@ const gloves = surface(0x131825, 0.51, 0.15),
 const ink = 0x191c29
 const skins = new Map()
 const rigLibrary = new Map()
+const winkDrivers = [0, 2, 5, 6]
+const glideDrivers = [2, 3, 6, 8]
 const waveKeys = [0, 1, 2, 3, 4, 6, 7, 5, 8, 9]
 function headGeometry(id, low, look = 0) {
   const key = look * 10 + id
@@ -190,7 +193,8 @@ export function pilot(low = false, standing = false) {
   const g = new T.Group()
   const fabric = surface(0xffffff, 0.58, 0.03),
     trim = surface(ink, 0.36, 0.18)
-  const head = place(g, headGeometry(0, low), finish)
+  const faceMotion = V()
+  const head = place(g, headGeometry(0, low), facialMaterial(faceMotion))
   const jacket = new T.Group()
   jacket.position.set(0, 0.4, 0.02)
   sphere(jacket, fabric, 0, 0.282, 0.057, 0.307, 0.325, 0.246, low ? 12 : 24)
@@ -248,6 +252,8 @@ export function pilot(low = false, standing = false) {
     g.add(fingers)
   }
   g.userData = {
+    faceMotion,
+    dance: { left: V(), right: V() },
     fingers,
     knuckles,
     patch: low ? null : shoulderPatches(g),
@@ -344,20 +350,32 @@ export function animatePilot(
   concealed = false,
 ) {
   const m = g.userData
-  if (m.species !== id || m.menu !== menu) {
+  if (m.species !== id || m.menu !== menu || time < m.poseTime || m.stand !== stand) {
     m.lastUse = car.stats?.uses || 0
     m.lastPlace = place
     m.lastPerfect = car.stats?.perfect || 0
     m.nod = m.deflect = m.lean = m.throwPose = m.joy = 0
     m.menu = menu
+    m.stand = stand
+    m.shock = m.recoil = m.pass = m.surprise = m.caught = m.cheer = m.cue = m.rival = m.gaze = 0
+    m.faceMotion.set(0, 0, 0)
   }
+  m.poseTime = time
   dress(g, id, outfit, look)
   const { arms, head, jacket, band, attachments } = m
   const podium = stand >= 0
+  const { dance, faceMotion } = m
+  routine(dance, id, time, stand === 0 && car.gear >= 4)
+  const racing = !menu && !podium
+  const wave = waveKeys[id],
+    side = wave % 2 ? 1 : -1
   const speed = clamp((car.v || 0) / 40, 0, 1)
   const steering = podium || menu ? 0 : car.steer || 0
-  const trick = podium || !car.trick ? 0 : Math.sin(pi * car.trick)
-  const kick = podium || menu ? 0 : car.stun > 0 ? 1 : clamp((car.hit || 0) * 3, 0, 0.71)
+  const trick = !racing || !car.trick ? 0 : Math.sin(pi * car.trick) ** 2
+  const impact = !racing ? 0 : car.stun > 0 ? 1 : clamp((car.hit || 0) * 3, 0, 0.71)
+  const kick = (m.recoil = ease(m.recoil, impact, impact > m.recoil ? 32 : 11, dt))
+  const flight = racing ? clamp((car.air || 0) * 1.16, 0, 1) * (1 - kick) : 0
+  const glance = racing ? car.glance || 0 : 0
   const phase = time * (2.78 + 0.061 * id) + id * 1.831
   const pulse = Math.sin(phase)
   const tick = Math.sin(phase * 2.62)
@@ -366,14 +384,33 @@ export function animatePilot(
   const blink = blinkCycle > 2.23 && blinkCycle < 2.41 ? Math.sin(((blinkCycle - 2.23) * pi) / 0.18) ** 2 : 0
   const boost = podium ? 0 : car.boost > 0 ? 0.92 : 0
   const h = avatarHeights[id]
-  if (!menu && !podium && place > m.lastPlace && m.lastPlace > 0 && speed > 0.3) m.surprise = 0.58
-  m.surprise = Math.max(0, (m.surprise || 0) - dt)
-  const surprise = Math.sin((Math.PI * m.surprise) / 0.58)
-  const use = car.stats?.uses || 0
-  const perfect = car.stats?.perfect || 0
-  if (!menu && !podium && (use > m.lastUse || (place && place < m.lastPlace) || perfect > m.lastPerfect))
-    m.throwPose = 0.73
-  if (kick) m.throwPose = 0
+  // Remember which side the approaching kart was on. Glance persists
+  // past the instant the rival leaves the rear quarter.
+  if (Math.abs(glance) > 0.14) {
+    m.rival = Math.sign(glance)
+    m.rivalAt = time
+  } else if (time - m.rivalAt > 0.45) m.rival = 0
+  const use = car.stats?.uses || 0,
+    perfect = car.stats?.perfect || 0
+  if (racing && place && m.lastPlace && speed > 0.3 && !impact && m.cue <= 0) {
+    if (place > m.lastPlace) {
+      m.surprise = 0.81
+      m.cue = 0.47
+      m.caught = m.rival || side
+    }
+    if (place < m.lastPlace) {
+      m.pass = 0.79
+      m.cue = 0.47
+    }
+  }
+  if (racing && (use > m.lastUse || perfect > m.lastPerfect)) m.throwPose = 0.73
+  if (impact) m.surprise = m.throwPose = m.pass = 0
+  const surprise = (m.shock = ease(m.shock || 0, m.surprise > 0.28 ? 1 : 0, m.surprise > 0.28 ? 13 : 9, dt))
+  const pass = (m.cheer = ease(m.cheer, m.pass > 0.24 ? 1 : 0, 12, dt))
+  m.surprise = Math.max(0, m.surprise - dt)
+  m.pass = Math.max(0, m.pass - dt)
+  m.cue = Math.max(0, m.cue - dt)
+  const punch = pass * (0.77 + 0.23 * Math.sin(m.pass * 12))
   m.lastPerfect = perfect
   m.lastPlace = place
   m.lastUse = use
@@ -387,32 +424,60 @@ export function animatePilot(
     const v = clamp(t, 0, 1)
     return v * v * (3 - 2 * v)
   }
-  const greet = hello > 0 && hello < 1.46 ? ramp(hello / 0.3) * ramp((1.46 - hello) / 0.36) : 0
+  const greet =
+    !dance.weight && hello > 0 && hello < 1.46 ? ramp(hello / 0.3) * ramp((1.46 - hello) / 0.36) : 0
   const sweep = Math.sin((hello - 0.22) * (12.2 + (id % 3) * 0.86))
   if (m.fingers) m.fingers.visible = false
-  m.joy = ease(m.joy, podium ? 0.96 : surprise > 0.1 ? 0 : Math.max(greet, gesture, trick, boost), 9, dt)
+  m.joy = ease(
+    m.joy,
+    podium
+      ? 0.96
+      : surprise > 0.1
+        ? 0
+        : Math.max(greet, gesture, pass, trick, flight * 0.6, boost) * (1 - kick),
+    9,
+    dt,
+  )
   m.deflect = ease(m.deflect, Math.min(1, boost * 0.48 + speed * 0.32 + kick * 0.9 + trick * 0.42), 12, dt)
-  m.nod = ease(m.nod, kick * 0.27 - 0.088 * boost, 16, dt)
-  const lean = podium ? 0.035 * tick : m.lean
-  const nod = bob + (h - 1) * 0.61
-  head.position.set(lean, 1.209 + nod - kick * 0.05, 0.042 + 0.057 * boost)
-  const wave = waveKeys[id],
-    side = wave % 2 ? 1 : -1
+  m.nod = ease(m.nod, -kick * 0.31 - 0.088 * boost + flight * 0.11 + pass * 0.075, 16, dt)
+  const lean = podium
+    ? 0.035 * tick
+    : m.lean + side * (pass * 0.059 + trick * 0.068 + kick * 0.051) - m.caught * surprise * 0.07
+  const nod = bob + (h - 1) * 0.61 + flight * 0.046 + surprise * 0.041 + pass * 0.03 - kick * 0.062
+  head.position.set(lean, 1.209 + nod, 0.042 + 0.057 * boost - kick * 0.054)
   const gaze = podium
     ? 0.19 * Math.sin(phase * 0.63) + (stand === 1 ? -0.18 : stand === 2 ? 0.18 : 0)
     : menu
       ? 0.423 + 0.094 * Math.sin(phase * 0.55) + greet * 0.18
-      : -steering * 0.469 + side * gesture * 0.57 + (car.glance || 0) * 1.01 + surprise * 0.37 * side
+      : clamp(
+          -steering * 0.45 +
+            side * (gesture * 0.5 + pass * 0.87 + trick * 0.47) +
+            glance * 0.96 +
+            surprise * 0.84 * m.caught,
+          -1.21,
+          1.21,
+        )
+  const tracking = (m.gaze = ease(m.gaze, gaze, 14, dt))
   head.rotation.set(
     (menu ? -0.041 : 0) + m.nod + 0.023 * pulse + 0.051 * trick + (podium ? 0.043 * tick : 0),
-    gaze,
+    (racing ? tracking : gaze) + dance.turn * 0.52,
     -lean * 0.75 +
       greet * (0.095 + 0.035 * sweep) +
       (menu ? -0.056 : 0.013) * pulse +
       (podium ? 0.053 * tick : 0),
     'YXZ',
   )
-  head.morphTargetInfluences[0] = Math.max(blink, kick * 0.79, surprise * 0.65)
+  const eyes = Math.max(blink * (1 - surprise), kick)
+  head.morphTargetInfluences[0] = eyes
+  // The eyes lead a head turn. Blinks and winks share a lid budget.
+  const wink =
+    menu && winkDrivers.includes(id)
+      ? side * ramp((hello - 0.42) / 0.09) * ramp((0.72 - hello) / 0.12)
+      : dance.wink
+  const focus = racing ? -gaze : menu ? 0.42 * Math.sin(phase * 0.74) + 0.38 * greet : -gaze - dance.turn
+  faceMotion.x = ease(faceMotion.x, clamp(focus, -1, 1), 20, dt)
+  faceMotion.y = clamp(surprise + 0.43 * kick + 0.2 * flight, 0, 1) * (1 - eyes * 0.8)
+  faceMotion.z = wink * (1 - eyes) || 0
   head.morphTargetInfluences[1] = m.joy
   head.morphTargetInfluences[2] =
     m.deflect +
@@ -420,9 +485,11 @@ export function animatePilot(
     0.091 * tick +
     0.051 * Math.sin(phase * 4.12) +
     (podium ? 0.26 * pulse : 0)
-  head.rotation.x -= surprise * 0.18
+  head.rotation.x += surprise * 0.2 + dance.tilt
+  head.rotation.z += 0.13 * trick * side - 0.13 * surprise * m.caught + 0.18 * kick * side
   jacket.rotation.z = -lean * 1.35
-  jacket.position.y = 0.4 + bob * 0.6
+  jacket.rotation.y = racing ? tracking * 0.19 : 0
+  jacket.position.y = 0.4 + (nod - (h - 1) * 0.61) * 0.6
   band.position.set(lean * 0.7, 0.917 + nod, 0.049)
   band.rotation.x = pi / 2 - 0.071 * boost
   if (m.patch) {
@@ -443,8 +510,8 @@ export function animatePilot(
   if (m.helmet) m.helmet.visible = concealed
   attachments.position.set((id === 0 || id === 9 ? 0.191 : 0) - lean * 0.31, 0.757 + nod * 0.48, 0.368)
   attachments.rotation.set(
-    0.087 * pulse - 0.12 * speed - 0.22 * boost,
-    0.16 * tick - lean * 2 + (id === 2 || id === 3 ? 0.18 * Math.sin(phase * 4) : 0),
+    0.087 * pulse - 0.12 * speed - 0.22 * boost + kick * 0.31 - trick * 0.32,
+    0.16 * tick - lean * 2 + 0.32 * pass * tick + (id === 2 || id === 3 ? 0.18 * Math.sin(phase * 4) : 0),
     id === 0 || id === 9 ? -0.99 + 0.27 * pulse : 0.147 * tick,
   )
   for (const limb of arms) {
@@ -500,20 +567,24 @@ export function animatePilot(
         z = -0.141
       }
     } else {
-      if (s === side) raise = Math.max(raise, gesture)
-      x += (s * 0.687 - x) * raise
-      y += (1.21 - y) * raise
-      z += (-0.131 - z) * raise
+      if (s === side) raise = Math.max(raise, gesture, punch)
+      const spread = glideDrivers.includes(id)
+      const flair = trick * (spread ? 0.25 + 0.12 * tick : side === s ? 0.08 : -0.19)
+      x += (s * (0.646 + (spread ? 0.116 * trick : 0)) - x) * raise
+      y += (1.216 - flair - y) * raise
+      z += (-0.179 + 0.13 * trick - z) * raise
+      // A hard hit flings both gloves out before they return to the wheel.
+      const brace = kick * (car.reaction === 9 ? 0.18 : 0.65)
+      x += (s * 0.513 - x) * brace
+      y += (1.017 - y) * brace
+      z += (-0.261 - z) * brace
     }
-    if (podium && stand === 0 && car.gear >= 4) {
-      const beat = mod(time - 1.64, 5.9)
-      const wave = ramp(beat / 0.28) * ramp((1.62 - beat) / 0.36)
-      // Earned celebration. A crossed-arm wind-up opens into a two-arm salute.
-      const clap = ramp((beat - 0.28) / 0.33)
-      x += wave * (s * (0.08 + 0.56 * clap) - x)
-      y += wave * (0.88 + 0.55 * clap + 0.085 * Math.sin(beat * 13 + s * id) - y)
-      z += wave * (-0.45 + clap * 0.27 - z)
-      raise += wave * (1 - raise)
+    if (dance.weight) {
+      const target = s < 0 ? dance.left : dance.right
+      x += (target.x - x) * dance.weight
+      y += (target.y - y) * dance.weight
+      z += (target.z - z) * dance.weight
+      raise += (clamp((target.y - 0.48) / 0.71, 0, 1) - raise) * dance.weight
     }
     if (greet > 0 && s === (menu ? 1 : side)) {
       raise += (1 - raise) * greet
@@ -616,14 +687,16 @@ export function podiumScene(scene) {
       step.visible = figure.visible = contact.visible = !!car
       if (!car) continue
       const id = car.character ?? 0
+      animatePilot(figure, car, id, car.outfit || 0, seconds, dt, false, i)
+      const dance = figure.userData.dance
       const launch = i === 0 ? Math.max(0, seconds - 0.3) : 1.4
       const up = clamp((launch - 0.18) / (0.63 + i * 0.043), 0, 1)
       const compress = launch < 0.18 ? Math.sin((pi * launch) / 0.18) : 0
-      const h = 4 * up * (1 - up) * (i === 0 ? 0.32 : 0) * (id === 4 ? 1.39 : 1)
+      const h = dance.step + 4 * up * (1 - up) * (i === 0 ? 0.32 : 0) * (id === 4 ? 1.39 : 1)
       contact.scale.set(1 + h * 0.5, 0.64 + h * 0.4, 1)
       contact.material.opacity = 0.48 - h * 0.96
       const landing = clamp((launch - 0.81 - i * 0.043) / 0.215, 0, 1)
-      const squash = compress + 0.81 * Math.sin(pi * landing) ** 2
+      const squash = dance.duck * 10 + compress + 0.81 * Math.sin(pi * landing) ** 2
       figure.scale.set(1 + 0.024 * squash, 1 - 0.063 * squash, 1 + 0.024 * squash)
       for (let j = 0; j < 2; j++) {
         const leg = figure.userData.boots[j],
@@ -632,14 +705,15 @@ export function podiumScene(scene) {
         leg.rotation.z = side * h * 0.231
         leg.position.set(side * h * 0.062, h * 0.19, h * 0.15)
       }
-      figure.position.set(x + 0.041 * Math.sin(seconds * 3 + i), y + h, 0.06)
+      // Pivot on the low boot during a bank, instead of clipping the podium.
+      const heel = Math.abs(Math.sin(dance.bank)) * 0.25
+      figure.position.set(x + 0.041 * Math.sin(seconds * 3 + i), y + h + heel, 0.06)
       figure.rotation.set(
         0.021 * Math.sin(seconds * 4 + i),
-        i === 0 ? 0.19 * Math.sin(seconds * 2) : Math.sign(x) * 0.14,
-        h * 0.22 * Math.sin(5 * seconds + i),
+        i === 0 ? dance.turn + 0.19 * Math.sin(seconds * 2) : Math.sign(x) * 0.14,
+        dance.bank + h * 0.22 * Math.sin(5 * seconds + i),
       )
-      animatePilot(figure, car, id, car.outfit || 0, seconds, dt, false, i)
-      driverGear(figure, id, car.gear || 1, seconds)
+      driverGear(figure, id, car.gear || 1, seconds, car.prestige)
     }
     for (let i = 0; i < papers.count; i++) {
       const seed = i * 137.5354,
