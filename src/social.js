@@ -68,7 +68,7 @@ export function clubsUI(list, selected, status) {
     return panel(
       'Race clubs',
       recent +
-        '<form id="club-form"><label class="eyebrow" for="club-title">New club</label><input class="text-field" required id="club-title" maxlength="26" placeholder="Sunday racers" autocomplete="off"><p>Anyone with the link can join, host and see racing names and times. Your club identity stays in this browser.</p>' +
+        '<form id="club-form"><label class="eyebrow" for="club-title">New club</label><input class="text-field" required id="club-title" maxlength="26" placeholder="Sunday racers" autocomplete="off"><p>Anyone with the link can join, host and see racing names and times. Sign in to keep one entry across devices. Guests keep their entry in this browser.</p>' +
         btn('clubnew', 'Create club', 'group', true).replace('<button', '<button type="button"') +
         '</form>' +
         btn('home', 'Main menu', 'home'),
@@ -121,7 +121,8 @@ export function clubsUI(list, selected, status) {
     (selected.device
       ? copyBox('team', selected) +
         '<p>Standings use races saved here, grouped by racing name. Host a race and send its room link to play together.</p>'
-      : copyBox('club', id)) +
+      : copyBox('club', id) +
+        '<p>Keep this link to return on any device. Share it with your group to join an open race.</p>') +
       (room ? btn('clubjoin', 'Join open room', 'play', true) : '') +
       btn('clubhost', room ? 'Host a new room' : 'Host a race', 'flag', !room) +
       '<div class="club-head"><h3>Club standings</h3><button data-action="club-' +

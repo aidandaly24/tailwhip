@@ -33,15 +33,18 @@ const base = process.env.URL || 'http://localhost:' + (process.env.QA_PORT || 41
     }
     let press = (p, btn) => p.locator('[data-action="' + btn + '"]').click()
     const portable = process.argv.includes('--portable')
+    const club = process.argv.includes('--club')
+    let clubUrl
     const a = await open(base + (portable ? '/?portable' : '/'))
     await press(a, 'garage')
     await press(a, 'look-1')
     await press(a, 'home')
     await press(a, 'friends')
-    if (portable) {
+    if (portable || club) {
       await press(a, 'clubs')
       await a.fill('#club-title', 'Night Drivers')
       await press(a, 'clubnew')
+      clubUrl = await a.locator('#social-link').inputValue()
       await press(a, 'clubhost')
     }
     await a.locator('#room-name').fill('Skipper')
@@ -49,7 +52,12 @@ const base = process.env.URL || 'http://localhost:' + (process.env.QA_PORT || 41
     const link = await a.locator('#link').inputValue()
     console.log('created room')
     if (portable) assert.match(link, /&team=[a-f0-9]{32}/)
-    const g = await open(link)
+    if (club) {
+      assert.match(clubUrl, /\?club=[a-f0-9]{32}$/)
+      assert.match(link, /&club=[a-f0-9]{32}/)
+    }
+    const g = await open(club ? clubUrl : link)
+    if (club) await press(g, 'clubjoin')
     await g.locator('#room-name').fill('SeaFox')
     await press(g, 'driver-1')
     assert.equal(await g.locator('#room-name').inputValue(), 'SeaFox')
@@ -288,6 +296,22 @@ const base = process.env.URL || 'http://localhost:' + (process.env.QA_PORT || 41
     await press(g, 'home')
     await press(a, 'home')
     await a.waitForTimeout(500)
+    if (club) {
+      for (const [p, driver] of [
+        [a, 'Skipper'],
+        [g, 'SeaFox'],
+      ]) {
+        await press(p, 'friends')
+        await press(p, 'clubs')
+        await p.locator('.club-row').first().click()
+        await p.waitForSelector('.club-rows .mine')
+        assert.match(await p.locator('.club-rows .mine').innerText(), new RegExp(driver, 'i'))
+        assert.equal(await p.locator('.club-rows li').count(), 2)
+        assert.equal(await p.locator('.club-time').count(), 1)
+      }
+      console.log('Both club members see shared points and track records after leaving the room')
+      await a.screenshot({ path: 'qa/club-records.png' })
+    }
   } finally {
     await b.close()
   }

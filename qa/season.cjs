@@ -103,13 +103,14 @@ const assert = require('node:assert/strict')
     })
     await collect()
     assert(await page.locator('.ghost-share').count())
-    if (!process.env.URL) {
+    if (!process.env.URL || process.env.TEST_GHOST) {
       page.on('response', (r) => {
         if (r.url().includes('api/paddock')) console.log('Ghost', r.status())
       })
       await tap('share-ghost')
-      await page.waitForSelector('#social-link', { timeout: 3000 })
+      await page.waitForSelector('#social-link', { timeout: 15000 })
       const link = await page.inputValue('#social-link')
+      if (!process.env.PORTABLE) assert.match(link, /\?ghost=[a-f0-9]{32}$/)
       await screen('share')
       await page.goto(link.includes('#') ? link.replace('#', '?qa&portable#') : link + '&qa')
       await page.waitForSelector('body[data-ready]', { state: 'attached' })

@@ -65,6 +65,7 @@ export function cloudSync(get, apply, idle, notify) {
     link = remote
       ? {
           account: remote.account,
+          clubMember: remote.clubMember,
           email: remote.email,
           payload: remote.payload,
           revision: remote.revision,
@@ -322,6 +323,12 @@ export function cloudSync(get, apply, idle, notify) {
     ui,
     run,
     reset,
+    get clubMember() {
+      return link?.clubMember
+    },
+    get needsClubMember() {
+      return !!link && !link.clubMember
+    },
     get badge() {
       if (conflict || (error && link)) return 'Check sync'
       if (!link) return 'Sign in'

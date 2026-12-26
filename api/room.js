@@ -227,7 +227,7 @@ async function handle(msg) {
       if (msg.club !== host.club || !validId(msg.member)) return fail('Open the club invite to join.')
       me.member = digest(host.club + msg.member)
       if (records.some((p) => active(p) && p !== me && p.member === me.member))
-        return fail('Your browser already has a seat in this club.')
+        return fail('You already have a seat in this club race.')
     }
     me.character = pick(msg.character, 9)
     me.vote = pick(msg.vote)

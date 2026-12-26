@@ -189,7 +189,10 @@ export default async function handler(req, res) {
     if (authenticated && body.account !== account) return send(401, { error: 'changed' })
     const row = await saveData(authenticated ? op : 'init', id, payload, revision)
     if (!row) return send(401, { error: 'session' })
-    return send(row.conflict ? 409 : 200, { ...row, account, email: user.email })
+    // Stable across sign-ins and separate from the identifier used for saves.
+    // The room server scopes this again per club. Peers see only racing names.
+    const clubMember = hash('tailwhip-club-member:' + user.id).slice(0, 32)
+    return send(row.conflict ? 409 : 200, { ...row, account, clubMember, email: user.email })
   } catch {
     if (op === 'logout') {
       storeSession()

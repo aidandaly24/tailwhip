@@ -88,9 +88,11 @@ Drivers, XP, records, garage choices and unfinished solo cups sync across device
 
 A tight finish triggers a skippable slow-motion replay after collecting unlocks. Reduced motion disables auto-play. Choose **Replay** on the results page to watch the finish again. Drift, comeback and hit awards appear when earned. While spectating, switch between chase, trackside and aerial views.
 
-Finish a **Time trial** and select **Share ghost**. The portable link includes the course, time, racing name and a compact racing line. Friends can open it without an account. Their personal best recording stays separate.
+Finish a **Time trial** and select **Share ghost**. The short link works for 60 days and includes the course, time, racing name and ghost recording. If the service is unavailable, the game builds a longer link carrying a compact racing line. Friends can open either link without an account. Their personal best recording stays separate.
 
-Choose **Race friends → Race clubs** and give the group a name. Host a race, then send the room link from the lobby. Reuse the club for future sessions. Device standings count human finishes in the last 48 friend races saved on this browser, using racing names to group opponents. Use distinct, consistent names. The club page shows wins, points and records by course.
+Choose **Race friends → Race clubs** and give the group a name. Share the club link once. Friends can use it to join the open room, host a new race or check the standings on another device. Anyone with the link can see racing names and times. Keep it within your group.
+
+Standings include wins, points and course records from the most recent 200 club races with at least two human finishers. Sign in before racing to keep your entry across devices. Open the same club link on the second device. Guests keep a separate entry in each browser. Existing device-only clubs retain their local history. Create a new club for shared standings.
 
 ## Private rooms
 
@@ -104,7 +106,7 @@ A private link is an invitation to anyone holding it. Seat keys are separate. Th
 
 Use Node 22 or 24. Run `npm ci`, `npm run build` and `npm start`. Open [localhost:4173](http://localhost:4173). Rebuild after changing the source. The local server uses memory for rooms. Guest play works without configuring accounts. Use the isolated account test below to exercise sync locally.
 
-For production, create a dedicated Postgres database named `racing_saves` and a restricted login named `racing_app`. Apply `tools/saves.sql` and `tools/rooms.sql` as the database owner. Set the server-only environment variable `RACING_DATABASE_URL` to the login’s Neon connection string. Configure Neon Auth in a separate database (`tailwhip_auth`), enable email/password, require email OTP verification, and enable revoking sessions on password reset. Add the game origin to trusted domains. Set `NEON_AUTH_BASE_URL` to the provider’s branch auth endpoint on the server. Configure a transactional email sender for public traffic. Deploy the Vercel functions and build with `npm run build` and output directory `dist`. Keep the connection string out of the client bundle and version control.
+For production, create a dedicated Postgres database named `racing_saves` and a restricted login named `racing_app`. Apply `tools/saves.sql`, `tools/rooms.sql` and `docs/social.sql` as the database owner. Set the server-only environment variable `RACING_DATABASE_URL` to the login’s Neon connection string. Configure Neon Auth in a separate database (`tailwhip_auth`), enable email/password, require email OTP verification, and enable revoking sessions on password reset. Add the game origin to trusted domains. Set `NEON_AUTH_BASE_URL` to the provider’s branch auth endpoint on the server. Configure a transactional email sender for public traffic. Deploy the Vercel functions and build with `npm run build` and output directory `dist`. Keep the connection string out of the client bundle and version control.
 
 ## Rendering
 
@@ -119,7 +121,7 @@ Run the [20-second device test](https://racing.aidan-daly.com/?benchmark=1) or o
 ## Verify
 
 - Run `node qa/balance.mjs` for seeded simulations with finishing gaps, item use and wins by grid slot.
-- On a loopback test server, `node qa/social.mjs` checks club rounds and shared ghosts with in-memory storage. `node qa/season.cjs` exercises the UI. Set `PORTABLE=1` for device-only links. The optional database schema is in `docs/social.sql`. Leave `sharedTables` off in `src/social-config.js` until these tables and permissions are in place.
+- On a loopback test server, `node qa/social.mjs` checks club rounds and shared ghosts with in-memory storage. `node qa/season.cjs` exercises the UI. Set `PORTABLE=1` for device-only links. Run `node qa/pair.cjs --club` to test two devices joining via the club URL, finishing a race and checking points after leaving. Set `sharedTables` to false in `src/social-config.js` for a deployment without the social tables.
 - Run `KART_MATRIX=1 npm test` to add an eight-driver simulation at every difficulty on each course. Run `npm test` for physics, progress, cup, save migration, power-up and course tests.
 - Start the local server in test mode and run `node qa/eight.mjs`, `node qa/join.mjs` and `node qa/relay.mjs` for championships, simultaneous seats and the bot relay.
 - Install Playwright separately and set `CHROME` to the Chromium executable. Run `node qa/drive.cjs`, `node qa/crew.cjs --touch`, `node qa/cup.cjs`, and `node qa/loading.cjs`.

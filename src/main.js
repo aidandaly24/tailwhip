@@ -99,8 +99,8 @@ const clubList = () =>
         .slice(0, 12)
     : []
 const cloudLinks =
-  sharedTables || (['localhost', '127.0.0.1'].includes(location.hostname) && !query.has('portable'))
-const member = () => (testDrive ? null : memberId())
+  !(test && query.has('portable')) && (sharedTables || ['localhost', '127.0.0.1'].includes(location.hostname))
+const member = () => (testDrive ? null : linkId(cloud?.clubMember) || memberId())
 function openChase() {
   socialVersion++
   club = null
@@ -1553,11 +1553,14 @@ async function boot() {
         if (mode !== 'sync') cloud.reset()
       },
     )
+  // Refresh older account caches while track assets stream in.
+  const upgradeMember = cloud?.needsClubMember ? cloud.run('refresh') : null
   progress(5)
   view = await createView(el('stage'), settings, progress, stage)
   await stage(96, 'Rendering track')
   const clubCode = linkId(query.get('club')),
     ghostCode = linkId(query.get('ghost'))
+  if (clubCode && upgradeMember) await upgradeMember
   const team = linkId(query.get('team'))
   if (invite()) {
     mode = 'invited'
