@@ -1,22 +1,13 @@
+import { pack } from './packet.js'
 import { wrapKit } from './weekly.js'
 import { standings, roomOrder } from './scores.js'
 import { courses } from './courses.js'
 import { prizes, trackOrder } from './career.js'
-import {
-  netFields,
-  deck,
-  resolveClashes,
-  strike,
-  shotSpeed,
-  markLeader,
-  crownHit,
-  scoreHit,
-} from './items.js'
+import { netFields, resolveClashes, strike, shotSpeed, markLeader, crownHit, scoreHit } from './items.js'
 import { crew } from './career.js'
 import { btn, panel, icon, face, safeName } from './ui.js'
 import { driver, clock, palette, ease } from './sim.js'
 const uid = () => crypto.randomUUID().replaceAll('-', '')
-const fmt = (n) => Math.round(n * 1000) / 1000
 export function invite() {
   const r = new URLSearchParams(location.search).get('room')
   return /^[0-9a-f]{32}$/.test(r) ? r : null
@@ -186,26 +177,6 @@ export function onlineUI(room, phase, cars, extra = '', nickname = '', boardTab 
       (completed === 4 ? 'New championship' : 'Round ' + (completed + 1) + '/4'),
   )
 }
-function pack(c) {
-  return [
-    c.d,
-    c.x,
-    c.v,
-    c.yaw,
-    c.boost,
-    c.done,
-    c.steer,
-    c.shield,
-    c.comet,
-    c.stun,
-    c.attackSeq,
-    c.effect,
-    c.mask,
-    c.castTime,
-    ...netFields.map((k) => (k === 'loot' ? deck.indexOf(c.item) + 1 : Number(c[k]) || 0)),
-    ...['slides', 'hits', 'tricks', 'clean'].map((k) => Math.min(1000, c.stats[k] || 0)),
-  ].map(fmt)
-}
 export class Online {
   constructor(join, color, events, character = 0, opts = {}) {
     this.room = join || uid()
@@ -244,7 +215,7 @@ export class Online {
     this.latency = 1e6
     this.live = false
     this.recent = new Map()
-    this.pump()
+    if (!opts.defer) this.pump()
   }
   start() {
     this.expected = this.members.map((x) => x.slot)
@@ -399,6 +370,33 @@ export class Online {
     }
     resolveClashes(this.cars)
   }
+  buildGrid(r) {
+    const grid = [...r.grid].sort((a, b) => (b.slot === this.slot) - (a.slot === this.slot))
+    this.cars = grid.map(({ slot, color, character = 0, kit = [], bot = false, seat, name }, i) => {
+      const p = driver(i, color, 0)
+      Object.assign(p, {
+        slot,
+        name,
+        seat,
+        bot,
+        local: slot === this.slot || (bot && this.slot === (r.captain ?? 0)),
+        outfit: kit[0] || 0,
+        body: kit[1] || 0,
+        wheels: kit[2] || 0,
+        exhaust: kit[3] || 0,
+        look: kit[4] || 0,
+        gear: kit[5] || 1,
+        prestige: kit[6] || 1,
+        wrap: kit[7] || 0,
+      })
+      p.character = character
+      const gridIndex = r.grid.findIndex((g) => g.slot === slot)
+      const width = grid.length <= 3 ? grid.length : 2
+      p.x = ((gridIndex % width) - (width - 1) * 0.5) * 2.97
+      p.d = -5 - 3.65 * Math.floor(gridIndex / width)
+      return p
+    })
+  }
   async pump() {
     if (this.busy || this.stopped) return
     this.busy = true
@@ -492,31 +490,7 @@ export class Online {
           this.events.lobby()
           return
         }
-        const grid = [...r.grid].sort((a, b) => (b.slot === this.slot) - (a.slot === this.slot))
-        this.cars = grid.map(({ slot, color, character = 0, kit = [], bot = false, seat, name }, i) => {
-          const p = driver(i, color, 0)
-          Object.assign(p, {
-            slot,
-            name,
-            seat,
-            bot,
-            local: slot === this.slot || (bot && this.slot === 0),
-            outfit: kit[0] || 0,
-            body: kit[1] || 0,
-            wheels: kit[2] || 0,
-            exhaust: kit[3] || 0,
-            look: kit[4] || 0,
-            gear: kit[5] || 1,
-            prestige: kit[6] || 1,
-            wrap: kit[7] || 0,
-          })
-          p.character = character
-          const gridIndex = r.grid.findIndex((g) => g.slot === slot)
-          const width = grid.length <= 3 ? grid.length : 2
-          p.x = ((gridIndex % width) - (width - 1) * 0.5) * 2.97
-          p.d = -5 - 3.65 * Math.floor(gridIndex / width)
-          return p
-        })
+        this.buildGrid(r)
         this.events.race(this.cars)
       }
       if (r.epoch) {

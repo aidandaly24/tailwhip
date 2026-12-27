@@ -64,14 +64,14 @@ function dress(g, id, outfit, look = 0) {
             0xf19b19,
           ][id],
   )
-  m.fabric.color.set([accents[id], 0xe7f5ff, 0x20253b, 0xf5af1c][outfit])
+  m.fabric.color.set([accents[id], 0xe7f5ff, 0x20253b, 0xf5af1c, 0x703cd6][outfit])
   const accent = [
     0x211a23, 0x10365e, 0x201529, 0xff6315, 0xf98721, 0x06b9da, 0x07898f, 0x181e25, 0x14bce6, 0xd88216,
   ]
   m.trim.color.set(
-    [look === 3 ? 0xffcf49 : look === 1 ? ink : accent[id], 0x20a3d7, 0x54eadb, 0x63354a][outfit],
+    [look === 3 ? 0xffcf49 : look === 1 ? ink : accent[id], 0x20a3d7, 0x54eadb, 0x63354a, 0x67faff][outfit],
   )
-  m.trim.emissive.set(outfit === 2 ? 0x0c675e : 0)
+  m.trim.emissive.set(outfit === 2 ? 0x0c675e : outfit === 4 ? 0x076178 : 0)
   const theme = m.shapes
   if (m.attachments) m.attachments.visible = false
   m.attachments = theme[id]
@@ -80,7 +80,7 @@ function dress(g, id, outfit, look = 0) {
   m.head.scale.setScalar(helmets[id])
   m.jacket.scale.x = shoulders[id] / 0.278
   m.jacket.scale.y = avatarHeights[id]
-  m.band.scale.y = [0.8, 1.65, 0.96, 1.3][outfit]
+  m.band.scale.y = [0.8, 1.65, 0.96, 1.3, 1.8][outfit]
   for (const limb of m.arms) {
     limb.upper.scale.x = limb.upper.scale.z = shoulders[id] / 0.28
   }
@@ -394,7 +394,13 @@ export function animatePilot(
   m.lean = ease(m.lean, steering * (car.drift ? 0.168 : 0.104), 10, dt)
   // Two sweeps on selection. On the rostrum, give the winner time to
   // land and recover first. Stagger the other drivers' greetings.
-  const hello = menu ? time - (car.greetAt ?? -10) : podium ? mod(time + 5.9 - 1.48 - stand * 1.45, 5.9) : -1
+  const hello = menu
+    ? time - (car.greetAt ?? -10)
+    : podium
+      ? mod(time + 5.9 - 1.48 - stand * 1.45, 5.9)
+      : free && car.waveAt != null
+        ? time - car.waveAt
+        : -1
   const greet =
     !dance.weight && hello > 0 && hello < 1.46 ? ramp(hello / 0.3) * ramp((1.46 - hello) / 0.36) : 0
   const sweep = Math.sin((hello - 0.22) * (12.2 + (id % 3) * 0.86))

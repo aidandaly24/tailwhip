@@ -56,6 +56,7 @@ const assert = require('node:assert/strict')
     await tap('garage')
     await tap('home')
     if (!process.env.URL) {
+      await tap('pit')
       await tap('friends')
       await tap('clubs')
       await page.fill('#club-title', 'Sunday Racers')

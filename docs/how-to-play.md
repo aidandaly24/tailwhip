@@ -93,9 +93,25 @@ Reach your goal to keep the wrap, even offline. Each save can contribute up to t
 
 Choose **Garage → Wraps** to preview any design. Tap **Equip** to wear an unlocked wrap on any driver. Choose **Base paint** and equip it, or pick a Garage color, to remove the wrap.
 
+## Multiplayer
+
+Pick your driver on the main menu. In **Multiplayer**, open the portrait at the bottom to set a public nickname and flag. Other players can see them on the grid and leaderboards. Avoid personal information.
+
+**Quick Play** joins an open casual lobby. Use **Public lobbies** to create a room or watch a race and try to join its next round. You have 15 seconds to vote before the grid locks. Practice while waiting to try a drift or trick. The game brings you back automatically. CPU drivers fill empty seats and appear with a CPU label on the results board. Stay for the next vote 12 seconds after the results are final.
+
+Tap the speech bubble to wave or send a preset message. Report a player from the lobby or results to mute their messages for that session and submit a report for review.
+
+**Ranked** requires a verified account. Queue alone and race two to eight human drivers. Matching starts within 150 rating points of the first driver and widens every five seconds. Drifts, tricks, hazards and shortcuts count. Items, contact, drafting and starting boosts are off. After five scored races you earn a tier from Bronze to Legend. Beat stronger opponents for more points. Open **Leaderboards** to see the top 100 this month.
+
+Keep the tab open. A connection loss of 20 seconds or leaving a ranked grid after it locks counts as a DNF. A DNF places behind finishers and carries a one-minute cooldown. Races with no finishers award no points. Ranked races close 45 seconds after the first finish or six minutes after the start.
+
+**Daily Cup** uses the same driving rules in a solo three-lap event. Your best verified time today counts. Tracks change at midnight UTC. Finish before the reset to earn the Daybreak wrap and badge for the rest of the day.
+
+Open your driver profile for recent competitive races, head-to-head records and online gear. Five ranked results unlock the Polar suit and your first ranked win unlocks Solar Flare foil. These prizes and ranked stats reset on the first of each month at 00:00 UTC.
+
 ## Race friends
 
-1. Choose **Race friends**, pick your driver and enter a racing name. Leave it blank to use a name based on your driver.
+1. Choose **Multiplayer → Race friends**, pick your driver and enter a racing name. Leave it blank to use a name based on your driver.
 2. Share the room link with up to seven friends. Anyone with the link can join. The room closes when the host leaves.
 3. Vote on any circuit, including tracks still locked in solo play. The host breaks ties and can fill empty seats with CPUs.
 4. After finishing, follow another kart, check **This race** or open **Championship** for four-race standings. The host can start a rematch or reopen voting.
@@ -135,7 +151,7 @@ Guest progress saves automatically in this browser. Clearing site data removes l
 
 To switch devices, choose **Sign in → Create account** and enter the six-digit code from your email. **Account** shows sync status and lets you sync immediately. Signing out keeps a local copy. Use **Forgot password?** for a reset code.
 
-Drivers, XP, records, garage choices and unfinished solo cups sync across devices. If saves differ, compare XP, race counts and cups before choosing which to keep. Ghost recordings, settings, racing names and friend history stay local.
+Drivers, XP, records, garage choices and unfinished solo cups sync across devices. If saves differ, compare XP, race counts and cups before choosing which to keep. Ghost recordings, settings and friend history stay local. Public race entries, including the nickname, flag, competitive standings and results, are stored separately online.
 
 ## Sound and graphics
 

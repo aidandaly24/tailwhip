@@ -15,6 +15,9 @@
 - **Quick Race** — Take on seven CPU drivers in a three-lap sprint.
 - **Grand Prix** — Chase the podium across four races. Pass a rival late and they may guard the inside line next time.
 - **Time Trial** — Find the sector costing you time, then send a friend your ghost to beat.
+- **Quick Play** — Join a public grid as a guest, vote on a track and warm up while the grid fills. Watch an ongoing race to join the next round.
+- **Ranked** — Match with two to eight human drivers. Complete five placement races, climb seven tiers and fight for the monthly Top 100.
+- **Daily Cup** — Chase the fastest verified three-lap time on today's circuit and earn a limited-time kart wrap.
 - **Race friends** — Invite up to seven friends with one link. Vote on the track and keep score across rematches.
 
 <p align="center">

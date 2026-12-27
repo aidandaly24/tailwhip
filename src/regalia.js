@@ -1,3 +1,4 @@
+import { finishes } from './league.js'
 import * as T from 'three'
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
 import { colors } from './mastery.js'
@@ -293,7 +294,7 @@ function prism(mat, phase) {
 // The foil follows the actual bodywork coordinates on every chassis. Reuse
 // the existing paint pass and a per-kart uniform so inspecting one reward
 // never repaints the rest of the grid or changes the player's color choice.
-const inks = designs.map((d) => d.colors.map((hex) => new T.Color(hex)))
+const inks = [...designs.map((d) => d.colors), ...finishes].map((pair) => pair.map((hex) => new T.Color(hex)))
 function foil(material) {
   const state = {
     value: new T.Vector2(),
@@ -368,7 +369,7 @@ export function kartGear(group, id, level, t, rank = 1, wrap = 0) {
     f.value.set(+champion, (t * 0.26) % 1)
     if (wrap !== f.wrap.value) {
       f.wrap.value = wrap
-      if (wrap) [f.low.value, f.high.value] = inks[(wrap - 1) % 4]
+      if (wrap) [f.low.value, f.high.value] = inks[wrap > 8 ? wrap - 5 : (wrap - 1) % 4]
     }
   }
   if (data.wing && data.wingId !== id) {

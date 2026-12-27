@@ -1,3 +1,6 @@
+import { Arena, postArena } from './arena-client.js'
+import * as pit from './arena-ui.js'
+import { signals } from './league.js'
 import { ownsWrap, recordRally, weekAt, wrapKit } from './weekly.js'
 import { weeklyClient } from './weekly-client.js'
 import * as rallyUI from './weekly-ui.js'
@@ -411,7 +414,7 @@ function choose(id) {
   save()
 }
 function archive() {
-  if (!online || !cars.length) return
+  if (!online || online.publicRace || !cars.length) return
   const entries = ranking
     .filter((c) => !c.bot && c.done)
     .map((c) => ({
@@ -490,7 +493,8 @@ function pickTrack(id) {
   view.setCourse(id)
 }
 function spectate(dir) {
-  const rivals = cars.filter((c) => c.i && !c.done && !c.offline)
+  const rivals = cars.filter((c) => (c.i || online?.watching) && !c.done && !c.offline)
+  if (online?.watching && !rivals.length) return
   if (!rivals.length) {
     focusIndex = 0
     mode = 'results'
@@ -513,19 +517,142 @@ let view,
 const inputs = new Set()
 let online = null,
   exitPrompt = false
-function openRoom(join) {
+let dashboard = {}
+async function openPit(page = 'menu') {
+  leave()
+  cars = []
+  clear()
+  reward = film = club = lesson = series = tape = preview = null
+  count = focusIndex = podium = 0
+  trial = false
+  mode = 'pit'
+  const state = (dashboard = { page })
+  renderUI()
+  const op = ['day', 'season'].includes(page) ? page : 'list'
+  try {
+    const [data, user] = await Promise.all([
+      postArena({ op }),
+      cloud?.account && ['menu', 'profile', 'ranked'].includes(page)
+        ? postArena({ op: 'profile' }, cloud.account)
+        : null,
+    ])
+    if (mode !== 'pit' || state !== dashboard) return
+    Object.assign(state, { data, top: data.top, profile: user?.profile, error: data.error || user?.error })
+  } catch {
+    state.error = true
+  }
+  if (mode === 'pit' && state === dashboard) {
+    const field = el('pit-name'),
+      value = field?.value,
+      flag = el('pit-flag')?.value,
+      active = document.activeElement === field
+    renderUI()
+    if (field) {
+      el('pit-name').value = value
+      el('pit-flag').value = flag
+      if (active) el('pit-name').focus()
+    }
+  }
+}
+setInterval(async () => {
+  const target = el('pit-clock')
+  if (target && online?.publicRace) target.textContent = pit.timer(online)
+}, 250)
+setInterval(async () => {
+  if (
+    testDrive ||
+    document.hidden ||
+    !['home', 'pit'].includes(mode) ||
+    (mode === 'pit' && !['menu', 'rooms'].includes(dashboard.page))
+  )
+    return
+  const current = dashboard
+  try {
+    const data = await postArena({ op: 'list' })
+    if (current !== dashboard || data.error) return
+    if (mode === 'home') {
+      const button = layer.querySelector('.start-pack')
+      if (!button) return
+      button.querySelector('small')?.remove()
+      if (data.online) button.insertAdjacentHTML('beforeend', '<small>' + pit.feed(data) + '</small>')
+    } else if (mode === 'pit') {
+      dashboard.data = data
+      if (dashboard.page === 'rooms') renderUI()
+      else if (layer.querySelector('.pit-live')) layer.querySelector('.pit-live').innerHTML = pit.feed(data)
+    }
+  } catch {}
+}, 12000)
+function warm(up) {
+  if (!online?.publicRace || online.epoch) return
+  clear()
+  online.warming = up
+  if (up) {
+    pickTrack(online.course)
+    const player = driver(0, settings.color, 0)
+    Object.assign(player, {
+      character: settings.character,
+      trial: true,
+      launched: true,
+      look: settings.looks[settings.character],
+    })
+    cars = ranking = [player]
+    trial = false
+    reward = tape = lesson = series = duel = film = null
+    sim = time = acc = count = focusIndex = until = 0
+    raceJob = challenge(career)
+    mode = 'race'
+  } else {
+    mode = 'lobby'
+    cars = []
+  }
+  renderUI()
+}
+function openRoom(join, request) {
   enable()
   mode = 'lobby'
   preview = null
   let lastScore = ''
-  online = new Online(
-    join,
+  const Session = request ? Arena : Online
+  online = new Session(
+    request || join,
     settings.color,
     {
       refresh() {
-        if (mode === 'lobby') renderUI()
+        if (mode === 'lobby' || (mode === 'results' && online?.publicRace)) renderUI()
+      },
+      signal(c, n) {
+        c.waveAt = time
+        const alert = el('pit-signal')
+        if (!alert) return
+        alert.textContent = c.name + ' · ' + signals[n]
+        if (!lowMotion)
+          alert.animate(
+            [{ transform: 'scale(.75)' }, { transform: 'scale(1.08)' }, { transform: 'scale(1)' }],
+            260,
+          )
+        clearTimeout(alert.timer)
+        alert.timer = setTimeout(() => (alert.textContent = ''), 3000)
+      },
+      available() {
+        const room = online.room
+        leave()
+        openRoom(null, { kind: 'casual', room })
+      },
+      closed() {
+        ranking = [...cars].sort(roomOrder)
+        if (online.competitive && !online.verified) {
+          cars[0].done = 0
+          cars[0].offline = true
+          ranking = [...cars].sort(roomOrder)
+        }
+        if (!reward && cars[0].done && (!online.competitive || online.verified)) finish()
+        mode = 'results'
+        focusIndex = 0
+        renderUI()
       },
       error() {
+        clear()
+        focusIndex = 0
         mode = 'lobby'
         cars = []
         renderUI()
@@ -533,21 +660,28 @@ function openRoom(join) {
       },
       score() {
         if (mode === 'results') {
-          const score = cars.map((c) => c.done || c.offline || 0).join('/')
+          const score =
+            cars.map((c) => c.done || c.offline || 0).join('/') +
+            (online.publicRace ? online.members.map((p) => p.signal?.at).join() : '')
           if (score !== lastScore) {
-            archive()
-            save()
+            if (reward) {
+              archive()
+              save()
+            }
             renderUI()
           }
           lastScore = score
         }
       },
       lobby() {
+        reward = film = null
+        focusIndex = 0
         mode = 'lobby'
         cars = []
         renderUI()
       },
       race(players) {
+        online.warming = false
         boardTab = null
         pickTrack(online.course)
         focusIndex = podium = 0
@@ -558,7 +692,7 @@ function openRoom(join) {
         lastScore = ''
         cars = players
         resetFilm()
-        mode = 'race'
+        mode = online.watching ? 'spectate' : 'race'
         count = Math.max(0, (online.epoch - online.now()) / 1000)
         sim = 0
         time = 0
@@ -574,6 +708,8 @@ function openRoom(join) {
     settings.character,
     {
       ...settings,
+      account: cloud?.account,
+      nickname: request ? settings.league?.name || crew[settings.character].name : settings.nickname,
       club: club?.device ? undefined : club?.id,
       member: club && !club.device ? member() : undefined,
       gear: gear(settings.character),
@@ -612,15 +748,23 @@ function onlineStep(dt) {
     return
   }
   const behind = -count - sim
-  if (behind > 0.45) sim += behind - 0.2
-  acc = Math.max(0, -count - sim)
+  if (behind > 0.45 && !online.competitive) sim += behind - 0.2
+  if (online.watching) {
+    time = sim = Math.max(0, -count)
+    online.move(dt)
+    ranking = [...cars].sort(roomOrder)
+    if (cars[focusIndex]?.offline || cars[focusIndex]?.done) spectate(1)
+    return
+  }
+  if (online.closed) return
+  acc = Math.min(0.5, Math.max(0, -count - sim))
   while (acc >= 1 / 120 && online?.epoch) {
     lapTick(1 / 120)
     acc -= 1 / 120
   }
   online.move(dt)
   ranking = [...cars].sort(roomOrder)
-  if (cars[0].done && mode === 'race') {
+  if (cars[0].done && mode === 'race' && (!online.competitive || online.verified)) {
     finish()
     return
   }
@@ -631,11 +775,14 @@ function onlineStep(dt) {
   if (mode === 'results') return
   const status = el('net')
   if (status)
-    status.textContent = online.retrying
-      ? 'Reconnecting…'
-      : cars.some((c) => c.offline)
-        ? 'Driver disconnected'
-        : ''
+    status.textContent =
+      online.competitive && cars[0].done && !online.verified
+        ? 'Verifying finish…'
+        : online.retrying
+          ? 'Reconnecting…'
+          : cars.some((c) => c.offline)
+            ? 'Driver disconnected'
+            : ''
   if (!exitPrompt) hud()
 }
 
@@ -659,7 +806,7 @@ function start(kind = 'quick', resume = null) {
   if (!trial) ghostRun = null
   pickTrack(
     practice
-      ? lessons[resume].track ?? 0
+      ? (lessons[resume].track ?? 0)
       : bench
         ? 0
         : trial && ghostRun
@@ -760,7 +907,12 @@ function lapTick(dt) {
   time = sim
   for (const c of cars) {
     if (c.local === false || c.done) continue
-    const input = c.i || automation ? cpu(c, player.d, series?.level ?? settings.level, cars) : controls
+    const competitive = online?.competitive && !online.warming
+    const raw =
+      c.i || (automation && (!competitive || ['localhost', '127.0.0.1'].includes(location.hostname)))
+        ? cpu(c, player.d, series?.level ?? settings.level, cars)
+        : controls
+    const input = competitive ? online.input(raw) : raw
     advance(
       c,
       input,
@@ -772,8 +924,16 @@ function lapTick(dt) {
             toast = msg
             until = sim + 1.08
           },
-      cars,
+      competitive ? [c] : cars,
     )
+  }
+  if (online?.warming) {
+    if (player.done) {
+      player.d = 0
+      player.lap = player.done = 0
+      player.times = []
+    }
+    return
   }
   // Practice never enters the record, reward or championship paths.
   if (lesson) {
@@ -787,12 +947,13 @@ function lapTick(dt) {
     return
   }
   if (trial) tape.record(sim)
-  for (let i = 0; i < cars.length; i++)
-    for (let j = i + 1; j < cars.length; j++) {
-      const a = cars[i],
-        b = cars[j]
-      if (!a.offline && !b.offline && (a.local || b.local)) collide(a, b)
-    }
+  if (!online?.competitive)
+    for (let i = 0; i < cars.length; i++)
+      for (let j = i + 1; j < cars.length; j++) {
+        const a = cars[i],
+          b = cars[j]
+        if (!a.offline && !b.offline && (a.local || b.local)) collide(a, b)
+      }
   if (film) {
     if (Math.floor(sim * 10) !== Math.floor((sim - dt) * 10)) {
       updatePlaces(cars, sim)
@@ -810,6 +971,7 @@ function pause() {
     change('home')
     return
   }
+  if (online?.warming) return warm(false)
   if (online && mode === 'race') {
     exitPrompt = !exitPrompt
     clear()
@@ -838,7 +1000,7 @@ function repaint() {
   dirty = 12
 }
 function revealing() {
-  if (mode !== 'results' || !reward) return false
+  if (mode !== 'results' || !reward || online?.publicRace) return false
   return !!reward.unlocks[reward.revealIndex] || (reward.revealIndex === 0 && ui.hasRaceUnlock(reward))
 }
 function change(action) {
@@ -955,6 +1117,7 @@ function change(action) {
     return
   }
   if (kind === 'sync') {
+    if (online?.error) leave()
     mode = 'sync'
     renderUI()
     cloud.run('refresh')
@@ -1006,6 +1169,57 @@ function change(action) {
     mode = joining ? 'invited' : 'host'
     renderUI()
     return
+  }
+  if (kind === 'pit') {
+    if (key === 'save') {
+      const g = (settings.league ??= {})
+      g.name = ui.safeName(el('pit-name').value).trim()
+      g.flag = +el('pit-flag').value
+      save()
+      key = 'menu'
+    }
+    return void openPit(key)
+  }
+  if (kind === 'gear' || kind === 'crest') {
+    const g = (settings.league ??= {})
+    g.flag = +el('pit-flag').value
+    g.name = ui.safeName(el('pit-name').value).trim()
+    if (kind === 'crest') g.badge = g.badge === +key ? null : +key
+    else if (+key) g.paint = g.paint === +key ? 0 : +key
+    else g.dress = !g.dress
+    save()
+    return renderUI()
+  }
+  if (kind === 'queue') {
+    leave()
+    club = reward = film = null
+    cars = []
+    focusIndex = 0
+    return openRoom(null, {
+      kind: ['ranked', 'daily'].includes(key) ? key : 'casual',
+      room: val,
+      watch: key === 'watch',
+      create: key === 'create',
+    })
+  }
+  if (kind === 'warm' || kind === 'unwarm') return warm(kind === 'warm')
+  if (kind === 'chat') {
+    el('pit-talk').hidden = !el('pit-talk').hidden
+    return
+  }
+  if (kind === 'say') {
+    online.signal(+key)
+    if (el('pit-talk')) el('pit-talk').hidden = true
+    return
+  }
+  if (kind === 'flagme') {
+    online.reporting = key
+    return renderUI()
+  }
+  if (kind === 'reason') {
+    online.report(online.reporting, +key)
+    online.reporting = null
+    return renderUI()
   }
   if (kind === 'friends') {
     club = null
@@ -1453,6 +1667,8 @@ addEventListener('keydown', (e) => {
   }
   if (e.target.tagName === 'BUTTON' && ['Enter', 'Space'].includes(e.code) && mode !== 'race') return
   if (e.code === 'Escape' && !e.repeat) {
+    if (mode === 'pit') return change(dashboard.page === 'menu' ? 'home' : 'pit')
+    if (online?.publicRace && mode !== 'race') return change('pit')
     if (mode === 'garage' && garageTab === 'wraps') return change(wrapBack)
     if (
       [
@@ -1516,9 +1732,10 @@ function renderUI() {
       inspectLevel,
     )
   if (mode === 'garage') {
-    layer.innerHTML = garageTab === 'wraps'
-      ? `<section class="menu workshop">${ui.btn(wrapBack, 'Back', 'left', true)}${rallyUI.collection(career.rally, tryWrap, ui.icon)}</section>`
-      : ui.garage(settings, career, garageTab, preview, fresh, tryLook)
+    layer.innerHTML =
+      garageTab === 'wraps'
+        ? `<section class="menu workshop">${ui.btn(wrapBack, 'Back', 'left', true)}${rallyUI.collection(career.rally, tryWrap, ui.icon)}</section>`
+        : ui.garage(settings, career, garageTab, preview, fresh, tryLook)
   }
   if (mode === 'home' || mode === 'garage') {
     const selected = layer.querySelector('.picked')
@@ -1532,8 +1749,26 @@ function renderUI() {
     layer.innerHTML = ui.races(settings, career, modeChoice, selectedCup, active, trackPage)
   if (mode === 'stats') layer.innerHTML = ui.stats(settings, career, statsTab, history, cloud?.status, active)
   if (mode === 'sync') layer.innerHTML = cloud.ui()
-  if (mode === 'spectate') layer.innerHTML = ui.spectator(cars[focusIndex], watchCam)
-  if (mode === 'lobby' || mode === 'invited' || mode === 'host') {
+  if (mode === 'pit' || (mode === 'lobby' && online?.publicRace)) {
+    const scroll = layer.querySelector('.arena-screen article')?.scrollTop || 0
+    const focus = document.activeElement?.dataset.action
+    layer.innerHTML = mode === 'pit' ? pit.hub(settings, dashboard, cloud?.account) : pit.grid(online)
+    layer.querySelector('.arena-screen article').scrollTop = scroll
+    if (focus)
+      Array.from(layer.querySelectorAll('button'))
+        .find((b) => b.dataset.action === focus)
+        ?.focus({ preventScroll: true })
+  }
+  if (mode === 'spectate') {
+    layer.innerHTML = ui.spectator(cars[focusIndex], watchCam)
+    if (online?.watching) {
+      layer.querySelector('.watch .eyebrow').textContent = 'Spectating · Joining next grid'
+      const button = layer.querySelector('[data-action=standings]')
+      button.dataset.action = 'pit'
+      button.textContent = 'Leave'
+    }
+  }
+  if ((mode === 'lobby' && !online?.publicRace) || mode === 'invited' || mode === 'host') {
     const scroll = layer.querySelector('.panel:has(.votes)')?.scrollTop
     layer.innerHTML = onlineUI(
       online,
@@ -1572,6 +1807,10 @@ function renderUI() {
       layer.innerHTML =
         ui.racing(trial && !lesson?.block, online, settings, duel) +
         (online ? '<div class="net" id="net"></div>' : '')
+      if (online?.publicRace) {
+        layer.querySelector('.hud').classList.toggle('clean-run', online.competitive || online.warming)
+        layer.insertAdjacentHTML('beforeend', pit.intro(online))
+      }
       if (lesson) {
         layer.querySelector('.hud').classList.add('in-lesson')
         layer.insertAdjacentHTML('beforeend', coachPanel(lesson, slow))
@@ -1600,7 +1839,11 @@ function renderUI() {
         ui.btn('home', 'Main menu', 'home'),
     )
   if (mode === 'results' && online) {
-    layer.innerHTML = onlineUI(online, mode, cars, ui.winnings(reward, saved), null, boardTab)
+    const scroll = layer.querySelector('.finish article')?.scrollTop
+    layer.innerHTML = online.publicRace
+      ? pit.result(online, reward ? ui.winnings(reward, saved) : '')
+      : onlineUI(online, mode, cars, ui.winnings(reward, saved), null, boardTab)
+    if (scroll && online.publicRace) layer.querySelector('.finish article').scrollTop = scroll
   } else if (mode === 'results') {
     layer.innerHTML = ui.results(cars, ranking, reward.best, reward, saved, series)
   }
@@ -1612,7 +1855,7 @@ function renderUI() {
           ? 'Dead heat'
           : (reward.versus < 0 ? 'Won by ' : 'Behind by ') + Math.abs(reward.versus).toFixed(2) + 's'
   }
-  if (mode === 'results' && !trial && reward) {
+  if (mode === 'results' && !trial && reward && !online?.publicRace) {
     const highlights = film?.highlights() || []
     const titles = honors(cars)
       .map(
@@ -1682,7 +1925,19 @@ function unlockAudio() {
 for (const type of ['pointerdown', 'pointerup', 'keydown'])
   addEventListener(type, unlockAudio, { capture: true, once: true })
 function hud() {
-  ui.update(cars, ranking, sim, count, toast, until, raceJob, duel, tape?.timing.live(sim), !!lesson, !!gamepad)
+  ui.update(
+    cars,
+    ranking,
+    sim,
+    count,
+    toast,
+    until,
+    raceJob,
+    duel,
+    tape?.timing.live(sim),
+    !!lesson,
+    !!gamepad,
+  )
   if (lesson) coach(lesson, cars[0], settings.steering, !!gamepad)
   updateAudio()
 }

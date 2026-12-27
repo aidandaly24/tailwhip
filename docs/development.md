@@ -28,6 +28,7 @@ Guest play works without an account. With no database configured the local serve
 | Progress, training and rivalries | [career.js](../src/career.js), [mastery.js](../src/mastery.js), [school.js](../src/school.js), [duel.js](../src/duel.js) |
 | Ghosts, highlights and exports | [ghost.js](../src/ghost.js), [replay.js](../src/replay.js), [studio.js](../src/studio.js), [clip-encoder.js](../src/clip-encoder.js) |
 | Browser networking | [online.js](../src/online.js), [social.js](../src/social.js), [sync.js](../src/sync.js) |
+| Public lobbies, ranked and Daily Cup | [Hub](../src/arena-ui.js), [client](../src/arena-client.js), [rules](../src/league.js), [API](../api/arena.js), [matchmaking and verification](../server/arena.js), [storage](../server/arena-store.js) |
 | Rooms, clubs and accounts | [room.js](../api/room.js), [paddock.js](../api/paddock.js), [save.js](../api/save.js) |
 | Build, server and assets | [build.mjs](../tools/build.mjs), [serve.mjs](../tools/serve.mjs), [public/](../public/), [credits](credits.md) |
 
@@ -113,10 +114,20 @@ Run the [20-second device test](https://racing.aidan-daly.com/?benchmark=1) or o
 ## Production setup
 
 1. Create a dedicated Postgres database named `racing_saves` and a restricted login named `racing_app`. Review the grants in [saves.sql](../tools/saves.sql) before applying them. The script changes access to the database.
-2. As the database owner, apply [saves.sql](../tools/saves.sql), [rooms.sql](../tools/rooms.sql), [social.sql](../tools/social.sql) and [weekly.sql](../tools/weekly.sql) in order on a fresh database. For a deployment without shared clubs and ghost storage, skip the third script and set `sharedTables` to `false` in [social-config.js](../src/social-config.js) before building.
+2. As the database owner, apply [saves.sql](../tools/saves.sql), [rooms.sql](../tools/rooms.sql), [social.sql](../tools/social.sql), [weekly.sql](../tools/weekly.sql) and [arena.sql](../tools/arena.sql) in order on a fresh database. For a deployment without shared clubs and ghost storage, skip the third script and set `sharedTables` to `false` in [social-config.js](../src/social-config.js) before building.
 3. Configure Neon Auth in a separate database, `tailwhip_auth`. Enable email and password sign-in, email code verification and session revocation on password reset. Trust the game origin and configure transactional email.
 4. Set `RACING_DATABASE_URL` to the restricted login's Neon connection string and `NEON_AUTH_BASE_URL` to the branch auth endpoint. Keep both in the server environment and out of version control.
 5. Deploy the Vercel functions with `npm run build` and output directory `dist`. [vercel.json](../vercel.json) defines the Test Drive route, asset caching and room function settings.
+
+### Public multiplayer
+
+Apply [arena.sql](../tools/arena.sql) as the owner on an existing racing database. The three new tables hold public rooms, competitive profiles and reports. An account-verified join and profile read go through the existing save endpoint so the session cookie remains scoped to that path. The public API accepts a random seat key for further updates. Only casual rooms appear in the browser.
+
+The server serializes joins and locks one race row per update. It advances a separate kart for every competitive driver from quantized controls at 120 Hz, caps simulation time to the race clock, and commits all ratings with the final standings. This verifies physical results. Automated driving and collusion remain possible. Casual positions and CPU karts still come from clients. The current public transport polls regional snapshots. Measure database latency, write volume and lock waits before scaling up.
+
+Review reports in `tailwhip_reports` as the owner. The game login has insert-only access. No automatic bans are issued. Profile history keeps the last 30 competitive results and 20 rivals within a season. Room cleanup runs on joins.
+
+Run `node --test qa/arena.test.js` for server rules and replay checks. With the local server running, run `node qa/arena.cjs` for a desktop and touch race. Run `node qa/ranked.cjs` for two local accounts with a temporary test provider. The test waits for the real race clock.
 
 ### How friend rooms work
 

@@ -1,3 +1,4 @@
+import { dispatch } from './arena.js'
 import { neon } from '@neondatabase/serverless'
 import { createHash } from 'node:crypto'
 import { decodeSave } from '../src/career.js'
@@ -9,7 +10,7 @@ const authURL = process.env.NEON_AUTH_BASE_URL?.replace(/\/$/, '')
 const hash = (s) => createHash('sha256').update(s).digest('hex')
 const sessionCookie = '__Secure-neon-auth.session_token'
 const cookie = process.env.VERCEL ? '__Secure-tailwhip' : 'tailwhip'
-const actions = ['signup', 'login', 'verify', 'resend', 'forgot', 'reset', 'logout', 'read', 'write']
+const actions = ['signup', 'login', 'verify', 'resend', 'forgot', 'reset', 'logout', 'read', 'write', 'arena']
 function limit(req, op) {
   const source = req.headers['x-vercel-forwarded-for'] || req.socket.remoteAddress
   const key = hash(source + '-' + op),
@@ -20,7 +21,10 @@ function limit(req, op) {
     limits.set(key, { n: 1, until: now + 60000 })
     return false
   }
-  return ++e.n > (['read', 'write'].includes(op) ? 100 : ['signup', 'forgot', 'resend'].includes(op) ? 4 : 12)
+  return (
+    ++e.n >
+    (['read', 'write', 'arena'].includes(op) ? 100 : ['signup', 'forgot', 'resend'].includes(op) ? 4 : 12)
+  )
 }
 async function saveData(op, id, payload, rev) {
   if (!db) {
@@ -83,7 +87,7 @@ export default async function handler(req, res) {
   if (limit(req, op)) return send(429)
   const email = typeof body.email === 'string' ? body.email.toLowerCase().trim() : ''
   if (
-    !['read', 'write', 'logout'].includes(op) &&
+    !['read', 'write', 'logout', 'arena'].includes(op) &&
     (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) || email.length > 254)
   )
     return send(400, { error: 'email' })
@@ -113,7 +117,7 @@ export default async function handler(req, res) {
     ?.split(/; */)
     .find((x) => x.startsWith(cookie + '='))
     ?.slice(cookie.length + 1)
-  const authenticated = ['read', 'write', 'logout'].includes(op)
+  const authenticated = ['read', 'write', 'logout', 'arena'].includes(op)
   if (authenticated && (!session || !/^[a-zA-Z0-9.+_~%=-]{8,1024}$/.test(session))) {
     storeSession()
     return send(op === 'logout' ? 200 : 401, { error: 'session' })
@@ -128,6 +132,7 @@ export default async function handler(req, res) {
     forgot: ['forget-password/email-otp', { email }],
     reset: ['email-otp/reset-password', { email, otp, password }],
     logout: ['sign-out', {}],
+    arena: ['get-session'],
     read: ['get-session'],
     write: ['get-session'],
   }
@@ -187,6 +192,10 @@ export default async function handler(req, res) {
     const account = id.slice(0, 20)
     // Account must still match on writes even if another tab has signed in.
     if (authenticated && body.account !== account) return send(401, { error: 'changed' })
+    if (op === 'arena') {
+      if (!['join', 'profile'].includes(body.event?.op)) return send(400)
+      return send(200, await dispatch(body.event, hash('tailwhip-league:' + user.id), req))
+    }
     const row = await saveData(authenticated ? op : 'init', id, payload, revision)
     if (!row) return send(401, { error: 'session' })
     // Stable across sign-ins and separate from the identifier used for saves.

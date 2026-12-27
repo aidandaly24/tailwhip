@@ -412,6 +412,15 @@ export async function createView(root, settings, progress, stage) {
       const behind = rear ? 166 : film !== null || lens || orbit ? 85 : 12
       const z = car ? mod(car.d - c.d + behind, L) - behind : 0
       let visible = !fitting && !!car && z < 170 && (!race || !car.offline)
+      if (
+        visible &&
+        chase &&
+        c.competitive &&
+        car !== c &&
+        Math.abs(car.d - c.d) < 2.4 &&
+        Math.abs(car.x - c.x) < 1.35
+      )
+        visible = false
       const pos = visible ? road(car.d, car.x) : null
       const blocked =
         visible &&

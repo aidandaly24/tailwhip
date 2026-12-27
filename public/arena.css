@@ -1,0 +1,466 @@
+.arena-screen {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  background:
+    linear-gradient(115deg, #070e21f2, #130e26b5),
+    repeating-linear-gradient(125deg, #1118272b 0 15px, #09071799 16px 28px);
+  backdrop-filter: blur(8px);
+  padding: clamp(8px, 3vh, 28px) max(12px, env(safe-area-inset-left));
+  overflow: hidden;
+}
+.arena-screen article {
+  width: min(100%, 670px);
+  max-height: 100%;
+  min-height: 0;
+  overflow: auto;
+  touch-action: pan-y;
+  overscroll-behavior: contain;
+  padding: 8px 10px 15px;
+  scrollbar-width: thin;
+  scrollbar-color: #ff8b35 #141b32;
+  text-align: left;
+}
+.arena-screen header,
+.pit-row,
+.pit-line,
+.pit-stat,
+.pit-id,
+.pit-actions,
+.pit-button,
+.pit-report,
+.pit-chat {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.arena-screen header,
+.pit-line,
+.pit-stat {
+  justify-content: space-between;
+}
+.arena-screen header {
+  margin-bottom: 12px;
+}
+.arena-screen small,
+.pit-intro small {
+  display: block;
+  font: italic 800 15px/1.1 Condensed;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+  color: #ffad55;
+}
+.arena-screen h2,
+.arena-screen h3,
+.pit-tile strong,
+.pit-stat strong,
+.pit-award {
+  font: italic 800 clamp(38px, 7vh, 66px) / 1 Condensed;
+  text-transform: uppercase;
+  color: var(--cream);
+}
+.arena-screen h3,
+.pit-stat strong,
+.pit-award {
+  font-size: 26px;
+  margin: 15px 0 9px;
+}
+.arena-screen p {
+  color: #cdd9f1;
+  line-height: 1.45;
+  margin: 12px 0;
+}
+.pit-button,
+.pit-warm {
+  background: #293654;
+  padding: 10px 15px;
+  font: italic 800 19px/1.1 Condensed;
+  text-transform: uppercase;
+  min-height: 42px;
+  border-radius: 6px;
+  justify-content: center;
+}
+.pit-button svg {
+  width: 1em;
+  height: 1em;
+}
+.pit-button.bright {
+  color: #0a1221;
+  background: var(--gold);
+}
+.pit-button.fire-up {
+  background: #f74713;
+  color: white;
+}
+.pit-actions {
+  margin: 10px 0;
+}
+.pit-actions button {
+  flex: 1;
+}
+.pit-tiles,
+.pit-nav,
+.pit-drivers,
+.pit-vote {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 9px;
+  margin: 10px 0;
+}
+.pit-tile {
+  position: relative;
+  isolation: isolate;
+  overflow: hidden;
+  min-height: clamp(130px, 24vh, 210px);
+  display: flex;
+  flex-direction: column;
+  justify-content: flex-end;
+  align-items: flex-start;
+  padding: clamp(12px, 2vw, 22px);
+  text-align: left;
+  border-bottom: 5px solid #ff6e29;
+  background: #11213c;
+  border-radius: 11px;
+}
+.pit-tile + button {
+  border-color: #d68fff;
+}
+.pit-tile:before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  background: linear-gradient(178deg, #12132811, #08112af5 90%), var(--photo);
+  transition: transform 0.25s;
+}
+.pit-tile svg {
+  width: 31px;
+  height: 31px;
+  padding: 5px;
+  color: var(--night);
+  background: var(--gold);
+  border-radius: 6px;
+  margin-bottom: auto;
+}
+.pit-tile strong {
+  font-size: clamp(27px, 6vw, 48px);
+  text-shadow: 2px 3px #20152e;
+  margin-bottom: 4px;
+}
+.pit-nav button {
+  padding: 16px 14px;
+  justify-content: flex-start;
+  font-size: 23px;
+  gap: 13px;
+}
+.pit-nav svg {
+  color: var(--gold);
+}
+.pit-row {
+  width: 100%;
+  min-width: 0;
+  text-align: left;
+  background: #19243ad9;
+  padding: 8px 12px;
+  border-radius: 6px;
+  margin: 5px 0;
+  font-size: 18px;
+}
+.pit-row span {
+  flex: 1;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.pit-row small {
+  font: 600 14px Barlow;
+  color: #b8c8df;
+  text-transform: none;
+  letter-spacing: 0;
+}
+.pit-row b,
+.pit-line b,
+.pit-stat b,
+.pit-award {
+  color: var(--gold);
+}
+.pit-photo {
+  width: 19%;
+  aspect-ratio: 2;
+  background: var(--photo);
+  border-radius: 4px;
+}
+.pit-row .portrait,
+.pit-id .portrait,
+.pit-intro .portrait {
+  width: 46px;
+  flex: none;
+}
+.pit-line {
+  border-bottom: 1px solid #ffffff24;
+  padding: 9px 0;
+}
+.pit-stat,
+.pit-award {
+  background: linear-gradient(102deg, #513490, #18245b);
+  padding: 13px;
+  border-left: 5px solid #ac79ff;
+}
+.pit-stat strong {
+  margin: 0;
+}
+.pit-live {
+  color: #e7f2ff;
+  font-size: 16px;
+}
+.pit-live i,
+.start-pack small i {
+  display: inline-block;
+  width: 9px;
+  height: 9px;
+  border-radius: 100%;
+  background: #4cffa7;
+  margin-right: 7px;
+}
+.pit-id label:last-child {
+  flex: 1;
+  min-width: 0;
+}
+.pit-id select,
+.pit-id input {
+  width: 100%;
+  display: block;
+  padding: 9px;
+  background: #18243a;
+  border: 1px solid #596b89;
+  border-radius: 4px;
+  color: white;
+  font: 600 18px Barlow;
+  margin-top: 4px;
+  user-select: text;
+}
+.arena-screen p button {
+  display: inline-flex;
+}
+.pit-drivers .pit-row {
+  margin: 0;
+}
+.pit-vote {
+  grid-template-columns: repeat(3, 1fr);
+  gap: 5px;
+}
+.pit-vote button,
+.pit-chat button,
+.pit-report button,
+.pit-row button {
+  font-size: 16px;
+  padding: 6px;
+  min-height: 34px;
+}
+.pit-chat,
+.pit-report {
+  gap: 5px;
+  flex-wrap: wrap;
+  margin: 6px 0;
+}
+.pit-report button {
+  background: #151e30;
+  color: #bbc6d5;
+  text-transform: none;
+}
+.clean-run :is(.nitro, .fire, .rev-button, .rev-info) {
+  display: none !important;
+}
+.pit-warm,
+.pit-intro,
+.pit-talk,
+#pit-signal {
+  position: absolute;
+  z-index: 5;
+}
+.pit-intro {
+  left: 4%;
+  right: 4%;
+  top: 6%;
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 5px;
+  pointer-events: none;
+}
+.pit-intro span {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  background: #0c112aee;
+  border-left: 3px solid var(--gold);
+  padding: 4px 9px;
+  font-size: 15px;
+}
+.pit-intro .portrait {
+  width: 32px;
+}
+.hud:not(.cinematic) ~ .pit-intro {
+  display: none;
+}
+.pit-talk {
+  top: 30%;
+  right: 2%;
+  display: flex;
+  flex-direction: row-reverse;
+  align-items: flex-start;
+}
+.pit-talk .pit-chat {
+  max-width: 210px;
+  background: #10172dec;
+  padding: 6px;
+  margin: 0;
+}
+#pit-signal,
+.pit-warm {
+  top: 13%;
+  left: 50%;
+  translate: -50% 0;
+  text-align: center;
+  color: var(--cream);
+  background: #090f25eb;
+}
+#pit-signal {
+  pointer-events: none;
+}
+#pit-signal:not(:empty) {
+  padding: 8px 16px;
+  border-radius: 16px;
+}
+.start-pack small {
+  position: absolute;
+  bottom: 3px;
+  line-height: 1;
+  font: 600 min(1.35vh, 12px) Barlow;
+  letter-spacing: 0;
+  text-transform: none;
+}
+.start-pack:has(small) {
+  padding-bottom: 1.2vh;
+}
+.friend-finish footer .pit-button {
+  font-size: 16px;
+  padding: 7px;
+  margin: 3px;
+}
+@media (hover: hover) {
+  .pit-button:hover,
+  button.pit-row:hover {
+    background: #ff7336;
+    color: #101323;
+  }
+  .pit-tile:hover:before {
+    transform: scale(1.08);
+  }
+}
+@media (max-width: 540px) {
+  .arena-screen article {
+    padding: 6px 2px 12px;
+  }
+  .arena-screen h2 {
+    font-size: 36px;
+  }
+  .pit-nav button {
+    font-size: 17px;
+    padding: 13px 8px;
+    gap: 6px;
+  }
+  .pit-nav button svg {
+    width: 17px;
+  }
+  .pit-tile {
+    font-size: 14px;
+    padding: 10px;
+    min-height: 145px;
+  }
+  .pit-row {
+    gap: 6px;
+    font-size: 16px;
+    padding: 6px;
+  }
+  .pit-row .portrait {
+    width: 34px;
+  }
+  .pit-vote {
+    grid-template-columns: repeat(2, 1fr);
+  }
+  .pit-stat strong {
+    font-size: 22px;
+  }
+  .pit-intro .portrait {
+    width: 22px;
+  }
+  .pit-intro span {
+    font-size: 12px;
+  }
+  .pit-intro small {
+    font-size: 10px;
+  }
+  .pit-warm {
+    top: 23%;
+    width: 80%;
+    font-size: 16px;
+  }
+}
+@media (max-height: 525px) {
+  .arena-screen article {
+    padding: 4px 9px;
+  }
+  .arena-screen h2 {
+    font-size: 34px;
+  }
+  .arena-screen header {
+    margin-bottom: 4px;
+  }
+  .pit-tile {
+    min-height: 105px;
+    padding: 9px 15px;
+  }
+  .pit-tile strong {
+    font-size: 32px;
+  }
+  .pit-tile svg {
+    position: absolute;
+    right: 10px;
+    top: 10px;
+    width: 25px;
+    height: 25px;
+  }
+  .pit-nav button {
+    padding: 9px;
+    font-size: 19px;
+  }
+  .pit-intro span {
+    font-size: 12px;
+  }
+  .pit-intro .portrait {
+    width: 22px;
+  }
+  .pit-intro small {
+    font-size: 11px;
+  }
+  .pit-talk {
+    top: 33%;
+  }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .pit-award,
+  .pit-intro span {
+    animation: pit-arrive 0.45s cubic-bezier(0.18, 0.8, 0.4, 1.3) both;
+  }
+  @keyframes pit-arrive {
+    from {
+      transform: translateY(20px) scale(0.85);
+      opacity: 0;
+    }
+    to {
+      transform: none;
+      opacity: 1;
+    }
+  }
+}

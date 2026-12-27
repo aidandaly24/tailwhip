@@ -39,6 +39,7 @@ const base = process.env.URL || 'http://localhost:' + (process.env.QA_PORT || 41
     await press(a, 'garage')
     await press(a, 'look-1')
     await press(a, 'home')
+    await press(a, 'pit')
     await press(a, 'friends')
     if (portable || club) {
       await press(a, 'clubs')
@@ -301,6 +302,7 @@ const base = process.env.URL || 'http://localhost:' + (process.env.QA_PORT || 41
         [a, 'Skipper'],
         [g, 'SeaFox'],
       ]) {
+        await press(p, 'pit')
         await press(p, 'friends')
         await press(p, 'clubs')
         await p.locator('.club-row').first().click()

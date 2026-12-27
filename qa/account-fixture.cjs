@@ -53,7 +53,7 @@ module.exports = async function fixture() {
         if (!user.emailVerified) return send(403, { code: 'EMAIL_NOT_VERIFIED' })
         return enter()
       case '/get-session':
-        return send(200, sessions.has(cookie) ? { user } : null)
+        return send(200, sessions.has(cookie) ? { user: sessions.get(cookie) } : null)
       case '/sign-out':
         sessions.delete(cookie)
         return send(200, { success: true })
@@ -62,14 +62,14 @@ module.exports = async function fixture() {
     }
   })
   await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve))
-  const base = 'http://localhost:4199'
+  const base = 'http://localhost:' + (process.env.FIXTURE_PORT || 4199)
   const game = spawn(process.execPath, ['tools/serve.mjs'], {
     stdio: 'inherit',
     env: {
       ...process.env,
       RACING_DATABASE_URL: '',
       VERCEL: '',
-      QA_PORT: '4199',
+      QA_PORT: process.env.FIXTURE_PORT || '4199',
       LOCAL_RACING_TEST: '1',
       NEON_AUTH_BASE_URL: 'http://127.0.0.1:' + server.address().port,
     },

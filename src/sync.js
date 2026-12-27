@@ -323,6 +323,9 @@ export function cloudSync(get, apply, idle, notify) {
     ui,
     run,
     reset,
+    get account() {
+      return link?.account
+    },
     get clubMember() {
       return link?.clubMember
     },

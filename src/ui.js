@@ -159,7 +159,7 @@ export function menu(s, p, preview, saved, fresh = [], sync = 'Sign in') {
     ${roster(s, p, preview, fresh)}
     <nav class="grid-choices">
       <button data-action="races" class="start-solo">${pennant}<strong>Solo race</strong></button>
-      <button data-action="friends" class="start-pack">${helmets}<strong>Race friends</strong></button>
+      <button data-action="${p.testDrive ? 'friends' : 'pit'}" class="start-pack">${helmets}<strong>${p.testDrive ? 'Race friends' : 'Multiplayer'}</strong></button>
     </nav>
     <nav class="dock"><button data-action="races-cup">${champion}Grand Prix</button>
       <button data-action="garage">${icon('wrench')}Garage</button>
@@ -445,7 +445,15 @@ export function racing(trial, online, s, duel = null) {
     '">' +
     rivalIntro(duel) +
     '<div class="preamble"><small>3 LAPS &nbsp; / &nbsp; ' +
-    (trial ? 'TIME TRIAL' : online ? 'FRIENDS' : duel ? 'GRAND PRIX' : 'SOLO') +
+    (trial
+      ? 'TIME TRIAL'
+      : online
+        ? online.warming
+          ? 'PRACTICE'
+          : online.kind?.toUpperCase() || 'FRIENDS'
+        : duel
+          ? 'GRAND PRIX'
+          : 'SOLO') +
     '</small><b>' +
     courses[courseId].name +
     '</b>' +
@@ -718,7 +726,7 @@ export function update(
   if (position._key !== keyRank) {
     position._key = keyRank
     position.innerHTML =
-      (c.trial ? 'TT' : place + ' <small>/ ' + cars.length + '</small>') +
+      (c.trial && !c.competitive ? 'TT' : place + ' <small>/ ' + cars.length + '</small>') +
       '<span>LAP ' +
       Math.min(c.lap + 1, 3) +
       ' / 3</span>'
@@ -927,7 +935,7 @@ export const safeName = (str) =>
     .slice(0, 14)
 const trackGoal = (id) => 'Finish ' + courses[trackOrder[trackOrder.indexOf(id) - 1]].name
 const cupGoal = (id) => 'Top 3 in ' + cups[id - 1].name
-function coursePhoto(id) {
+export function coursePhoto(id) {
   const image =
     id < 6
       ? `url(/routes.jpg) center ${id * 20}% / 100% 600%`
@@ -1159,7 +1167,9 @@ export function garage(s, p, tab, preview, fresh, trying = null) {
   return (
     `<section class="menu workshop${tab === 'outfit' ? ' fitting' : ''}">` +
     btn('home', 'Done', 'left', true) +
-    (p.testDrive ? '' : '<button class="wrap-link" data-action="wraps"><i class="wrap-chip"></i>Wraps</button>') +
+    (p.testDrive
+      ? ''
+      : '<button class="wrap-link" data-action="wraps"><i class="wrap-chip"></i>Wraps</button>') +
     '<article class="build"><span class="eyebrow">' +
     (trying != null && tab === 'look'
       ? !unlocked(p, k)

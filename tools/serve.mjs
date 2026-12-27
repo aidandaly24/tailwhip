@@ -1,3 +1,4 @@
+import arena from '../api/arena.js'
 import weekly from '../api/weekly.js'
 import paddock from '../api/paddock.js'
 import save from '../api/save.js'
@@ -7,6 +8,7 @@ import { readFile } from 'node:fs/promises'
 import { extname } from 'node:path'
 const server = http.createServer(async (req, res) => {
   let file = new URL(req.url, 'http://localhost').pathname
+  if (file === '/api/arena') return arena(req,res)
   if (file === '/api/weekly') return weekly(req, res)
   if (file === '/api/paddock') return paddock(req, res)
   if (file === '/api/save') return save(req, res)
