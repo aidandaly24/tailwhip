@@ -109,7 +109,7 @@ A jittered temporal pass reprojects depth and estimated kart translations, clamp
 
 **High** uses all race effects. **Auto** adapts resolution to frame time. On touch devices it uses a single spatial edge filter with tone mapping, simplified shadows and no temporal processing, planar reflections or motion blur during races. **Fast** uses the lighter path at a lower resolution. On devices with floating-point color buffers, both lighter paths use the scene depth and color to reflect visible scenery in the road. This skips a second render of the track. Offscreen objects are absent from these reflections. The podium has its own resolution budget and shadows and never uses temporal blending or motion blur.
 
-Run the [20-second device test](https://racing.aidan-daly.com/?benchmark=1) or open it in Settings. It runs eight karts on Alpine GP after the countdown and reports average FPS, median and 95th-percentile frame times, the percentage of frames over 25 ms, and the final drawing buffer size. Results stay on the device. Keep the tab visible. A resize or tab change restarts measurement. The test awards no XP and saves no records.
+Run the [20-second device test](https://www.playtailwhip.com/?benchmark=1) or open it in Settings. It runs eight karts on Alpine GP after the countdown and reports average FPS, median and 95th-percentile frame times, the percentage of frames over 25 ms, and the final drawing buffer size. Results stay on the device. Keep the tab visible. A resize or tab change restarts measurement. The test awards no XP and saves no records.
 
 ## Production setup
 

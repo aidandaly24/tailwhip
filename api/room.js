@@ -291,9 +291,16 @@ function serialized(msg) {
     if (locks.get(msg.room) === next) locks.delete(msg.room)
   })
 }
+function sameOrigin(req) {
+  const host = req.headers.host
+  if (!host) return false
+  const local = !process.env.VERCEL && /^(localhost|127\.0\.0\.1)(:\d+)?$/.test(host)
+  return req.headers.origin === (local ? 'http://' : 'https://') + host
+}
 const server = http.createServer(async (req, res) => {
   res.setHeader('Cache-Control', 'no-store')
   res.setHeader('Content-Type', 'application/json')
+  if (!sameOrigin(req)) return res.writeHead(403).end('{}')
   if (req.method !== 'POST' || !req.headers['content-type']?.startsWith('application/json'))
     return res.writeHead(405).end('{}')
   try {
@@ -314,11 +321,7 @@ const server = http.createServer(async (req, res) => {
 // during a reconnect, regional snapshots above still carry the full race state.
 const wss = new WebSocketServer({ server, maxPayload: 8192 })
 wss.on('connection', (socket, req) => {
-  if (
-    req.headers.origin &&
-    (!URL.canParse(req.headers.origin) || new URL(req.headers.origin).host !== req.headers.host)
-  )
-    return socket.close()
+  if (!sameOrigin(req)) return socket.close()
   let user,
     group,
     last = 0

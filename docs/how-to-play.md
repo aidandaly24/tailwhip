@@ -1,8 +1,8 @@
 # How to play Tailwhip
 
-[Play now](https://racing.aidan-daly.com) · [Controls](#controls) · [Drifting](#drifting) · [Cups](#tracks-and-cups) · [Items](#items-and-defense) · [Garage](#garage) · [Weekly rally](#weekly-rally) · [Multiplayer](#race-friends) · [Replays](#replay-studio) · [Saves](#saves)
+[Play now](https://www.playtailwhip.com) · [Controls](#controls) · [Drifting](#drifting) · [Cups](#tracks-and-cups) · [Items](#items-and-defense) · [Garage](#garage) · [Weekly rally](#weekly-rally) · [Multiplayer](#race-friends) · [Replays](#replay-studio) · [Saves](#saves)
 
-New to the track? Open [Driving School](https://racing.aidan-daly.com/test-drive?school=1) for a rolling start on Alpine GP. The coach waits for your first input. Practice a gold exit, link two corners and block a Crownshot. In Air Trick on Coconut Coast, tap Drift to get rolling. Release it before the ramp, then tap again as the kart takes off. Use Space on a keyboard or A on a gamepad. Each drill has three stars, instant retries and a 65% speed option. Your stars last for the session. Practice leaves your records and XP alone.
+New to the track? Open [Driving School](https://www.playtailwhip.com/test-drive?school=1) for a rolling start on Alpine GP. The coach waits for your first input. Practice a gold exit, link two corners and block a Crownshot. In Air Trick on Coconut Coast, tap Drift to get rolling. Release it before the ramp, then tap again as the kart takes off. Use Space on a keyboard or A on a gamepad. Each drill has three stars, instant retries and a 65% speed option. Your stars last for the session. Practice leaves your records and XP alone.
 
 ## Controls
 
@@ -61,7 +61,7 @@ Drive through a question mark to spin for an item. Your position affects the odd
 
 The 16 shared powers are Nitro, Shield, Pulse, Zap, Comet, Seeker, Oil slick, Mine, Grapple, Giant, Magnet, Portal, Tail guard, Frost, Ricochet and Crownshot. Each driver also has a signature power. Ember can burn a pursuer with Foxfire. Zippy can take flight with Wingbeat.
 
-In [Test Drive](https://racing.aidan-daly.com/test-drive), start a solo race, pause and select **Try a power-up**. Pick an item or send yourself a Crownshot to practice. Test Drive leaves your career untouched.
+In [Test Drive](https://www.playtailwhip.com/test-drive), start a solo race, pause and select **Try a power-up**. Pick an item or send yourself a Crownshot to practice. Test Drive leaves your career untouched.
 
 ## Garage
 
@@ -149,6 +149,8 @@ Tap the camera or press **P**, drag to orbit and zoom, then save a PNG. Browsers
 
 Guest progress saves automatically in this browser. Clearing site data removes local progress. Open the trophy to review challenges, cups, records and friend races.
 
+**Moving from the original site?** Sign in on [racing.aidan-daly.com](https://racing.aidan-daly.com/) first and check that Account shows **Synced**. If you played as a guest, create an account there using the browser that holds your progress. Then sign in with the same email on [PlayTailwhip.com](https://www.playtailwhip.com/). Browser settings and unsynced guest saves stay on the original site.
+
 Create an account once with **Sign in → Create account** and verify the six-digit code from your email. On each additional device, sign in with the same email and password. Tailwhip saves automatically while you play and checks for updates when you return. Use **Forgot password?** for a reset code. Signing out leaves your progress on the device.
 
 Drivers, XP, records, garage choices and unfinished solo cups sync across devices. When one save includes the progress of the other, Tailwhip continues from the more advanced save. If each has something unique, like a faster time or a different cup in progress, **Choose save** lets you decide which copy to keep. Choosing one replaces the other. Switching accounts may also require a choice. **Saved here** means the device has your progress and the game will retry when the service is available.
@@ -157,4 +159,4 @@ Ghost recordings, settings and friend history stay local. Public race entries, i
 
 ## Sound and graphics
 
-Settings has a master sound switch and separate options for music and driver voices. Each driver has their own jump calls, laughs and victory lines. Pass another kart to wave or hear a quip. If someone passes you, you can hear their driver too. Turning off Driver voices keeps the engine, boost and attack warnings audible. If racing feels choppy, try Fast quality or run the [20-second device test](https://racing.aidan-daly.com/?benchmark=1). The test leaves XP and records alone.
+Settings has a master sound switch and separate options for music and driver voices. Each driver has their own jump calls, laughs and victory lines. Pass another kart to wave or hear a quip. If someone passes you, you can hear their driver too. Turning off Driver voices keeps the engine, boost and attack warnings audible. If racing feels choppy, try Fast quality or run the [20-second device test](https://www.playtailwhip.com/?benchmark=1). The test leaves XP and records alone.

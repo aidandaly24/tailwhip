@@ -40,7 +40,7 @@ The moving start submitted 19% fewer draws and 24.1% fewer triangles. The matchi
 1. In a separate checkout for each revision, run `npm ci`, `npm run build` and `npm start`. Use one server at a time on port 4173.
 2. Install Playwright separately and set `CHROME` to the Chromium executable. Run `node qa/mobile.cjs previous` on the previous release and `node qa/mobile.cjs current` on this one. Compare the counter files under `qa/`.
 3. Run `ffmpeg -i previous-grid.png -i current-grid.png -lavfi ssim -f null -` with the two captures. Use the same browser and renderer for both.
-4. Open the [device benchmark](https://racing.aidan-daly.com/?benchmark=1) on the phone being evaluated. Keep the tab visible and the orientation fixed. Repeat after several races. Record the quality setting, resolution, median and 95th percentile frame times and fraction of frames over 25 ms. A 60 Hz display allows about 16.7 ms per frame.
+4. Open the [device benchmark](https://www.playtailwhip.com/?benchmark=1) on the phone being evaluated. Keep the tab visible and the orientation fixed. Repeat after several races. Record the quality setting, resolution, median and 95th percentile frame times and fraction of frames over 25 ms. A 60 Hz display allows about 16.7 ms per frame.
 
 ## Replay and save checks
 

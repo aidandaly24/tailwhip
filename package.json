@@ -1,7 +1,7 @@
 {
   "name": "tailwhip",
   "description": "A 3D kart racer for the browser. Race across 12 circuits in Grand Prix, public lobbies, ranked multiplayer, daily time trials and private rooms for up to eight friends. Built with Three.js and WebGL 2.",
-  "homepage": "https://racing.aidan-daly.com",
+  "homepage": "https://www.playtailwhip.com",
   "repository": {
     "type": "git",
     "url": "git+https://github.com/aidandaly24/tailwhip.git"

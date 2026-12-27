@@ -12,7 +12,7 @@ let epoch = 0,
 async function send(token, op, payload = {}) {
   const res = await fetch(target + '/api/room', {
     method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
+    headers: { origin: new URL(target).origin, 'Content-Type': 'application/json' },
     body: JSON.stringify({ room, op, token, epoch, rev, ...payload }),
   })
   assert.equal(res.status, 200)

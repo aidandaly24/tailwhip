@@ -7,7 +7,7 @@ const endpoint = (process.env.URL || 'http://localhost:4173') + '/api/room'
 async function post(i, op) {
   const response = await fetch(endpoint, {
     method: 'POST',
-    headers: { 'content-type': 'application/json' },
+    headers: { origin: new URL(endpoint).origin, 'content-type': 'application/json' },
     body: JSON.stringify({ room, token: tokens[i], op, character: i, name: 'Test' + i }),
   })
   assert.equal(response.status, 200)

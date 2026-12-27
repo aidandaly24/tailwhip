@@ -20,7 +20,7 @@ async function post(i, op = 'sync', payload = {}, target = room) {
   for (let n = 0; n < 6; n++) {
     const res = await fetch(base + '/api/room', {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
+      headers: { origin: new URL(base).origin, 'Content-Type': 'application/json' },
       body: JSON.stringify(body),
     })
     assert.equal(res.status, 200)

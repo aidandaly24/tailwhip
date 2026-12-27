@@ -1,11 +1,11 @@
 <p align="center">
-  <a href="https://racing.aidan-daly.com"><img src="public/tailwhip-signature.jpg" width="100%" alt="Tailwhip — Ember drifts past Reef and Zippy on Alpine GP"></a>
+  <a href="https://www.playtailwhip.com"><img src="public/tailwhip-signature.jpg" width="100%" alt="Tailwhip — Ember drifts past Reef and Zippy on Alpine GP"></a>
 </p>
 
 <p align="center">
-  <strong><a href="https://racing.aidan-daly.com">Play Tailwhip</a></strong> &nbsp; · &nbsp;
-  <a href="https://racing.aidan-daly.com/test-drive?school=1">Driving School</a> &nbsp; · &nbsp;
-  <a href="https://racing.aidan-daly.com/test-drive">Test Drive</a>
+  <strong><a href="https://www.playtailwhip.com">Play Tailwhip</a></strong> &nbsp; · &nbsp;
+  <a href="https://www.playtailwhip.com/test-drive?school=1">Driving School</a> &nbsp; · &nbsp;
+  <a href="https://www.playtailwhip.com/test-drive">Test Drive</a>
 </p>
 
 **Tailwhip is a 3D kart racer for the browser.** Chain drifts through 12 circuits, from the snowbanks of Alpine GP to the collapsing roads of Volcano Run. Pick one of 10 drivers and race with a keyboard, touchscreen or gamepad. You can play as a guest. Each driver has a distinct voice, a way to celebrate a pass and a victory routine.
@@ -31,7 +31,7 @@
 
 [Controls and racing tips](docs/how-to-play.md) · [Cups and unlocks](docs/how-to-play.md#tracks-and-cups) · [Replay Studio](docs/how-to-play.md#replay-studio)
 
-**Land your first trick.** Try Air Trick in [Driving School](https://racing.aidan-daly.com/test-drive?school=1). Release Drift before the ramp, then tap it again as you leave the ramp. A tap up to 90 ms early still counts. Retry instantly or slow the lesson down.
+**Land your first trick.** Try Air Trick in [Driving School](https://www.playtailwhip.com/test-drive?school=1). Release Drift before the ramp, then tap it again as you leave the ramp. A tap up to 90 ms early still counts. Retry instantly or slow the lesson down.
 
 **Bank a Style combo.** Link drift exits, tricks, slipstreams and parries less than 3.5 seconds apart to build a multiplier up to ×5. Drive clean until the timer runs out or cross the finish line to bank the points. A crash costs you the active combo. Style is separate from XP and Ranked points.
 
