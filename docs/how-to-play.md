@@ -1,6 +1,6 @@
 # How to play Tailwhip
 
-[Play now](https://racing.aidan-daly.com) · [Controls](#controls) · [Drifting](#drifting) · [Cups](#tracks-and-cups) · [Items](#items-and-defense) · [Garage](#garage) · [Multiplayer](#race-friends) · [Replays](#replay-studio) · [Saves](#saves)
+[Play now](https://racing.aidan-daly.com) · [Controls](#controls) · [Drifting](#drifting) · [Cups](#tracks-and-cups) · [Items](#items-and-defense) · [Garage](#garage) · [Weekly rally](#weekly-rally) · [Multiplayer](#race-friends) · [Replays](#replay-studio) · [Saves](#saves)
 
 New to the track? Open [Driving School](https://racing.aidan-daly.com/test-drive?school=1) for a rolling start on Alpine GP. The coach waits for your first input. Practice a gold exit, link two corners and block a Crownshot. In Air Trick on Coconut Coast, tap Drift to get rolling. Release it before the ramp, then tap again as the kart takes off. Use Space on a keyboard or A on a gamepad. Each drill has three stars, instant retries and a 65% speed option. Your stars last for the session. Practice leaves your records and XP alone.
 
@@ -75,6 +75,21 @@ Ember and Reef start unlocked. Six more drivers unlock with XP. For clues about 
 | Time Trial or friend room | Complete the race challenge | Complete the challenge and earn five drift boosts |
 
 **Garage → Mastery** shows your challenge and next reward. Tap a level to preview a wing, scarf, victory routine, animated trim or crown. Drag to rotate. Complete the challenge in one race for 65 bonus points. After level 6, every 750 points adds a prestige rank. Prestige 2 at 2,400 points unlocks the Champion livery with foil highlights and driver-colored boost trails.
+
+## Weekly rally
+
+Open the trophy and choose **Challenges** to see this week's event. Finish a Quick Race, Grand Prix round, Time Trial or friend race to count your progress. Guests can join. The objective rotates every Monday at **00:00 UTC**.
+
+| Kart wrap | Your goal | Everyone's goal |
+| --- | --- | --- |
+| Sunburst | Finish 2 races | 8 finishes |
+| High Tide | Get 5 drift boosts | 20 boosts |
+| Acid Pop | Hit 6 boost strips | 24 strips |
+| Berry Blitz | Land 2 tricks | 8 tricks |
+
+Reach your goal to keep the wrap, even offline. Each save can contribute up to twice its goal. If everyone reaches the shared total and your goal synced before the deadline, you also earn the foil edition. Reconnect and open **Challenges** to retry a pending score or pick up a foil earned while you were away.
+
+Choose **Garage → Wraps** to preview any design. Tap **Equip** to wear an unlocked wrap on any driver. Choose **Base paint** and equip it, or pick a Garage color, to remove the wrap.
 
 ## Race friends
 

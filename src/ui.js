@@ -186,6 +186,7 @@ export function winnings(reward, saved) {
   <div class="pay-line"><strong>+${gain} XP</strong><span>${next.xp} XP total${saved ? '' : ' · Save unavailable'}</span></div>
   <div class="xp-track"><i style="width:${progress}%"></i></div>
   <div class="next-racer">${goal ? goal.xp - next.xp + ' XP to ' + goal.name : 'All XP drivers unlocked'}</div>
+  ${reward.rally ? '<div id="weekly-prize"></div>' : ''}
   ${reward.drops.length ? `<div class="earned"><b>Gear unlocked</b> ${reward.drops.join(' · ')}</div>` : ''}
   ${reward.mastery ? masteryCard(reward.mastery, crew[reward.driver].name) : ''}
   <details><summary>XP breakdown</summary>${bonuses.map(([label, n]) => '<div class="result-line">' + label + '<span>+' + n + '</span></div>').join('')}${complete ? '' : '<p>Missed challenge · ' + job.title + '</p>'}</details>
@@ -373,7 +374,7 @@ export function prefs(s, testDrive = false) {
         .map(
           (color, i) =>
             '<button class="swatch ' +
-            (s.color === i ? 'selected' : '') +
+            (s.color === i && !s.wrap ? 'selected' : '') +
             '" data-action="color-' +
             i +
             '" style="--paint:' +
@@ -1041,6 +1042,8 @@ export function stats(s, p, tab, history, status, active) {
             : row(face(k.id) + k.name, 'Unlocked'),
         )
         .join('')
+    if (!p.testDrive)
+      body = '<div class="rally-goals"><div id="weekly-rally"></div><div>' + body + '</div></div>'
   } else if (tab === 'cups') {
     body =
       cups
@@ -1156,6 +1159,7 @@ export function garage(s, p, tab, preview, fresh, trying = null) {
   return (
     '<section class="menu workshop">' +
     btn('home', 'Done', 'left', true) +
+    (p.testDrive ? '' : '<button class="wrap-link" data-action="wraps"><i class="wrap-chip"></i>Wraps</button>') +
     '<article class="build"><span class="eyebrow">' +
     (trying != null && tab === 'look'
       ? !unlocked(p, k)
@@ -1212,7 +1216,7 @@ export function garage(s, p, tab, preview, fresh, trying = null) {
       .map(
         (c, i) =>
           '<button class="swatch ' +
-          (s.color === i ? 'selected' : '') +
+          (s.color === i && !s.wrap ? 'selected' : '') +
           '" aria-label="Paint ' +
           (i + 1) +
           '" style="--paint:' +

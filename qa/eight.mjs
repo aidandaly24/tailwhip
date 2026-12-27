@@ -82,7 +82,7 @@ try {
       vote: votes[i],
       color: 2,
       name: 'Racer ' + i,
-      kit: i === 1 ? [1, 2, 3, 1, 3] : [1, 2, 3, 1],
+      kit: i === 1 ? [1, 2, 3, 1, 3] : i === 2 ? [1, 2, 3, 1, 0, 6, 2, 8] : [1, 2, 3, 1],
     })
     assert.equal(guest.slot, i)
   }
@@ -94,6 +94,7 @@ try {
   )
   assert.equal(tied.course, 5)
   assert.deepEqual(tied.members[1].kit, [1, 2, 3, 1, 3])
+  assert.deepEqual(tied.members[2].kit, [1, 2, 3, 1, 0, 6, 2, 8])
   assert.deepEqual(tied.members.at(-1).kit, [1, 2, 3, 1])
   assert.equal(tied.members[0].character, 8)
   for (const token of tokens) assert(!JSON.stringify(tied).includes(token))
@@ -127,13 +128,18 @@ try {
   for (const m of snapshots.members) assert.deepEqual(m.state, packet(m.slot))
   assert.deepEqual(snapshots.bots, [])
   console.log('Pass: only host launches, grid locked, 8 unique colors, concurrent extended snapshots.')
+  const newWrap = [2, 2, 2, 2, 2, 2, 2, 3]
+  const racing = await post(2, 'sync', { state: packet(2), kit: newWrap })
+  assert.equal(racing.members[2].kit[7], 8)
   const points = [15, 12, 10, 8, 6, 4, 2, 1]
   for (let round = 0; round < 4; round++) {
     const byPlace = slots.map((i) => (i + round) % 8)
     const finish = (i) => packet(i, 107 + byPlace.indexOf(i))
     await Promise.all(slots.map((i) => post(i, 'sync', { state: finish(i) })))
-    const locked = await post(2, 'sync', { state: packet(2) })
+    const locked = await post(2, 'sync', { state: packet(2), kit: newWrap })
     assert.equal(locked.members[2].state[5], finish(2)[5])
+    assert.deepEqual(locked.members[2].kit, [1, 2, 3, 1, 0, 6, 2, 3])
+    assert.equal(locked.grid[2].kit[7], round === 0 ? 8 : 3)
     const previous = epoch
     const r = await post(0, round === 3 ? 'reset' : 'rematch', { state: finish(0) })
     record(r)
@@ -163,6 +169,7 @@ try {
     } else {
       assert(epoch > previous)
       assert.equal(r.grid.length, 8)
+      assert.equal(r.grid[2].kit[7], 3)
       assert.equal(r.course, 1)
       assert(r.members.every((k) => k.state === null))
     }

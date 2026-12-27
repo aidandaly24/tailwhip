@@ -14,13 +14,14 @@ npm start
 
 Open [localhost:4173](http://localhost:4173), [Test Drive](http://localhost:4173/test-drive) or [Driving School](http://localhost:4173/test-drive?school=1) in a WebGL 2 browser. The server reads `dist/` directly. After a change, run `npm run build` in a second terminal and refresh the page. Set `QA_PORT` to change the server port.
 
-Guest play works without an account. With no database configured the local server keeps rooms, ghost links and club standings in memory. Restarting the server clears those entries. Guest progress lives in the browser.
+Guest play works without an account. With no database configured the local server keeps rooms, ghost links, weekly rally totals and club standings in memory. Restarting the server clears those entries. Guest progress lives in the browser.
 
 ## Project map
 
 | Area | Start here |
 | --- | --- |
 | Startup, menus and input | [main.js](../src/main.js), [ui.js](../src/ui.js), [steering.js](../src/steering.js), [feedback.js](../src/feedback.js) |
+| Weekly rally and kart wraps | [weekly.js](../src/weekly.js), [weekly-client.js](../src/weekly-client.js), [weekly-ui.js](../src/weekly-ui.js), [regalia.js](../src/regalia.js), [API](../api/weekly.js) |
 | Physics, drivers and items | [sim.js](../src/sim.js), [dynamics.js](../src/dynamics.js), [rivals.js](../src/rivals.js), [items.js](../src/items.js) |
 | Tracks, models and rendering | [courses.js](../src/courses.js), [track.js](../src/track.js), [characters.js](../src/characters.js), [pipeline.js](../src/pipeline.js) |
 | Progress, training and rivalries | [career.js](../src/career.js), [mastery.js](../src/mastery.js), [school.js](../src/school.js), [duel.js](../src/duel.js) |
@@ -75,6 +76,7 @@ For other checks, run each script from the repo root with Node.js, for example `
 | First race and menus | `qa/drive.cjs`, `qa/crew.cjs --touch`, `qa/cup.cjs`, `qa/loading.cjs` |
 | Controls and sound | `qa/launch.cjs` for touch, `DESK=1 node qa/launch.cjs` for keyboard, `qa/steering.cjs` for simultaneous inputs |
 | Unlocks and customization | `qa/progression.cjs`, `qa/roster.cjs`, `qa/looks.cjs`, `qa/tour.cjs` for mastery and rewards |
+| Weekly rally | `qa/weekly.cjs` checks two reward tiers, previews, equipment, reload and offline fallback. Use a local server with `RACING_DATABASE_URL` unset. |
 | Practice | `qa/school.cjs` for twelve stars and liveries, `qa/powerups.cjs` for items, `qa/practice.cjs` for save isolation |
 | Rivals and highlights | `qa/competition.cjs` for saved cups, rivalry and all nine sectors. Repeat with `REDUCED=1` for reduced motion |
 | Replay Studio | `qa/studio.cjs` for cameras, cancellation and photo and video downloads. Set `CAPTURE_DIR` to an existing folder to keep exports |
@@ -105,7 +107,7 @@ Run the [20-second device test](https://racing.aidan-daly.com/?benchmark=1) or o
 ## Production setup
 
 1. Create a dedicated Postgres database named `racing_saves` and a restricted login named `racing_app`. Review the grants in [saves.sql](../tools/saves.sql) before applying them. The script changes access to the database.
-2. As the database owner, apply [saves.sql](../tools/saves.sql), [rooms.sql](../tools/rooms.sql) and [social.sql](../tools/social.sql) in order on a fresh database. For a deployment without shared clubs and ghost storage, skip the third script and set `sharedTables` to `false` in [social-config.js](../src/social-config.js) before building.
+2. As the database owner, apply [saves.sql](../tools/saves.sql), [rooms.sql](../tools/rooms.sql), [social.sql](../tools/social.sql) and [weekly.sql](../tools/weekly.sql) in order on a fresh database. For a deployment without shared clubs and ghost storage, skip the third script and set `sharedTables` to `false` in [social-config.js](../src/social-config.js) before building.
 3. Configure Neon Auth in a separate database, `tailwhip_auth`. Enable email and password sign-in, email code verification and session revocation on password reset. Trust the game origin and configure transactional email.
 4. Set `RACING_DATABASE_URL` to the restricted login's Neon connection string and `NEON_AUTH_BASE_URL` to the branch auth endpoint. Keep both in the server environment and out of version control.
 5. Deploy the Vercel functions with `npm run build` and output directory `dist`. [vercel.json](../vercel.json) defines the Test Drive route, asset caching and room function settings.
@@ -115,3 +117,9 @@ Run the [20-second device test](https://racing.aidan-daly.com/?benchmark=1) or o
 A room link invites anyone who holds it. Each seat has a separate key. The database serializes joins and grid changes with a per-room lock. Room entries expire, and opening rooms cleans up expired data. WebSockets relay movement on the same function instance. HTTP snapshots cover other instances and reconnects.
 
 Each client simulates its own kart and reports its time. The host simulates the CPU drivers. This model suits casual races between friends.
+
+### How weekly rallies work
+
+For an existing racing database, apply only [weekly.sql](../tools/weekly.sql). The table stores the UTC week, a hash of a random per-week key and the save's highest contribution. The key travels with the GP2 save. The API returns the player's contribution and the shared total. It does not need an account, a racing name or an extra request at startup.
+
+The server accepts bounded, cumulative scores for the active week. It uses a monotonic upsert so retries and older saves cannot double-count or lower a score. Earlier weeks are read-only for late reward checks. Like friend races, the event trusts client-reported results and is for casual play.

@@ -1,3 +1,4 @@
+import { wrapKit } from '../src/weekly.js'
 import { validId, openClub, closeClub, clubRound } from './paddock.js'
 import { trackOrder } from '../src/career.js'
 import http from 'node:http'
@@ -37,6 +38,7 @@ async function commit(room, prior, me, control) {
     prev?.token === me.token &&
     !me.left &&
     prev.vote === me.vote &&
+    prev.kit?.[7] === me.kit?.[7] &&
     prev.epoch === me.epoch &&
     now() - prev.seen < 9000 &&
     JSON.stringify(prev.state) === JSON.stringify(me.state) &&
@@ -134,8 +136,11 @@ function cleanBots(a) {
 }
 const pick = (x, hi = trackOrder.length - 1) => Math.max(0, Math.min(hi, x | 0))
 const kit = (m) =>
-  Array.from({ length: m?.[5] === 6 && m?.[6] ? 7 : m?.[5] ? 6 : m?.[4] ? 5 : 4 }, (_, i) =>
-    pick(m?.[i], i >= 5 ? 6 : 3),
+  wrapKit(
+    Array.from({ length: m?.[5] === 6 && m?.[6] ? 7 : m?.[5] ? 6 : m?.[4] ? 5 : 4 }, (_, i) =>
+      pick(m?.[i], i >= 5 ? 6 : 3),
+    ),
+    m?.[7],
   )
 function vote(grid) {
   const counts = Array(trackOrder.length).fill(0)
@@ -256,6 +261,16 @@ async function handle(msg) {
     return { left: true }
   }
   if (me.left && op !== 'join') return fail('You have left this room.')
+  // A wrap earned on the podium belongs on the next grid. Preserve the
+  // locked grid and all other kit slots while this race is still running.
+  const wrap = msg.kit?.[7]
+  if (
+    wrap &&
+    wrap !== me.kit?.[7] &&
+    msg.epoch === control.epoch &&
+    ((me.epoch === control.epoch && me.state?.[5]) || clean(msg.state)?.[5])
+  )
+    me.kit = wrapKit(me.kit || [0, 0, 0, 0], wrap)
   const rematch = op === 'rematch'
   const reset = op === 'reset'
   if (!me.slot && (rematch || reset) && control.epoch) {

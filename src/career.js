@@ -1,3 +1,4 @@
+import { restoreRally } from './weekly.js'
 import { awardMastery } from './mastery.js'
 import { restoreDuel } from './duel.js'
 export const crew = [
@@ -169,6 +170,7 @@ const array = (v, len, cap) => Array.from({ length: len }, (_, i) => n(v?.[i], c
 const period = (g) => ({ id: n(g?.id), n: n(g?.n) })
 export function profile(data = {}) {
   const legacyTracks = previousUnlocks(data)
+  const rally = restoreRally(data?.rally)
   return {
     ...(legacyTracks ? { legacyTracks } : {}),
     mastery: array(data?.mastery, 10, 9999999),
@@ -181,6 +183,7 @@ export function profile(data = {}) {
     aerial: data?.aerial === true,
     daily: period(data?.daily),
     weekly: period(data?.weekly),
+    ...(rally ? { rally } : {}),
     records: Array.from({ length: trackOrder.length }, (_, i) =>
       Array.from({ length: 4 }, (_, j) => {
         const t = data?.records?.[i]?.[j]

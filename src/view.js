@@ -171,6 +171,7 @@ export async function createView(root, settings, progress, stage) {
     preview = null,
     concealed = false,
     tryLook = null,
+    menuWrap = settings.wrap || 0,
     intro = 1,
     podium = 0,
     focusIndex = 0,
@@ -200,6 +201,7 @@ export async function createView(root, settings, progress, stage) {
     const look = masked ? 1 : menu ? (tryLook ?? settings.looks?.[chosen] ?? 0) : 0
     const style = menu
       ? (masked ? 1 << 20 : 0) +
+        menuWrap * 33554432 +
         gear * 2097152 +
         65536 * look +
         4096 * settings.color +
@@ -471,7 +473,7 @@ export async function createView(root, settings, progress, stage) {
       )
       const kit = masked || far ? 1 : menu ? gear : car.gear || 1
       const rank = menu ? prestige : car.prestige || 1
-      kartGear(g, id, kit, reduced ? 0 : time, rank)
+      kartGear(g, id, kit, reduced ? 0 : time, rank, masked ? 0 : menu ? menuWrap : car.wrap)
       driverGear(avatar, id, kit, reduced ? 0 : time, rank)
       const giantSize = 1 + 0.48 * (g.userData.size = motion(g.userData.size || 0, car.giant ? 1 : 0, 10))
       const ramp = rampHeight(car.d, car.x)

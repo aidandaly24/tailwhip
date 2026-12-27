@@ -1,3 +1,4 @@
+import { wrapKit } from './weekly.js'
 import { standings, roomOrder } from './scores.js'
 import { courses } from './courses.js'
 import { prizes, trackOrder } from './career.js'
@@ -225,6 +226,7 @@ export class Online {
       this.kit.push(opts.gear)
       if (opts.gear === 6 && opts.prestige > 1) this.kit.push(Math.min(6, opts.prestige))
     }
+    this.kit = wrapKit(this.kit, opts.wrap)
     this.name = opts.nickname || ''
     this.course = this.vote
     this.log = []
@@ -506,6 +508,7 @@ export class Online {
             look: kit[4] || 0,
             gear: kit[5] || 1,
             prestige: kit[6] || 1,
+            wrap: kit[7] || 0,
           })
           p.character = character
           const gridIndex = r.grid.findIndex((g) => g.slot === slot)

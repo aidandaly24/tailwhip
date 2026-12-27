@@ -1,6 +1,7 @@
 import * as T from 'three'
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
 import { colors } from './mastery.js'
+import { designs } from './weekly.js'
 import { box, place, surface, torus, sphere } from './parts.js'
 
 const kit = new Map()
@@ -276,19 +277,47 @@ function prism(mat, phase) {
 // The foil follows the actual bodywork coordinates on every chassis. Reuse
 // the existing paint pass and a per-kart uniform so inspecting one reward
 // never repaints the rest of the grid or changes the player's color choice.
+const inks = designs.map((d) => d.colors.map((hex) => new T.Color(hex)))
 function foil(material) {
-  const state = { value: new T.Vector2() }
+  const state = {
+    value: new T.Vector2(),
+    wrap: { value: 0 },
+    low: { value: inks[0][0] },
+    high: { value: inks[0][1] },
+  }
   material.onBeforeCompile = (shader) => {
     shader.uniforms.foil = state
+    shader.uniforms.wrapId = state.wrap
+    shader.uniforms.inkA = state.low
+    shader.uniforms.inkB = state.high
     shader.vertexShader =
       'varying vec3 vPanel;\n' +
       shader.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\nvPanel = position;')
     shader.fragmentShader =
-      'varying vec3 vPanel; uniform vec2 foil;\n' +
+      'varying vec3 vPanel; uniform vec2 foil; uniform float wrapId; uniform vec3 inkA, inkB;\n' +
       shader.fragmentShader.replace(
         '#include <color_fragment>',
         `
         #include <color_fragment>
+        if (wrapId > .5) {
+          // Wide swept stripes and a fine double pinstripe. These are in
+          // model space so each mark continues around the curved side pods.
+          float u = abs(vPanel.x) - .7*vPanel.z + .6*vPanel.y;
+          float a = clamp(fwidth(u), .002, .08);
+          float w = abs(fract(u * 1.28) - .5);
+          float band = 1. - smoothstep(.16-a, .16+a, w);
+          float edge = 1. - smoothstep(.022-a,.022+a,abs(w-.24));
+          vec3 base = mix(inkA, inkB, band);
+          base = mix(base, mix(inkB,vec3(1.),.60), edge);
+          if (wrapId > 4.5) {
+            // Foil keeps an iridescent finish even with reduced motion.
+            float phase = .6*vPanel.z + .43*abs(vPanel.x) - foil.y;
+            vec3 glint = .5 + .5*cos(6.28318*(phase+vec3(.0,.33,.66)));
+            float flash = 1. - smoothstep(.018,.12,abs(fract(phase)-.5));
+            base += glint * .38 + flash * vec3(1.2,1.,.73);
+          }
+          diffuseColor.rgb = base;
+        }
         if (foil.x > .5) {
           float x = abs(vPanel.x), z = vPanel.z;
           // Gold pinstripes curve out over the nose. A second checker band
@@ -310,15 +339,22 @@ function foil(material) {
         }`,
       )
   }
-  material.customProgramCacheKey = () => 'champion-foil-1'
+  material.customProgramCacheKey = () => 'champion-foil-2'
   material.needsUpdate = true
   return state
 }
-export function kartGear(group, id, level, t, rank = 1) {
+export function kartGear(group, id, level, t, rank = 1, wrap = 0) {
   const data = group.userData
   const champion = level === 6 && rank >= 2
-  if (champion && !data.foil && data.paint) data.foil = foil(data.paint)
-  if (data.foil) data.foil.value.set(+champion, (t * 0.26) % 1)
+  if ((champion || wrap) && !data.foil && data.paint) data.foil = foil(data.paint)
+  if (data.foil) {
+    const f = data.foil
+    f.value.set(+champion, (t * 0.26) % 1)
+    if (wrap !== f.wrap.value) {
+      f.wrap.value = wrap
+      if (wrap) [f.low.value, f.high.value] = inks[(wrap - 1) % 4]
+    }
+  }
   if (data.wing && data.wingId !== id) {
     data.wing.removeFromParent()
     data.wing = null

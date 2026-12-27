@@ -1,0 +1,292 @@
+/* Rally swatches echo the two inks and pinstripes on the 3D body. */
+.wrap-chip {
+  display: block;
+  flex: none;
+  width: 35px;
+  height: 26px;
+  transform: skew(-12deg);
+  border-radius: 3px;
+  box-shadow: inset 0 1px 0 #ffffff70, inset 0 -3px #0003;
+  background:
+    var(--sheen, linear-gradient(transparent, transparent)),
+    repeating-linear-gradient(120deg, var(--ink-a, #205cda) 0 35%, white 35% 40%,
+      var(--ink-a, #205cda) 40% 48%, var(--ink-b, #46fdd9) 48% 84%, var(--ink-a, #205cda) 84% 100%);
+}
+.wrap-chip.foil {
+  --sheen: linear-gradient(117deg, #c6ff75b3 4%, #8ff8ff80 30%, #fff 44%, #fe94fd90 63%, #ffdb5d73);
+  background-blend-mode: screen;
+}
+.rally-board {
+  padding: 13px 15px 10px;
+  border-radius: 5px;
+  border-top: 3px solid var(--ink-b);
+  background:
+    linear-gradient(120deg, #141d36 51%, #111a32dc 80%, #111a3280),
+    repeating-conic-gradient(#fff2 0 25%, transparent 0 50%) right top / 30px 30px,
+    linear-gradient(176deg, var(--ink-a), #111a32 46%);
+}
+.rally-head, .rally-meter, .rally-status, .wrap-bar, .wrap-list button, .rally-pay, .wrap-prize, .wrap-link {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 7px;
+}
+.rally-head, .rally-board small, .rally-status, .rally-copy, .wrap-note, .rally-pay small {
+  display: flex;
+  color: #d4e0f6;
+  font-size: 14px;
+}
+.rally-head b, .rally-hero, .wrap-link, .wrap-equip, .rally-pay b {
+  color: var(--cream);
+  font: italic 800 19px/1 Condensed;
+  text-transform: uppercase;
+}
+.rally-head b {
+  color: var(--ink-b);
+  letter-spacing: .05em;
+}
+.rally-hero {
+  display: flex;
+  align-items: center;
+  gap: 15px;
+  margin: 13px 4px 11px;
+  text-align: left;
+  font-size: 33px;
+}
+.rally-hero .wrap-chip {
+  width: 63px;
+  height: 45px;
+}
+.rally-hero small {
+  margin-top: 3px;
+  font: 600 14px Barlow;
+  text-transform: none;
+}
+.rally-copy {
+  display: block;
+  line-height: 1.33;
+}
+.rally-meter {
+  gap: 4px;
+  flex-wrap: wrap;
+  margin-top: 10px;
+  font-size: 15px;
+  font-variant-numeric: tabular-nums;
+}
+.rally-meter > i {
+  flex: 0 0 100%;
+  height: 7px;
+  background: #ffffff2a;
+  transform: skew(-14deg);
+}
+.rally-meter i i {
+  display: block;
+  height: 100%;
+  background: var(--ink-b);
+}
+.rally-meter + .rally-meter i i {
+  background: linear-gradient(100deg, #ffb921, #fff9a3, #f7c4ff, #74fff0);
+}
+.rally-status {
+  margin-top: 5px;
+  font-size: 13px;
+}
+.rally-status button, .wrap-bar button {
+  color: #ffdc6b;
+  min-height: 40px;
+  font-size: 15px;
+}
+.rally-board > small {
+  font-size: 12px;
+}
+.rally-pay, .wrap-prize {
+  margin: 9px 0;
+  gap: 12px;
+  padding: 9px 12px;
+  justify-content: flex-start;
+  background: #263453;
+  border-radius: 4px;
+}
+.rally-pay small {
+  display: block;
+  font-size: 13px;
+  margin-top: 3px;
+}
+.wrap-prize {
+  width: 100%;
+  min-height: 44px;
+  text-align: left;
+  background: #ffc447;
+  color: #1d1520;
+}
+.wrap-prize b {
+  margin-left: auto;
+  font: italic 800 17px Condensed;
+  text-transform: uppercase;
+}
+.wrap-link {
+  position: absolute;
+  top: max(14px, env(safe-area-inset-top));
+  right: calc(var(--edge) + 122px);
+  z-index: 3;
+  min-height: 44px;
+  padding: 7px 15px;
+  background: #101932ef;
+  border-radius: 3px;
+}
+.wrap-link .wrap-chip {
+  width: 27px;
+  height: 20px;
+}
+.wrap-bay h2 {
+  margin: 2px 0 4px;
+  font-size: clamp(32px, 4.3vw, 51px);
+}
+.wrap-list {
+  display: grid;
+  grid-template-columns: 1.4fr 1fr;
+  gap: 7px;
+  margin: 15px 0;
+}
+.wrap-list button {
+  min-height: 50px;
+  padding: 6px 11px;
+  color: #f5f5ff;
+  background: #263453;
+  border-radius: 4px;
+  font: italic 800 clamp(16px, 1.6vw, 22px) Condensed;
+  white-space: nowrap;
+}
+.wrap-list button[aria-pressed='true'] {
+  background: var(--cream);
+  color: var(--night);
+}
+.wrap-list button span {
+  margin-right: auto;
+}
+.wrap-list button svg {
+  width: 16px;
+  height: 16px;
+}
+.wrap-equip {
+  width: 100%;
+  min-height: 47px;
+  border-radius: 3px;
+  color: var(--night);
+  background: #ffd358;
+}
+@media (hover: hover) {
+  .wrap-link:hover, .rally-hero:hover, .wrap-equip:hover, .wrap-prize:hover, .wrap-list button:hover {
+    filter: brightness(1.16);
+  }
+}
+@media (max-width: 900px), (max-height: 560px) {
+  .wrap-list {
+    gap: 5px;
+    margin: 9px 0;
+  }
+  .wrap-list button {
+    min-height: 42px;
+    font-size: 17px;
+    padding: 4px 8px;
+  }
+  .wrap-list .wrap-chip, .rally-pay .wrap-chip, .wrap-prize .wrap-chip {
+    width: 26px;
+    height: 21px;
+  }
+  .wrap-equip {
+    min-height: 42px;
+  }
+}
+@media (max-aspect-ratio: 95/100) {
+  .build.wrap-bay {
+    height: min(61dvh, 385px);
+  }
+  .wrap-bay h2 {
+    margin: 0 0 4px;
+    font-size: 32px;
+  }
+  .wrap-list button {
+    min-height: 46px;
+  }
+}
+@media (max-height: 620px) {
+  .wrap-bar button {
+    min-height: 30px;
+  }
+  .wrap-list button {
+    min-height: 38px;
+  }
+  .wrap-bay h2 {
+    font-size: 28px;
+  }
+}
+@media (min-aspect-ratio: 95/100) and (max-width: 760px) {
+  .build.wrap-bay {
+    width: min(48vw, 316px);
+    padding-inline: 4px;
+  }
+  .wrap-list button {
+    padding-inline: 6px;
+    font-size: 16px;
+    gap: 4px;
+  }
+  .wrap-list .wrap-chip {
+    width: 20px;
+  }
+}
+
+/* Keep both the shared and personal goals in view on wider screens. */
+@media (min-width: 760px) and (min-height: 510px) {
+  .panel:has(.rally-goals) {
+    width: min(760px, 94vw);
+  }
+  .rally-goals {
+    display: grid;
+    grid-template-columns: 1.1fr 1fr;
+    gap: 30px;
+    align-items: center;
+    margin: 19px 0 12px;
+  }
+  .panel:has(.rally-goals) > .btn {
+    display: inline-flex;
+    width: 50%;
+    margin-left: 6px;
+  }
+  .panel:has(.rally-goals) > .textbtn {
+    width: 47%;
+  }
+}
+@media (max-width: 759px), (max-height: 509px) {
+  .panel:has(.rally-goals) {
+    position: relative;
+  }
+  .panel:has(.rally-goals) > .textbtn {
+    position: absolute;
+    right: 10px;
+    top: 31px;
+    margin: 0;
+    width: auto;
+    color: var(--cream);
+    font-size: 17px;
+  }
+}
+@media (max-height: 339px) {
+  .build.wrap-bay {
+    padding-block: 4px;
+  }
+  .wrap-list {
+    margin-block: 5px;
+  }
+  .wrap-list button {
+    min-height: 36px;
+  }
+}
+@media (max-width: 360px) {
+  .panel:has(.rally-goals) > h2 {
+    font-size: 34px;
+  }
+  .panel:has(.rally-goals) .tabs button {
+    font-size: 14px;
+  }
+}

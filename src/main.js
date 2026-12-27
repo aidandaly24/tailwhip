@@ -1,3 +1,6 @@
+import { ownsWrap, recordRally, weekAt, wrapKit } from './weekly.js'
+import { weeklyClient } from './weekly-client.js'
+import * as rallyUI from './weekly-ui.js'
 import { sharedTables } from './social-config.js'
 import { cupDuel } from './duel.js'
 import { lessons, lessonDelta, lessonRun } from './school.js'
@@ -282,6 +285,8 @@ let active = loadCup(existing?.active),
   trackPage = 0,
   selectedCup = active?.id ?? 0,
   garageTab = 'look',
+  wrapBack = 'garage',
+  tryWrap = 0,
   tryLook = null,
   statsTab = 'goals',
   trial = false,
@@ -325,6 +330,7 @@ if (!Object.hasOwn(mobile.modes, settings.steering)) settings.steering = 'button
 if (!unlocked(career, crew[settings.character])) settings.character = 0
 settings.looks = driverLooks(career, settings.looks)
 function checkSelection() {
+  settings.wrap = career.rally?.wear || 0
   if (!trackOpen(career, settings.track)) settings.track = 0
   if (!cupOpen(career, selectedCup, active)) selectedCup = active?.id ?? 0
 }
@@ -342,8 +348,10 @@ function syncCareer() {
 }
 addEventListener('storage', (e) => {
   if (e.key !== key) return
+  const before = career
   syncCareer()
-  if (mode === 'home' || mode === 'invited') renderUI()
+  if (career !== before && mode === 'stats' && statsTab === 'goals') weekly.refresh()
+  if (mode === 'home' || mode === 'invited' || mode === 'stats') renderUI()
 })
 function save() {
   if (testDrive) return
@@ -356,6 +364,37 @@ function save() {
   cloud?.saved()
 }
 save()
+
+const weekly = weeklyClient(
+  () => career,
+  (prizes, dirty) => {
+    if (dirty) save()
+    if (reward?.next === career) reward.rally?.prizes.push(...prizes)
+    drawRally()
+  },
+  !test || (!query.has('portable') && ['localhost', '127.0.0.1'].includes(location.hostname)),
+)
+function drawRally() {
+  // Leave the rest of the podium (film, focus, scroll position) alone.
+  const card = el('weekly-rally'),
+    prize = el('weekly-prize')
+  if (!card && !prize) return
+  const active = layer.querySelector('#weekly-rally :focus, #weekly-prize :focus')?.dataset.action
+  if (card) card.innerHTML = rallyUI.board(career.rally, weekly.state)
+  if (prize && reward?.rally) prize.innerHTML = rallyUI.payout(reward.rally, career.rally, weekly.state)
+  if (active) layer.querySelector('[data-action="' + active + '"]')?.focus({ preventScroll: true })
+}
+addEventListener('online', () => {
+  if (weekly.state.offline && !testDrive) weekly.refresh()
+})
+const checkWeek = () => {
+  if (!el('weekly-rally') || document.hidden) return
+  if (weekly.state.week !== weekAt()) weekly.refresh()
+  else drawRally()
+}
+document.addEventListener('visibilitychange', checkWeek)
+setInterval(checkWeek, 60000)
+
 function choose(id) {
   tryLook = null
   if (!crew[id]) return
@@ -413,6 +452,7 @@ function finish() {
   career = result.next
   fresh = [...new Set([...fresh, ...result.unlocks.map((k) => k.id)])]
   reward = { ...result, match, medal, revealIndex: 0 }
+  if (!testDrive) reward.rally = recordRally(career, player.stats)
   if (!online) {
     const col = trial ? 3 : (series?.level ?? settings.level)
     const record = career.records[courseId]
@@ -440,6 +480,7 @@ function finish() {
     mode = 'spectate'
     focusIndex = ranking.find((c) => !c.done && !c.offline).i
   }
+  if (!testDrive) weekly.refresh()
   renderUI()
 }
 function pickTrack(id) {
@@ -634,6 +675,7 @@ function start(kind = 'quick', resume = null) {
     const c = driver(i, (settings.color + i) % 10, trial ? 0 : i === 0 ? 5 : i === 5 ? 0 : i)
     c.character = grid[i]
     c.look = i ? 0 : settings.looks[c.character]
+    c.wrap = i ? 0 : settings.wrap
     c.gear = i ? 1 : gear(c.character)
     c.prestige = i ? 1 : prestige(c.character)
     c.bot = i !== 0
@@ -1100,6 +1142,26 @@ function change(action) {
     preview = null
     angle = 0
   }
+  if (kind === 'wraps' && !testDrive && (mode === 'stats' || mode === 'garage')) {
+    wrapBack = mode
+    mode = 'garage'
+    garageTab = 'wraps'
+    tryWrap = /^[1-8]$/.test(key) ? +key : settings.wrap || 0
+    tryLook = preview = null
+    angle = 0
+  }
+  if (kind === 'wraptry' && mode === 'garage' && garageTab === 'wraps' && /^[0-8]$/.test(key)) {
+    tryWrap = +key
+  }
+  if (kind === 'wrapwear' && career.rally && /^[0-8]$/.test(key) && ownsWrap(career.rally, +key)) {
+    settings.wrap = career.rally.wear = +key
+    if (online) {
+      online.kit = wrapKit(online.kit, +key)
+      online.pump()
+    }
+    save()
+    if (mode === 'results') return drawRally()
+  }
   if (kind === 'category') {
     tryLook = null
     garageTab = key
@@ -1119,7 +1181,9 @@ function change(action) {
   if (kind === 'stats') {
     mode = 'stats'
     statsTab = key || 'goals'
+    if (statsTab === 'goals' && !testDrive) weekly.refresh()
   }
+  if (kind === 'rally') return weekly.refresh()
   if (kind === 'skip' && count > 3 && !online) count = 3
   if (kind === 'rename') {
     settings.nickname = el('nickname')
@@ -1172,6 +1236,7 @@ function change(action) {
   }
   if (kind === 'color') {
     settings.color = +key
+    if (career.rally) settings.wrap = career.rally.wear = 0
     save()
   }
   if (kind === 'steering' && Object.hasOwn(mobile.modes, key)) {
@@ -1369,6 +1434,7 @@ addEventListener('keydown', (e) => {
   }
   if (e.target.tagName === 'BUTTON' && ['Enter', 'Space'].includes(e.code) && mode !== 'race') return
   if (e.code === 'Escape' && !e.repeat) {
+    if (mode === 'garage' && garageTab === 'wraps') return change(wrapBack)
     if (
       [
         'controls',
@@ -1430,7 +1496,11 @@ function renderUI() {
       !((career.hiddenGear >> masteryID) & 1),
       inspectLevel,
     )
-  if (mode === 'garage') layer.innerHTML = ui.garage(settings, career, garageTab, preview, fresh, tryLook)
+  if (mode === 'garage') {
+    layer.innerHTML = garageTab === 'wraps'
+      ? `<section class="menu workshop">${ui.btn(wrapBack, 'Back', 'left', true)}${rallyUI.collection(career.rally, tryWrap, ui.icon)}</section>`
+      : ui.garage(settings, career, garageTab, preview, fresh, tryLook)
+  }
   if (mode === 'home' || mode === 'garage') {
     const selected = layer.querySelector('.picked')
     if (selected) {
@@ -1568,6 +1638,7 @@ function renderUI() {
       'Performance · ' + settings.quality,
     )
   }
+  if (mode === 'stats' || mode === 'results') drawRally()
   updateAudio()
 }
 function updateAudio() {
@@ -1713,6 +1784,7 @@ function frame(now) {
             : 1
           : prestige(preview ?? settings.character),
       tryLook: mode === 'garage' ? tryLook : null,
+      menuWrap: mode === 'garage' && garageTab === 'wraps' ? tryWrap : settings.wrap,
       ranking: podiumGrid(),
       focusIndex,
       podium,
@@ -1745,6 +1817,7 @@ async function boot() {
       (data) => {
         fresh = crew.filter((k) => !unlocked(career, k) && unlocked(data.career, k)).map((k) => k.id)
         career = data.career
+        if (mode === 'stats' && statsTab === 'goals') weekly.refresh()
         active = data.active || null
         selectedCup = active?.id ?? 0
         checkSelection()
