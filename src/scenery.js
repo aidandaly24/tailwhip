@@ -1,3 +1,4 @@
+import { sites } from './sector-plan.js'
 import { districts, buildObstacle, animateObstacle } from './districts.js'
 import * as T from 'three'
 import { pi, canvas, box, rod, torus, place, sphere, surface, combine } from './parts.js'
@@ -43,6 +44,8 @@ export function scenery(c) {
   if (id === 0) resort(context)
   if (id === 2) marina(context)
   if (id === 3) glade(context)
+  plantBanks(context)
+  if (id === 2) headlands(context)
   audience(context)
   obstacles(context)
   return (t, camera, hide) => {
@@ -880,6 +883,110 @@ function volcano({ prop, instance, boulder, rock, dark, random, clear, updates, 
   }
 }
 
+// Build a whole bank as one colored mesh. The lower lobes face into shade,
+// curved leaves catch the key light, and flowers sit on the silhouette.
+const banks = {
+  0: [0x143c34, 0x598938, 0xb5ce50, 0xec407c, 0xffedf3],
+  2: [0x064b48, 0x18a260, 0xace73e, 0xff315d, 0xffcc42],
+  3: [0x183e2a, 0x579221, 0xb1dd37, 0x926bff, 0xffb928],
+  6: [0x17343d, 0x378666, 0x99c84a, 0xff5297, 0xffdfde],
+  11: [0x10514b, 0x70b82f, 0xd2eb53, 0xfe4687, 0xfff478],
+}
+function flowerBank(palette, compact) {
+  const [shade, green, tip, pink, gold] = palette.map((v) => new T.Color(v))
+  const group = new T.Group()
+  const leaves = new T.MeshLambertMaterial({ vertexColors: true, side: T.DoubleSide })
+  leaves.userData.range = 109
+  leaves.userData.noShadow = compact
+  function lobe(x, y, z, w, h, l, dark, light, angle, tilt) {
+    const geo = new T.IcosahedronGeometry(1, 0)
+    const pos = geo.attributes.position
+    const rgb = []
+    const col = new T.Color()
+    for (let i = 0; i < pos.count; i++) {
+      const t = (pos.getY(i) + 1) / 2
+      rgb.push(...col.lerpColors(dark, light, t * t).toArray())
+    }
+    geo.setAttribute('color', new T.Float32BufferAttribute(rgb, 3))
+    geo.scale(w, h, l)
+    place(group, geo, leaves, x, y, z, 0, angle, tilt)
+  }
+  for (let i = -1; i <= 1; i++) {
+    const y = 0.39 - i * i * 0.19
+    lobe(0, y, i * 1.25, 1.04, 0.91, 1.14, shade, green, i * 0.41, 0.12)
+    const n = compact ? 4 : 7
+    for (let j = 0; j < n; j++) {
+      const a = (j * 2 * pi) / n + i
+      const x = Math.cos(a), z = -Math.sin(a)
+      const h = 0.65 + 0.21 * Math.cos(5 * a)
+      lobe(x * 0.54, y + 0.44, i * 1.25 + z * 0.62, 0.21, h, 0.27, shade, tip, a, -0.89)
+    }
+    for (let k = 0; k < (compact ? 2 : 4); k++) {
+      const a = k * 2.4 + i
+      const petal = (k + i) % 3 ? pink : gold
+      lobe(Math.cos(a) * 0.49, y + 0.92 + k * 0.035, i * 1.25 + Math.sin(a) * 0.51,
+        0.28, 0.24, 0.25, petal, petal.clone().multiplyScalar(1.85), a, 0.2)
+    }
+  }
+  return combine(group).children[0]
+}
+
+// Deterministic patches separated by long sightlines. Avoid moving sectors,
+// shortcut tapers and the entire footprint of adjacent sections of the road.
+function plantBanks({ id, compact, instance, clear, paint }) {
+  if (!banks[id]) return
+  const { geometry, material } = flowerBank(banks[id], compact)
+  const island = id === 11 ? new T.DodecahedronGeometry(0.5, 0) : null
+  for (const s of [-1, 1]) {
+    for (let d = 9; d < L - 35; d += 4.05) {
+      const wave = Math.sin(d * 0.086 + s * 2.2) + 0.44 * Math.sin(d * 0.173)
+      if (wave < -0.22 || branchWidth(d, s) || branchWidth(d + 5, s) || branchWidth(d - 5, s)) continue
+      if (Math.abs(d - sites[id].d) < 23 || (id === 0 && d > 0.45 * L - 3 && d < 0.45 * L + 70)) continue
+      const { p, yaw, pitch } = road(d, s * (9.62 + 0.25 * Math.sin(d)), id === 2 ? -0.18 : -0.04)
+      if (!clear(p, 1.23)) continue
+      const scale = 0.85 + 0.2 * wave + 0.16 * Math.sin(4.3 * d)
+      const turn = yaw + (Math.sin(d * 1.1) < 0 ? pi : 0)
+      instance(material, p.x, p.y, p.z, turn === yaw ? pitch : -pitch, turn,
+        1, scale, 0.92 + 0.12 * Math.sin(d), geometry, 0, wave > 0.4 ? 0xfff4cc : 0xe8f9ff)
+      if (island) {
+        instance(paint, p.x, p.y - 1.95, p.z, pitch, yaw,
+          4.37, 4.55, 6.48, island, 0, 0xa17358)
+        instance(paint, p.x, p.y - 0.43, p.z, pitch, yaw,
+          4.41, 1.05, 6.61, island, 0, 0x84c834)
+      }
+    }
+  }
+}
+
+// Three distant headlands frame the open stretches. Use the same instancer
+// as the track but a long visibility range so the silhouettes emerge in fog.
+function headlands({ clear, instance }) {
+  const stone = surface(0xffffff, 0.94, 0)
+  stone.userData.range = 270
+  stone.userData.noShadow = true
+  // A shared, wind-cut profile with narrow shelves. The paired rings
+  // carry the same deformation at the join so the seams stay closed.
+  const column = new T.CylinderGeometry(0.36, 0.59, 1, 11, 6)
+  const pos = column.attributes.position
+  for (let i = 0; i < pos.count; i++) {
+    const x = pos.getX(i), y = pos.getY(i), z = pos.getZ(i)
+    const r = 1 + 0.09 * Math.sin(12 * x + 4 * z) + 0.07 * Math.cos(9 * z + 3 * y)
+    pos.setXYZ(i, x * r + 0.11 * y, y + 0.025 * Math.sin(8 * x + 7 * z), z * r)
+  }
+  column.computeVertexNormals()
+  for (const [x, z, size] of [[-108, -88, 1], [54, -310, 1.15], [286, 28, 0.92]]) {
+    for (let k = -4; k <= 4; k++) {
+      const px = x + 14 * k, pz = z + Math.cos(k * 1.4) * 17
+      if (!clear({ x: px, z: pz }, 32)) continue
+      const h = size * (56 - Math.abs(k) * 10 + 13 * Math.sin(k * 13.4))
+      const tone = [0xa75a49, 0xcc7651, 0xc97859][(k + 4) % 3]
+      instance(stone, px, h * 0.5 - 6, pz, 0, k, 36, h + 8, 34, column, 0, tone)
+      instance(stone, px, h - 2.6, pz, 0, k, 29, 3.8, 26, column, 0, 0x65a433)
+      instance(stone, px, h * 0.23 - 4, pz + 6, 0.09, k + 1, 40, h * 0.58 + 5, 37, column, 0, 0x9c5344)
+    }
+  }
+}
+
 function sea({ scene, id, updates, compact, view }) {
   const lava = id === 5
   const water = new T.ShaderMaterial({
@@ -901,14 +1008,22 @@ function sea({ scene, id, updates, compact, view }) {
      float w=n(p*.19+vec2(.36,.09)*clock);
      float w2=n(p*.84+vec2(.25,-.27)*clock+2.2*w);
      float f=w*.65+w2*.35;
-     vec3 c=mix(vec3(.008,.39,.42),vec3(.025,.9,.86),f*f);
-     vec3 refl=reflect(normalize(world-cameraPosition),normalize(vec3(.18*w2-.09,1.,.17*w-.085)));
-     float spec=dot(refl,normalize(vec3(.77,.41,-.53)));
-     c+=vec3(3.,2.,1.5)*pow(max(0.,spec),524.);
-     c+=.6*smoothstep(.754,.85,f);
+     vec3 ray=world-cameraPosition;
+     float distanceToEye=length(ray);
+     vec3 normalW=normalize(vec3(.2*w2-.1,1.,.23*w-.115));
+     vec3 eye=normalize(-ray);
+     vec3 refl=reflect(-eye,normalW);
+     float horizon=pow(1.-clamp(dot(normalW,eye),0.,1.),4.);
+     float spec=max(0.,dot(refl,normalize(vec3(46.,36.,-38.))));
+     float nearWater=1.-smoothstep(16.,93.,distanceToEye);
+     vec3 c=mix(vec3(.006,.11,.36),vec3(.012,.76,.71),clamp(.36*nearWater+f*f,0.,1.));
+     c=mix(c,vec3(.35,.73,1.09),.45*horizon);
+     c+=vec3(1.,.9,.73)*(.54*pow(spec,46.)+3.6*pow(spec,357.));
+     c+=.75*smoothstep(.727,.836,f)*nearWater;
+     c=mix(c,vec3(.23,.61,.92),smoothstep(46.,226.,distanceToEye));
      if(theme==5.)c=mix(vec3(.15,.007,.003),vec3(2.15,.15,.003),smoothstep(.18,.58,f))+vec3(2.5,.93,.016)*smoothstep(.55,.88,w2);
      if(theme==1.)c=.031*c+vec3(.02,.035,.17)*f+vec3(.435,.02,.27)*smoothstep(.72,.82,f);
-     if(theme==10.)c=vec3(.005,.06,.13)+vec3(.02,.29,.39)*f*f+vec3(.06,.72,.53)*smoothstep(.65,.85,f);
+     if(theme==10.)c=vec3(.005,.06,.13)+vec3(.02,.29,.39)*f*f+vec3(.06,.72,.53)*smoothstep(.65,.85,f)+vec3(.025,.15,.19)*horizon;
      gl_FragColor=vec4(c,1.);
     }`,
   })

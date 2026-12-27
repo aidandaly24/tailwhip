@@ -1,9 +1,11 @@
 import { courseId, L, wetness } from './courses.js'
 import { raceEffects } from './race-fx.js'
+import { raceMix } from './race-mix.js'
 import { raceVoices } from './voices.js'
 
 let ctx,
   master,
+  mix,
   previous = null,
   effects,
   callouts,
@@ -46,7 +48,7 @@ async function prepare(name) {
     source.loopStart = 0.18
     source.loopEnd = buffer.duration - 0.17
     gain.gain.value = 0
-    source.connect(gain).connect(master)
+    source.connect(gain).connect(mix.track)
     source.start()
     bank[name] = { gain: gain.gain, pitch: source.playbackRate }
   } catch {
@@ -61,7 +63,7 @@ function shot(key, offset, length, volume, rate = 1) {
     gain = ctx.createGain()
   source.buffer = bank[key]
   source.playbackRate.value = rate
-  source.connect(gain).connect(master)
+  source.connect(gain).connect(key === 'podium' ? mix.music : master)
   gain.gain.setValueAtTime(volume, ctx.currentTime)
   gain.gain.setTargetAtTime(0, ctx.currentTime + (length / rate) * (key === 'podium' ? 0.9 : 0.8), 0.05)
   source.start(0, offset, length)
@@ -108,7 +110,7 @@ function score(name, volume = 0, rate = 1) {
     source.buffer = bank[name]
     source.loop = true
     source.loopEnd = Math.min(name === 'sprint' ? 40 : 48, source.buffer.duration)
-    source.connect(gain).connect(master)
+    source.connect(gain).connect(mix.music)
     gain.gain.value = 0
     source.start()
     theme = { source, gain: gain.gain }
@@ -131,8 +133,9 @@ export function enable() {
     master = ctx.createGain()
     master.connect(ctx.destination)
     master.gain.value = 0.71
+    mix = raceMix(ctx, master)
     effects = raceEffects(ctx, master, shot, fade)
-    callouts = raceVoices(ctx, prepare, shot, fade)
+    callouts = raceVoices(ctx, prepare, shot, fade, mix.speech)
     document.addEventListener('visibilitychange', () => {
       if (document.hidden) ctx.suspend().catch(() => {})
       else if (enabled) ctx.resume().catch(() => {})
@@ -169,7 +172,9 @@ export function drive(c, audible, podium = false, { sound: on, music, voices }, 
   else if (next === 'menu') score('paddock', 0.48)
   else if (next === 'race') score('sprint', count > 0 ? 0.17 : c.lap >= 2 ? 0.46 : 0.4, c.lap >= 2 ? 1.11 : 1)
   else score('')
-  effects(on && next === 'race' ? c : null)
+  const active = on && next === 'race' ? c : null
+  mix.update(active, count)
+  effects(active)
   if (next !== 'race') {
     previous = null
     return
@@ -211,7 +216,10 @@ export function drive(c, audible, podium = false, { sound: on, music, voices }, 
     road * (c.drift ? 0.11 + 0.13 * scrub + 0.043 * c.tier : c.stun ? 0.37 : 0),
     0.72 + f * 0.13 + c.tier * 0.095 + scrub * 0.13,
   )
-  layer('wind', 0.04 + 0.16 * f * f, 0.8 + 0.44 * f)
+  // Wind falls away inside a slipstream, then rushes back at breakaway.
+  const airspeed = Math.min(1.22, (v + Math.abs(c.rise || 0)) / 40)
+  const shelter = 1 - 0.57 * Math.min(1, c.draft || 0)
+  layer('wind', 0.04 + 0.16 * airspeed ** 2 * shelter, 0.8 + 0.44 * airspeed)
   layer('rain', courseId === 1 ? 0.18 * wetness(c.elapsed || 0) : 0)
   layer('shore', courseId === 2 ? 0.2 : 0)
   layer('arena', 0.16 * near)

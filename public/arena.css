@@ -4,9 +4,9 @@
   display: grid;
   place-items: center;
   background:
-    linear-gradient(115deg, #070e21f2, #130e26b5),
-    repeating-linear-gradient(125deg, #1118272b 0 15px, #09071799 16px 28px);
-  backdrop-filter: blur(8px);
+    radial-gradient(75% 85% at 12% 18%, #18376787, transparent 75%),
+    radial-gradient(74% 78% at 91% 76%, #39245068, transparent 76%),
+    linear-gradient(#0e182ef7, #080d1dfc);
   padding: clamp(8px, 3vh, 28px) max(12px, env(safe-area-inset-left));
   overflow: hidden;
 }
@@ -131,7 +131,7 @@
   position: absolute;
   inset: 0;
   z-index: -1;
-  background: linear-gradient(178deg, #12132811, #08112af5 90%), var(--photo);
+  background: linear-gradient(178deg, #0d193300 12%, #08112a38 39%, #08112af5 94%), var(--photo);
   transition: transform 0.25s;
 }
 .pit-tile svg {

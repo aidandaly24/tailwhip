@@ -31,7 +31,9 @@
 
 [Controls and racing tips](docs/how-to-play.md) · [Cups and unlocks](docs/how-to-play.md#tracks-and-cups) · [Replay Studio](docs/how-to-play.md#replay-studio)
 
-**Land your first trick.** Try Air Trick in [Driving School](https://racing.aidan-daly.com/test-drive?school=1). Release Drift before the ramp, then tap it again just after takeoff. Retry instantly or slow the lesson down.
+**Land your first trick.** Try Air Trick in [Driving School](https://racing.aidan-daly.com/test-drive?school=1). Release Drift before the ramp, then tap it again as you leave the ramp. A tap up to 90 ms early still counts. Retry instantly or slow the lesson down.
+
+**Bank a Style combo.** Link drift exits, tricks, slipstreams and parries less than 3.5 seconds apart to build a multiplier up to ×5. Drive clean until the timer runs out or cross the finish line to bank the points. A crash costs you the active combo. Style is separate from XP and Ranked points.
 
 **Pick a suit.** In [Garage → Suit](docs/how-to-play.md#garage), drag your driver or use the arrows to turn them around. Earn XP to unlock Alpine, Night Ops and Champion.
 

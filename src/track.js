@@ -1,3 +1,4 @@
+import { pennant } from './banners.js'
 import { doubleGate } from './items.js'
 import { roadsideBatch, roadSurface } from './visibility.js'
 import { sectorArt } from './sector-art.js'
@@ -394,6 +395,7 @@ function build(scene, prev) {
     pos.setXYZ(j, q.x, q.y, q.z)
   }
   boulder.computeVertexNormals()
+  const fabric = pennant(compact)
   const flag = label(
     ' TAILWHIP ',
     '#fff',
@@ -465,7 +467,7 @@ function build(scene, prev) {
     for (let d = -46; d < 68; d += 11.5) {
       if (s === 1 && Math.abs(d - 11.5) < 0.3) continue
       prop(steel, d, s * 8.14, 2.8, 0.083, 5.6, 0.083)
-      prop(flag, d, s * 8.14, 3.71, 3.84, 0.8, 1, s > 0 ? -0.46 : 0.46, 0, plane, pi / 2)
+      prop(flag, d, s * 8.14, 3.71, 3.84, 0.8, 1, s > 0 ? -0.46 : 0.46, 0, fabric.mesh, pi / 2)
     }
     if (id === 0 || id === 3)
       for (let d = 0; d < L; d += id === 3 ? 1.64 : 2.15) {
@@ -809,7 +811,8 @@ function build(scene, prev) {
     for (const batch of batches) batch(eye, dir, threshold, view, shadows)
   }
   let previousDrop = -1
-  function update(time, camera, hidden = false, distance = 0) {
+  function update(time, camera, hidden = false, distance = 0, reduced = false) {
+    fabric.update(time, reduced)
     sector(time, camera, hidden, distance)
     if (breach) {
       const lap = lapOf(distance, L)

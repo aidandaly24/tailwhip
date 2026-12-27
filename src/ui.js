@@ -1,5 +1,6 @@
 import { masteryCard, standing } from './mastery.js'
 import { modes } from './steering.js'
+import { styleFor, comboSeconds } from './style.js'
 import { decals } from './badges.js'
 import {
   canWear,
@@ -186,6 +187,7 @@ export function winnings(reward, saved) {
   <div class="pay-line"><strong>+${gain} XP</strong><span>${next.xp} XP total${saved ? '' : ' · Save unavailable'}</span></div>
   <div class="xp-track"><i style="width:${progress}%"></i></div>
   <div class="next-racer">${goal ? goal.xp - next.xp + ' XP to ' + goal.name : 'All XP drivers unlocked'}</div>
+  ${reward.style?.total ? '<div class="earned"><b>Style</b> ' + reward.style.total + ' pts · Best ×' + reward.style.best + '</div>' : ''}
   ${reward.rally ? '<div id="weekly-prize"></div>' : ''}
   ${reward.drops.length ? `<div class="earned"><b>Gear unlocked</b> ${reward.drops.join(' · ')}</div>` : ''}
   ${reward.mastery ? masteryCard(reward.mastery, crew[reward.driver].name) : ''}
@@ -327,7 +329,7 @@ export function controls(s) {
     btn('school', 'Driving school', 'flag', true) +
       steeringChoices(s) +
       bindings.map(([name, key]) => '<div class="row">' + name + '<kbd>' + key + '</kbd></div>').join('') +
-      '<p>Double boxes fill both slots. Tap the smaller item or press X to swap. Raise a shield or hold a defensive item in the final 0.32 seconds before impact to earn a Perfect Block boost.</p><p>Gamepad · RT accelerates, LT brakes, A drifts or tricks in the air, B fires, X aims back, Y looks behind and LB swaps items.</p><p>Carry a drift through a bend and release when the bar turns gold for a clean exit. Link another clean exit in the opposite direction within 2.65 seconds for a longer boost.</p><p>Time your revs for a boost off the line.</p><p>Aim Seeker, Zap, Frost or Ricochet behind you. Oil and mines drop behind automatically. Hold Tail guard to block and release to fire.</p><p>Crownshot hunts the leader. Use a shield or tap Drift just as the gold bar runs out to hop over the hit.</p><p>Look for yellow AIR signs beside the track. Tap drift while steering to hop sideways over traps. Hold Drift to slide. Steer into the turn to tighten your line or steer out to widen it. Release on blue, orange or violet for a boost. Tap drift again in the air to trick. Follow close behind a kart for a slipstream. Follow the green arrows to take a shortcut.</p><details><summary>All ' +
+      '<p>Double boxes fill both slots. Tap the smaller item or press X to swap. Raise a shield or hold a defensive item in the final 0.32 seconds before impact to earn a Perfect Block boost.</p><p>Gamepad · RT accelerates, LT brakes, A drifts or tricks in the air, B fires, X aims back, Y looks behind and LB swaps items.</p><p>Carry a drift through a bend and release when the bar turns gold for a clean exit. Link another clean exit in the opposite direction within 2.65 seconds for a longer boost.</p><p>Style · Link drift boosts, tricks, slipstreams and perfect blocks within 3.5 seconds for up to ×5. Drive clean until the bar empties to bank your points. A crash breaks your combo. Style only scores this race.</p><p>Time your revs for a boost off the line.</p><p>Aim Seeker, Zap, Frost or Ricochet behind you. Oil and mines drop behind automatically. Hold Tail guard to block and release to fire.</p><p>Crownshot hunts the leader. Use a shield or tap Drift just as the gold bar runs out to hop over the hit.</p><p>Look for yellow AIR signs beside the track. Tap drift while steering to hop sideways over traps. Hold Drift to slide. Steer into the turn to tighten your line or steer out to widen it. Release on blue, orange or violet for a boost. Tap drift again in the air to trick. Follow close behind a kart for a slipstream. Follow the green arrows to take a shortcut.</p><details><summary>All ' +
       reel.length +
       ' power-ups</summary>' +
       reel
@@ -458,7 +460,7 @@ export function racing(trial, online, s, duel = null) {
     courses[courseId].name +
     '</b>' +
     (online ? '' : '<button data-action="skip">Skip intro ›</button>') +
-    '</div><div id="launch" hidden><b id="digit"></b><div class="rev-info"><strong id="rev-prompt"></strong><div id="tach"><i></i></div></div></div><div id="driftHud"><span id="driftName"></span><div id="driftBands"><i></i><i></i><i></i></div></div><div class="position" id="place"></div><div class="timer" id="timer"></div><button class="round" aria-label="Pause" data-action="pause">' +
+    '</div><div id="launch" hidden><b id="digit"></b><div class="rev-info"><strong id="rev-prompt"></strong><div id="tach"><i></i></div></div></div><div id="style-score" hidden></div><div id="driftHud"><span id="driftName"></span><div id="driftBands"><i></i><i></i><i></i></div></div><div class="position" id="place"></div><div class="timer" id="timer"></div><button class="round" aria-label="Pause" data-action="pause">' +
     icon('pause') +
     '</button><canvas id="map" width="460" height="480"></canvas><div class="speed"><b id="speed"></b> <span class="unit">KM/H</span><div class="bar" id="bar"><i></i></div></div><div class="nitro" id="nitro">' +
     '<i id="item-icon"></i><div><strong id="item-name"></strong><small id="item-hint"></small></div><kbd>SHIFT / E</kbd></div><div class="challenge" id="challenge"></div><div id="reel" hidden></div><div id="crown-alert" hidden>' +
@@ -720,6 +722,17 @@ export function update(
     c.exitWindow > 0 || (!c.drift && c.chainTime > 0 && !c.guard && !c.iced)
       ? '#ffcf55'
       : ['#fff', '#69e6ff', '#ffa12b', '#f697ff'][c.tier] || 'white'
+  const badge = $('style-score'),
+    style = styleFor(c)
+  badge.hidden = large || !style?.phase
+  if (!badge.hidden) {
+    if (badge._value !== style.label) {
+      writeText(badge, style.label)
+      badge.dataset.phase = style.phase
+      badge.dataset.level = style.multi
+    }
+    if (style.multi) badge.style.setProperty('--life', ((style.expires - sim) / comboSeconds).toFixed(3))
+  }
   writeText($('timer'), clock(sim))
   const position = $('place')
   const keyRank = place + c.lap * 10

@@ -1,3 +1,6 @@
+import { wetness } from './courses.js'
+import { profile, shutter, stabilizeSun } from './photography.js'
+import { airSource } from './airlight.js'
 import { framePacer } from './pacing.js'
 import * as T from 'three'
 import { HDRLoader } from 'three/examples/jsm/loaders/HDRLoader.js'
@@ -165,16 +168,20 @@ function target(depth = false, float = true) {
     stencilBuffer: false,
   })
 }
-function reflection({ camera, scene, renderer, track }, rt) {
+function reflection({ camera, scene, renderer, track }, rt, dome) {
   const mat = track.asphalt,
     mirror = new T.PerspectiveCamera(),
     matrix = new T.Matrix4(),
+    finish = { value: 0 },
     weight = { value: 1 }
   mat.onBeforeCompile = (shader) => {
     Object.assign(shader.uniforms, {
       reflectionTex: { value: rt.texture },
       mirrorVP: { value: matrix },
       reflectWeight: weight,
+      roadFinish: finish,
+      skyline: dome.material.uniforms.ridge,
+      venue: dome.material.uniforms.theme,
     })
     shader.vertexShader =
       'varying vec4 mirrorProj; uniform mat4 mirrorVP;\n' +
@@ -183,25 +190,39 @@ function reflection({ camera, scene, renderer, track }, rt) {
         '#include <project_vertex>\n mirrorProj=mirrorVP*modelMatrix*vec4(transformed,1.);',
       )
     shader.fragmentShader =
-      'varying vec4 mirrorProj;uniform sampler2D reflectionTex; uniform float reflectWeight;\n' +
+      'varying vec4 mirrorProj;uniform sampler2D reflectionTex; uniform float reflectWeight,roadFinish,venue;uniform sampler2D skyline;\n' +
       shader.fragmentShader.replace(
         '#include <opaque_fragment>',
         `
- outgoingLight=outgoingLight/(1.+outgoingLight*.68);
- if(reflectWeight>.01){
- vec2 uvR=mirrorProj.xy/mirrorProj.w*.5+.5;
- vec2 distortion=(texture2D(normalMap,vNormalMapUv).rg-.5)*vec2(.073,.13);
- vec3 refl=texture2D(reflectionTex,uvR+distortion).rgb;
+ outgoingLight=outgoingLight/(1.+outgoingLight*.53);
  float facing=clamp(dot(normal,normalize(vViewPosition)),0.,1.);
- float fresnel=.034+.966*pow(1.-facing,5.);
- float edge=min(min(uvR.x,uvR.y),min(1.-uvR.x,1.-uvR.y));
- float mask=reflectWeight*smoothstep(.0,.072,edge)*(1.-smoothstep(12.,34.,length(vViewPosition)));
- outgoingLight=mix(outgoingLight,refl,mask*fresnel*(1.-roughnessFactor)*.51);
+ float fresnel=pow(1.-facing,3.);
+ // Rubber builds up along the two tire paths. Vary the gloss along the
+ // course without an additional texture or a camera-relative noise pattern.
+ float trackX=abs(vMapUv.x);
+ float rubber=1.-smoothstep(.085,.21,abs(trackX-.28));
+ float fleck=texture2D(roughnessMap,vRoughnessMapUv*vec2(.83,.44)).g;
+ float polished=roadFinish*(1.-smoothstep(30.,66.,length(vViewPosition)));
+ polished*=clamp(1.07-.15*rubber-.43*fleck,.43,1.);
+ if(reflectWeight>.01){
+   vec2 uvR=mirrorProj.xy/mirrorProj.w*.5+.5;
+   vec2 distortion=(texture2D(normalMap,vNormalMapUv).rg-.5)*vec2(.055,.094);
+   vec3 refl=texture2D(reflectionTex,uvR+distortion).rgb;
+   float edge=min(min(uvR.x,uvR.y),min(1.-uvR.x,1.-uvR.y));
+   float mask=reflectWeight*smoothstep(.0,.072,edge)*step(.01,mirrorProj.w);
+   outgoingLight=mix(outgoingLight,min(refl,vec3(3.8)),mask*(.088+.65*fresnel)*polished);
+ }else if(venue==0.||venue==2.||venue==11.){
+   vec3 ray=inverseTransformDirection(reflect(-normalize(vViewPosition),normal),viewMatrix);
+   vec2 coord=vec2(atan(ray.x,-ray.z)*.31831+.38,.69+.48*ray.y);
+   vec3 sky=texture2D(skyline,coord).rgb;
+   vec3 cloud=mix(vec3(.08,.21,.42),vec3(.72,.84,.96),smoothstep(.09,.8,sky.r));
+   outgoingLight=mix(outgoingLight,cloud,(.054+.31*fresnel)*polished);
  }
  #include <opaque_fragment>`,
       )
   }
   return (focus, car, enabled, skip) => {
+    finish.value = profile(dome.material.uniforms.theme.value).polish * (0.42 + 0.58 * wetness(track.clock.value))
     weight.value = enabled ? 1 : 0
     if (!enabled || skip) return
     // Reflect camera position and basis in the road tangent plane.
@@ -307,7 +328,7 @@ void main(){
  }
  color=mix(color,motion/sum,smoothstep(1.5,7.,speed)*.72);
  }
- gl_FragColor=vec4(color*(1.-ao*.04),D);
+ gl_FragColor=vec4(color*(1.-ao*.064),D);
 }`
 const glowSrc = `
 uniform sampler2D src;
@@ -322,22 +343,47 @@ void main(){
  }
  gl_FragColor=vec4(c,1.);
 }`
+const grade = `
+vec3 finishGrade(vec3 c,vec2 uv) {
+ float y=dot(c,vec3(.2126,.7152,.0722));
+ c=mix(vec3(y),c,1.095);
+ c*=mix(vec3(.94,1.,1.09),vec3(1.042,1.,.961),smoothstep(.015,.76,y));
+ c*=1.-.34*dot(uv-.5,uv-.5);
+ return ACESFilmicToneMapping(max(vec3(0.),c));
+}`
 const displaySrc = `
 #include <tonemapping_pars_fragment>
-uniform sampler2D img,halo;
-uniform float amount;
+${grade}
+uniform sampler2D img,halo,air;
+uniform float amount,shafts,mist,portrait;
+uniform vec3 tint;
+uniform vec2 pixel;
 void main(){
- vec3 c=texture2D(img,v).rgb+texture2D(halo,v).rgb*amount;
- c*=vec3(1.035,1.,.98);
- c*=1.-.56*dot(v-.5,v-.5);
- c=ACESFilmicToneMapping(max(vec3(0.),c));
- gl_FragColor=vec4(c,1.);
+ vec4 mainColor=texture2D(img,v);
+ vec3 c=mainColor.rgb;
+ float dist=mainColor.a;
+ if(portrait>.5&&dist>9.){
+  vec2 p=pixel*min(5.,(dist-9.)*.32);
+  vec2 q=vec2(p.x,-p.y);
+  vec3 ring=texture2D(img,v+p).rgb+texture2D(img,v-p).rgb+texture2D(img,v+q).rgb+texture2D(img,v-q).rgb;
+  c=mix(c,ring*.25,.76);
+ }
+ if(shafts>0.){
+   vec2 s=texture2D(air,v).rg;
+   float edge=1.-smoothstep(.02,.18,abs(min(1.,dist/48.)-s.y));
+   float veil=mist*smoothstep(16.,112.,dist)*(1.-smoothstep(190.,360.,dist));
+   c=mix(c,vec3(.27,.49,.78)*tint,veil);
+   c+=tint*shafts*s.x*edge;
+ }
+ c+=texture2D(halo,v).rgb*amount;
+ gl_FragColor=vec4(finishGrade(c,v),1.);
  #include <colorspace_fragment>
 }`
 // Single HDR resolve on constrained GPUs. The four bilinear taps provide local
 // edge smoothing and a very small highlight halo without full-size histories.
 const mobileSrc = `
 #include <tonemapping_pars_fragment>
+${grade}
 uniform sampler2D img;
 uniform vec2 pixel;
 void main(){
@@ -350,8 +396,7 @@ void main(){
   vec3 avg=(a+b+d+e)*.25;
   float edge=dot(abs(avg-c),vec3(.2126,.7152,.0722));
   c=mix(c,avg,.45*smoothstep(.035,.27,edge))+.052*max(avg-1.,vec3(0.));
-  c*=vec3(1.035,1.,.98)*(1.-.56*dot(v-.5,v-.5));
-  gl_FragColor=vec4(ACESFilmicToneMapping(max(vec3(0.),c)),1.);
+  gl_FragColor=vec4(finishGrade(c,v),1.);
   #include <colorspace_fragment>
 }`
 
@@ -412,7 +457,7 @@ export function upgrade(ctx, textures) {
     ping = target(false, fp),
     pong = target(false, fp)
   current.depthTexture = new T.DepthTexture(1, 1, T.UnsignedIntType)
-  const reflect = reflection(ctx, rt)
+  const reflect = reflection(ctx, rt, dome)
   let read = target(false, fp),
     write = target(false, fp)
   const mat = new T.Matrix4(),
@@ -433,6 +478,15 @@ export function upgrade(ctx, textures) {
     mixHistory: 0,
     blur: 0,
   })
+  const rays = target(false, false)
+  const air = pass(airSource, {
+    depth: current.depthTexture,
+    occluders: null,
+    eye: camera.position,
+    base: 0,
+    invVP: inv,
+    sunVP: sun.shadow.matrix,
+  })
   const shadows = fleetCaster(scene, karts, ctx.batches)
   const mobileOutput = pass(mobileSrc, { img: current.texture, pixel, toneMappingExposure: 0.87 })
   const glow = pass(glowSrc, { src: null, axis: new T.Vector2(), extract: 1 }),
@@ -440,6 +494,12 @@ export function upgrade(ctx, textures) {
       img: null,
       halo: pong.texture,
       amount: 0.105,
+      air: rays.texture,
+      shafts: 0,
+      mist: 0,
+      portrait: 0,
+      tint: new T.Color(),
+      pixel,
       toneMappingExposure: 0.87,
     })
   let w,
@@ -484,9 +544,10 @@ export function upgrade(ctx, textures) {
       rt.setSize(1, 1)
       ping.setSize(1, 1)
       pong.setSize(1, 1)
+      rays.setSize(1, 1)
     } else {
       rt.setSize(Math.ceil(w * 0.44), Math.ceil(h * 0.44))
-      for (let t of [ping, pong]) t.setSize(Math.ceil(w / 4), Math.ceil(h / 4))
+      for (let t of [ping, pong, rays]) t.setSize(Math.ceil(w / 4), Math.ceil(h / 4))
     }
     pixel.set(1 / w, 1 / h)
     history = false
@@ -497,7 +558,7 @@ export function upgrade(ctx, textures) {
       sun.shadow.mapSize.set(size, size)
     }
   }
-  function render({ focus, dt, menu: isMenu, results, cut, car, capture }) {
+  function render({ focus, dt, menu: isMenu, results, cut, car, capture, reduced }) {
     if (menu !== isMenu || ceremony !== results || fixed !== capture) {
       ceremony = results
       menu = isMenu
@@ -518,9 +579,10 @@ export function upgrade(ctx, textures) {
     vary(ctx, dome)
     dome.position.copy(camera.position)
     let target = ceremony ? focus : road(car.d + (menu ? 0 : 10), car.x).p
-    sun.target.position.copy(target)
-    sun.position.copy(target).add(V(46, 36, -38))
-    sun.target.updateMatrixWorld()
+    const look = profile(dome.material.uniforms.theme.value)
+    stabilizeSun(sun, target)
+    mobileOutput.u.toneMappingExposure.value = output.u.toneMappingExposure.value = look.exposure
+    output.u.tint.value.set(look.tint)
     if (fast && !ceremony) {
       sun.updateMatrixWorld()
       sun.shadow.updateMatrices(sun)
@@ -529,7 +591,7 @@ export function upgrade(ctx, textures) {
     shadows(fast && !ceremony)
     reflect(focus, car, !fast && !ceremony, history && frame % 2 === 1)
     renderer.shadowMap.needsUpdate =
-      !history || ceremony || (!menu && (!fast || car.v > 0.1 || frame % 3 === 0))
+      !history || ceremony || (!menu && (!fast || car.v > 0.1)) || frame % 3 === 0
     const proj = camera.projectionMatrix.elements
     if (!fast && !ceremony) {
       proj[8] += (halton(1 + (frame % 8), 2) * 2 - 1) / w
@@ -554,10 +616,7 @@ export function upgrade(ctx, textures) {
     })
     taa.u.prior.value = read.texture
     taa.u.mixHistory.value = history && !low && fp ? (menu ? 0.82 : 0.72) : 0
-    taa.u.blur.value =
-      !menu && history && !fast && settings.blur !== false
-        ? clamp(0.005 / Math.max(0.008, dt), 0.08, 0.45)
-        : 0
+    taa.u.blur.value = shutter(car.v, car.boost, dt, menu || reduced || !history || settings.blur === false)
     taa.run(renderer, write)
     prev.copy(mat)
     if (!low) {
@@ -571,7 +630,15 @@ export function upgrade(ctx, textures) {
       glow.run(renderer, pong)
     }
     output.u.img.value = write.texture
-    output.u.amount.value = low ? 0 : 0.104
+    output.u.amount.value = low ? 0 : look.bloom
+    output.u.portrait.value = menu && fp ? 1 : 0
+    output.u.shafts.value = sun.shadow.map && fp ? look.shafts : 0
+    output.u.mist.value = look.mist
+    if (output.u.shafts.value) {
+      air.u.occluders.value = sun.shadow.map.texture
+      air.u.base.value = focus.y
+      air.run(renderer, rays)
+    }
     output.run(renderer, null)
     ;[read, write] = [write, read]
     history = true

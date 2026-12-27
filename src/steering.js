@@ -34,3 +34,25 @@ export function move(state, x, y) {
   state.axis = Math.sign(dx) * (fraction > 0.999 ? 1 : fraction * (0.83 + 0.17 * fraction))
   state.dx = dx
 }
+
+// At 120 Hz a fresh tap can straddle the lip of a ramp. Carry only the
+// trick edge for eleven ticks. The physical drift input remains untouched.
+// Apply before input encoding so the server replays the same button press.
+export function trickBuffer() {
+  let ticks = 0
+  return {
+    clear() {
+      ticks = 0
+    },
+    sample(c, pressed) {
+      if (c.stun || c.rail || c.iced || c.done) ticks = 0
+      else if (c.air > 0) {
+        const fire = pressed || ticks > 0
+        ticks = 0
+        return fire
+      } else if (pressed) ticks = 11
+      else if (ticks) ticks--
+      return false
+    },
+  }
+}

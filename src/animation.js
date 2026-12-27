@@ -326,6 +326,7 @@ export function animatePilot(
   concealed = false,
   cut = false,
   reduced = false,
+  seat = null,
 ) {
   const m = g.userData
   if (
@@ -353,10 +354,16 @@ export function animatePilot(
   const racing = !menu && !podium
   const wave = waveKeys[id],
     side = wave % 2 ? 1 : -1
+  // The jacket takes the load first. Let the head, forearms and tail
+  // follow through around the seated rig without changing any hitboxes.
+  const active = racing && !far && !reduced && seat
+  const sway = active ? seat.side : 0
+  const surge = active ? seat.pitch : 0
+  const drop = active ? seat.drop : 0
   const speed = clamp((car.v || 0) / 40, 0, 1)
   const steering = podium || menu ? 0 : car.steer || 0
   const trick = !racing || !car.trick ? 0 : Math.sin(pi * car.trick) ** 2
-  const impact = !racing ? 0 : car.stun > 0 ? 1 : clamp((car.hit || 0) * 3, 0, 0.71)
+  const impact = !racing ? 0 : car.stun > 0 ? 1 : car.landed ? 0 : clamp((car.hit || 0) * 3, 0, 0.71)
   const kick = (m.recoil = ease(m.recoil, impact, impact > m.recoil ? 32 : 11, dt))
   const flight = racing ? clamp((car.air || 0) * 1.16, 0, 1) * (1 - kick) : 0
   const glance = racing && !reduced ? car.glance || 0 : 0
@@ -418,17 +425,19 @@ export function animatePilot(
   m.deflect = ease(m.deflect, Math.min(1, boost * 0.48 + speed * 0.32 + kick * 0.9 + trick * 0.42), 12, dt)
   m.nod = ease(
     m.nod,
-    -kick * 0.31 - 0.088 * boost + flight * 0.11 + pass * 0.075 - guard * 0.18 + block * 0.18,
+    -kick * 0.24 - 0.088 * boost + flight * 0.11 + pass * 0.075 - guard * 0.18 + block * 0.18,
     16,
     dt,
   )
   const lean = podium
     ? 0.035 * tick
     : m.lean +
-      side * (trick * 0.068 + kick * 0.051 + rear * 0.084 - celebrate * 0.056) +
+      sway * 0.058 +
+      side * (trick * 0.068 + kick * 0.037 + rear * 0.084 - celebrate * 0.056) +
       otherSide * (pass * 0.049 - surprise * 0.07)
-  const nod = bob + (h - 1) * 0.61 + flight * 0.046 + surprise * 0.041 + pass * 0.03 - kick * 0.062
-  head.position.set(lean, 1.209 + nod, 0.042 + 0.057 * boost - kick * 0.054)
+  const nod =
+    bob + (h - 1) * 0.61 + flight * 0.046 + surprise * 0.041 + pass * 0.03 - kick * 0.062 - drop * 0.043
+  head.position.set(lean, 1.209 + nod, 0.042 + 0.057 * boost - kick * 0.054 + surge * 0.055)
   const aim = podium
     ? 0.19 * Math.sin(phase * 0.63) + (stand === 1 ? -0.18 : stand === 2 ? 0.18 : 0)
     : menu
@@ -471,12 +480,14 @@ export function animatePilot(
     0.091 * tick +
     0.051 * Math.sin(phase * 4.12) +
     (podium ? 0.26 * pulse : 0)
-  head.rotation.x += exchange.weight * exchange.tilt + dance.tilt
-  head.rotation.z += side * (0.13 * trick + 0.18 * kick) + otherSide * exchange.weight * exchange.roll
+  head.rotation.x += exchange.weight * exchange.tilt + dance.tilt + surge * 0.22 - drop * 0.147
+  head.rotation.z +=
+    side * (0.13 * trick + 0.13 * kick) + otherSide * exchange.weight * exchange.roll - sway * 0.14
+  jacket.rotation.x = surge * 0.074
   jacket.rotation.z = -lean * 1.35
   jacket.rotation.y = racing ? tracking * (0.19 + rear * 0.24 + celebrate * 0.14) : 0
   jacket.position.y = 0.4 + (nod - (h - 1) * 0.61) * 0.6
-  band.position.set(lean * 0.7, 0.917 + nod, 0.049)
+  band.position.set(lean * 0.7, 0.917 + nod, 0.049 + surge * 0.037)
   band.rotation.x = pi / 2 - 0.071 * boost
   if (m.patch) {
     m.patch.visible = !far && look !== 1 && (menu || podium)
@@ -505,15 +516,15 @@ export function animatePilot(
     attachments.position.set((tail ? 0.153 : 0) - lean * 0.31, 0.757 + nod * 0.48, 0.272)
   }
   attachments.rotation.set(
-    0.087 * pulse - 0.12 * speed - 0.22 * boost + kick * 0.31 - trick * 0.32,
-    0.16 * tick - lean * 2 + 0.32 * pass * tick + (id === 2 || id === 3 ? 0.18 * Math.sin(phase * 4) : 0),
+    0.087 * pulse - 0.12 * speed - 0.22 * boost + kick * 0.31 - trick * 0.32 + drop * 0.36 - surge * 0.22,
+    0.16 * tick - lean * 2 + 0.32 * pass * tick + (id === 2 || id === 3 ? 0.18 * Math.sin(phase * 4) : 0) + sway * 0.4,
     id === 0 || id === 9 ? -0.99 + 0.27 * pulse : 0.147 * tick,
   )
   for (const limb of arms) {
     const { upper, lower, side: s } = limb
     lower.visible = upper.visible = !far
     if (far) continue
-    upper.position.set(s * shoulders[id] + lean * 0.69, 0.805 + nod, 0.013)
+    upper.position.set(s * shoulders[id] + lean * 0.69, 0.805 + nod - s * sway * 0.026, 0.013 + surge * 0.028)
     const turn = steering * s
     let x = s * 0.191,
       y = 0.756 - 0.091 * turn,
@@ -610,9 +621,9 @@ export function animatePilot(
       }
       // A hard hit flings both gloves out before they return to the wheel.
       const brace = kick * (car.reaction === 9 ? 0.18 : 0.65)
-      x += (s * 0.513 - x) * brace
-      y += (1.017 - y) * brace
-      z += (-0.261 - z) * brace
+      x += (s * 0.513 + sway * 0.13 - x) * brace
+      y += (1.017 - surge * 0.15 - s * sway * 0.09 - y) * brace
+      z += (-0.261 + surge * 0.13 - z) * brace
     }
     if (dance.weight) {
       const target = s < 0 ? dance.left : dance.right

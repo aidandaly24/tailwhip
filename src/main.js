@@ -15,6 +15,7 @@ import { replayStudio } from './studio.js'
 import { standing, masteryPage, liveryXP } from './mastery.js'
 import { clubsUI, ghostUI, linkId, memberId, postRace, linkResults } from './social.js'
 import * as mobile from './steering.js'
+import { startStyle, scoreStyle, styleFor } from './style.js'
 import { canAimBack, deck, markLeader } from './items.js'
 import { benchmark } from './benchmark.js'
 import { cloudSync } from './sync.js'
@@ -455,7 +456,7 @@ function finish() {
   })
   career = result.next
   fresh = [...new Set([...fresh, ...result.unlocks.map((k) => k.id)])]
-  reward = { ...result, match, medal, revealIndex: 0 }
+  reward = { ...result, match, medal, revealIndex: 0, style: styleFor(player) }
   if (!testDrive) reward.rally = recordRally(career, player.stats)
   if (!online) {
     const col = trial ? 3 : (series?.level ?? settings.level)
@@ -515,6 +516,7 @@ let view,
   until = 0,
   ranking = []
 const inputs = new Set()
+const tricks = mobile.trickBuffer()
 let online = null,
   exitPrompt = false
 let dashboard = {}
@@ -691,6 +693,7 @@ function openRoom(join, request) {
         raceJob = challenge(career)
         lastScore = ''
         cars = players
+        if (!online.watching) startStyle(cars[0])
         resetFilm()
         mode = online.watching ? 'spectate' : 'race'
         count = Math.max(0, (online.epoch - online.now()) / 1000)
@@ -841,6 +844,7 @@ function start(kind = 'quick', resume = null) {
     return c
   })
   resetFilm()
+  if (!practice && !bench) startStyle(cars[0])
   if (practice) {
     automation = false
     lesson = lessonRun(resume, cars[0])
@@ -888,7 +892,7 @@ function lapTick(dt) {
       +(inputs.has('ArrowRight') || inputs.has('KeyD')) - +(inputs.has('ArrowLeft') || inputs.has('KeyA')),
     driftAssist: settings.driftAssist,
     drift: !releaseDrift && (gamepad?.drift || inputs.has('Space') || queuedTrick),
-    trick: !releaseDrift && queuedTrick && player.air > 0,
+    trick: !releaseDrift && tricks.sample(player, queuedTrick),
     touch: ui.touch,
     swap: !aiming && (gamepad?.swap || queuedSwap || inputs.has('KeyX')),
     rear: gamepad?.rear || queuedRear || inputs.has('KeyQ'),
@@ -954,6 +958,7 @@ function lapTick(dt) {
           b = cars[j]
         if (!a.offline && !b.offline && (a.local || b.local)) collide(a, b)
       }
+  if (mode === 'race') scoreStyle(player, sim)
   if (film) {
     if (Math.floor(sim * 10) !== Math.floor((sim - dt) * 10)) {
       updatePlaces(cars, sim)
@@ -989,6 +994,7 @@ let drag = null,
 const pointers = new Map()
 function clear() {
   inputs.clear()
+  tricks.clear()
   queuedRear = queuedItem = queuedTrick = queuedSwap = queuedRelease = false
   for (const b of pointers.values()) b.classList.remove('held', 'backwards')
   pointers.clear()

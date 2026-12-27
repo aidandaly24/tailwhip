@@ -5,16 +5,16 @@ import { courseId, wetness } from './courses.js'
 // remain attached to the landscape when the player pans the camera or changes lanes.
 const climates = [
   // sky, ground, ambient, sunlight, sun power, fog, density, indirect, tarmac, shoulder, rock
-  [0xc6d8ff, 0xa99181, 0.61, 0xffdfad, 3.6, 0x55798b, 0.0052, 0.82, 0xc6cadd, 0xa39a7a, 0xb9b6b4],
+  [0xc6d8ff, 0xa99181, 0.61, 0xffdfad, 3.6, 0x7196bf, 0.0048, 0.82, 0xc6cadd, 0xa39a7a, 0xb9b6b4],
   [0x6dafff, 0x9d37aa, 0.94, 0x79a4ff, 1.16, 0x22254d, 0.009, 0.45, 0x7285a5, 0x24314d, 0x556281],
-  [0x8ae7ff, 0xffd0ad, 0.96, 0xffe4ce, 3.87, 0x80d0ec, 0.0061, 0.95, 0xe1dacf, 0xffd896, 0xc9987a],
-  [0xa4c8a9, 0x61733f, 0.86, 0xffdf8a, 3.7, 0x64795d, 0.012, 0.69, 0xa6a091, 0x85b847, 0x9fa57b],
+  [0x8acbff, 0xffc6a7, 0.67, 0xffebc8, 4.72, 0x5999d4, 0.0071, 0.80, 0xc0c4cb, 0xffd896, 0xc9987a],
+  [0xa4c8a9, 0x61733f, 0.86, 0xffdf8a, 3.7, 0x5d827c, 0.011, 0.69, 0xa6a091, 0x85b847, 0x9fa57b],
   [0x87afff, 0x5453a6, 1.03, 0xcadfff, 2.26, 0x171644, 0.0031, 0.48, 0x68739c, 0x41428b, 0x7790c5],
   [0xc6789a, 0xff5824, 0.85, 0xff9561, 3.25, 0x53272c, 0.0037, 0.61, 0xad8e89, 0x452d37, 0x604d54],
   [0xbaa3ff, 0xba6375, 1.05, 0xffae73, 2.46, 0x8b516d, 0.008, 0.62, 0xac93a5, 0x583a54, 0x847496],
   [0xffc490, 0xd0724c, 0.89, 0xffae49, 2.85, 0xa26644, 0.009, 0.54, 0x907f70, 0x664b37, 0x786452],
   [0x56e9ff, 0x466bd8, 1.34, 0x6efff9, 2.65, 0x035574, 0.013, 0.62, 0x7abfcb, 0x337484, 0x466686],
-  [0xa8d7ff, 0xffb57e, 0.99, 0xffd6a4, 4.38, 0xe79d70, 0.005, 0.88, 0xcbac9c, 0xffb265, 0xd67d55],
+  [0xa8d7ff, 0xffb57e, 0.99, 0xffd6a4, 4.38, 0xb8a1a2, 0.0053, 0.88, 0xcbac9c, 0xffb265, 0xd67d55],
   [0x7ddcff, 0x6567ff, 1.22, 0xbddfff, 2.63, 0x154961, 0.0058, 0.65, 0xa0c4f5, 0xd6faff, 0xa6e7ff],
   [0xa9eaff, 0xffdabc, 0.92, 0xffefd6, 3.63, 0x62aff0, 0.0046, 1, 0xdddbe4, 0x94d67c, 0xbda199],
 ]
@@ -88,11 +88,19 @@ vec3 cosmos(vec3 v){
  }
  return c;
 }
+vec3 cloudBank(vec3 dir,vec3 sky,float sun){
+  vec2 q=dir.xz/(.12+max(dir.y,0.))*.92+vec2(clock*.008,0.);
+  float shape=.59*noise2(q)+.26*noise2(2.17*q)+.1*noise2(5.7*q)+.05*noise2(12.9*q);
+  float mask=smoothstep(.52,.63,shape+cover*.046)*smoothstep(.012,.095,dir.y);
+  float sunlit=.58*noise2(q+vec2(.05,-.08))+.29*noise2(2.17*q+vec2(.1,-.2))+.13*noise2(5.7*q);
+  vec3 clouds=mix(vec3(.42,.7,.98),vec3(1.8,1.87,1.94),smoothstep(-.08,.04,shape-sunlit));
+  return mix(sky,clouds+vec3(1.,.81,.56)*pow(sun,8.)*.58,mask);
+}
 void main(){
  vec3 v=normalize(d);
  float u=atan(v.x,-v.z)/3.14159265+.38;
  float h=asin(v.y);float t=h*1.42+.452;
- float sun=max(0.,dot(v,normalize(vec3(.77,.41,-.53))));
+ float sun=max(0.,dot(v,normalize(vec3(46.,36.,-38.))));
  vec3 c=texture2D(ridge,vec2(u,t)).rgb;
  c=mix(c,vec3(.026,.21,.52),smoothstep(.87,1.03,t))*1.24;
  if(theme==4.){
@@ -132,8 +140,7 @@ void main(){
      }
    }else{
      c=mix(vec3(.009,.168,.56),vec3(.19,.74,1.27),exp(-6.2*y));
-     float puffs=noise2(sky*2.+clock*.033)+.35*noise2(sky*6.+clock*.055);
-     c=mix(c,vec3(1.25,1.4,1.6),smoothstep(.79,1.12,puffs));
+     c=cloudBank(v,c,sun);
      c+=vec3(1.,.86,.64)*(1.4*pow(sun,35.)+11.*pow(sun,3200.));
    }
  }else{
@@ -141,15 +148,13 @@ void main(){
     c=vec3(.006,.013,.073)+vec3(.23,.027,.22)*pow(1.-abs(v.y),12.)+c*.049;
     c+=stars(v.xy/(.27+abs(v.z))*90.)*.4;
    }else if(theme==2.){
-    vec3 clouds=texture2D(ridge,vec2(u,.79+v.y*.34+clock*.0005)).rgb;
-    float wisps=smoothstep(.18,.87,clouds.r)*smoothstep(.01,.16,v.y);
-    c=mix(vec3(.008,.23,.71),vec3(.65,1.09,1.3),pow(1.-abs(v.y),5.));
-    c=mix(c,vec3(1.18),wisps*.83);
+    c=mix(vec3(.006,.13,.53),vec3(.46,1.04,1.56),pow(1.-abs(v.y),4.3));
+    c=cloudBank(v,c,sun);
    }else if(theme==3.)c=c*vec3(1.,.87,.55)+vec3(.42,.42,.22)*pow(1.-abs(v.y),7.);
    else if(theme==5.){
     c=vec3(.073,.024,.075)+vec3(1.45,.19,.025)*pow(1.-abs(v.y),8.)*(c.r+.34);
     c+=vec3(.11,.04,.03)*noise2(vec2(u*12.+clock*.014,v.y*7.));
-   }else c*=1.-.12*cover;
+   }else c=mix(c,cloudBank(v,c,sun),smoothstep(.13,.28,v.y))*(1.-.12*cover);
    c+=(theme==1.?vec3(.04,.09,.39):vec3(1.,.69,.38))*(.8*pow(sun,16.)+1.3*pow(sun,170.)+12.*pow(sun,4600.));
  }
  gl_FragColor=vec4(c,1.);

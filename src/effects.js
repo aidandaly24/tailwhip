@@ -62,9 +62,10 @@ export function effects(group, scene) {
   scene.add(ray)
   let lastTier = 0,
     flareAt = -1
-  return (car, cars, time) => {
+  return (car, cars, time, reduced = false) => {
     const tier = car?.tier || 0
     if (tier > lastTier) flareAt = time
+    if (!car || time < flareAt || reduced) flareAt = -1
     lastTier = tier
     const flash = Math.max(0, ((car?.exitPerfect || 0) - 0.32) / 0.23)
     spray.visible = (car?.drift > 0.2 || flash > 0) && !car.air && !car.hop
@@ -74,18 +75,25 @@ export function effects(group, scene) {
       const pulse = age >= 0 && age < 0.26 ? (1 - age / 0.26) ** 2 : 0
       spray.material.color.copy(sparkHues[tier]).multiplyScalar(1 + pulse * 1.3)
       const linked = car.chain > 1 && flash > 0
-      const count = flash ? 28 : 10 + tier * 6
+      const speed = clamp(car.v / 49, 0, 1)
+      const count = reduced ? 6 : flash ? 28 : 10 + tier * 6
       if (linked) spray.material.color.setRGB(0.28, 5, 2.85)
       else if (flash || car.exitWindow) spray.material.color.setRGB(5, 2.8, 0.54)
       sparks.setDrawRange(0, count * 2)
       spray.material.opacity = flash ? 0.89 * flash : 0.58 + tier * 0.1
       for (let i = 0; i < count; i++) {
-        const t = (time * (2.5 + (i % 4) * 0.27) + i * 0.371) % 1
+        const t = reduced ? (i + 0.5) / count : (time * (2.5 + (i % 4) * 0.27) + i * 0.371) % 1
         const s = i % 2 ? 1 : -1
+        // Keep the color cue at the axle when motion is reduced.
+        if (reduced) {
+          tails.setXYZ(i * 2, s * 0.75, 0.065, 0.8 + t * 0.44)
+          tails.setXYZ(i * 2 + 1, s * 0.76, 0.094, 0.97 + t * 0.44)
+          continue
+        }
         // The wake trails the rear axle’s actual sideways travel.
         const x = s * (0.74 + (0.43 + pulse * 0.38) * t * Math.sin(i * 33)) - car.slide * 0.048 * t,
           y = 0.046 + (i % 7) * (0.17 + 0.056 * tier + pulse * 0.34) * t * (1 - t),
-          z = 0.85 + t * (0.6 + 0.45 * Math.min(car.drift, 2) + pulse * 0.56 + flash * (linked ? 2.2 : 1.38))
+          z = 0.85 + t * (0.34 + speed * 0.58 + 0.43 * Math.min(car.drift, 2) + pulse * 0.5 + flash * 0.92)
         tails.setXYZ(i * 2, x, y, z)
         tails.setXYZ(i * 2 + 1, x + 0.031 * s, y + 0.013, z + (0.147 + pulse * 0.18) * (1 - t))
       }
@@ -280,12 +288,17 @@ export function trailSystem(scene) {
       d.puff = 0.17 + 0.12 * random()
     }
   }
-  function run(cars, karts, time, dt, clear, low) {
+  function run(cars, karts, time, dt, clear, low, reduced = false) {
     if (clear) {
       head = count = 0
       for (const foot of feet) foot.live = false
       geometry.setDrawRange(0, 0)
       pool.forEach((d) => (d.age = 2))
+      owed.fill(0)
+      smokeOwed.fill(0)
+      sideAt.fill(0)
+      index = 0
+      rand = 7603
     }
     tread.visible = false
     mist.visible = !!cars.length
@@ -293,9 +306,13 @@ export function trailSystem(scene) {
     for (let i = 0; i < karts.length; i++) {
       const c = karts[i].visible ? cars[i] : null
       paint(i, c, karts[i])
-      if (!low || i === 0) spray(i, c, karts[i], time, dt)
+      if (!reduced && (!low || i === 0)) spray(i, c, karts[i], time, dt)
     }
     tread.visible = count > 0
+    if (reduced) {
+      mist.visible = false
+      return
+    }
     let n = 0
     for (const d of pool) {
       if (d.age >= d.life) continue
@@ -310,7 +327,11 @@ export function trailSystem(scene) {
     material.uniforms.res.value = innerHeight
     mist.visible = n > 0
     if (n) {
-      dots.needsUpdate = opacity.needsUpdate = radius.needsUpdate = true
+      for (const attr of [dots, opacity, radius]) {
+        attr.clearUpdateRanges()
+        attr.addUpdateRange(0, n * attr.itemSize)
+        attr.needsUpdate = true
+      }
       geo.setDrawRange(0, n)
     }
   }
@@ -333,21 +354,24 @@ export function airflow(scene, camera) {
   const group = new T.LineSegments(geo, mat)
   group.frustumCulled = false
   scene.add(group)
-  return (time, strength, draft) => {
-    group.visible = strength > 0.05 || draft > 0.38
+  return (time, strength, draft, velocity = 0) => {
+    const speed = T.MathUtils.smoothstep(velocity, 35, 49)
+    group.visible = strength > 0.05 || draft > 0.38 || speed > 0.14
     if (!group.visible) return
-    mat.opacity = strength * 0.34 + draft * 0.12
+    mat.opacity = strength * 0.29 + draft * 0.12 + speed * 0.069
+    const n = Math.min(count, 16 + Math.round(strength * 33 + draft * 19 + speed * 11))
+    geo.setDrawRange(0, n * 2)
     group.position.copy(camera.position)
     group.quaternion.copy(camera.quaternion)
     const sy = Math.tan((camera.fov * Math.PI) / 360),
       sx = sy * camera.aspect
-    for (let j = 0; j < count; j++) {
+    for (let j = 0; j < n; j++) {
       const t = mod(time * (1.59 + Math.sin(j * 3) * 0.44) + j * 0.153, 1)
       const theta = j * 2.39996322
       const x = Math.cos(theta) * sx,
         y = Math.sin(theta) * sy
       const s = (0.76 + 0.097 * Math.sin(j * 132) + t * 0.6) * 3
-      const e = s + 0.51 * strength + 0.25 * draft
+      const e = s + (0.47 * strength + 0.25 * draft + 0.18 * speed) * Math.sin(t * Math.PI)
       pos.setXYZ(j * 2, x * s, y * s, -3)
       pos.setXYZ(j * 2 + 1, x * e, y * e, -3)
     }

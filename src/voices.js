@@ -6,7 +6,7 @@ const slot = 1.6
 const drivers = crew.map((d) => 'voices/' + d.name.toLowerCase())
 const rivals = 'voices/pack'
 
-export function raceVoices(ctx, prepare, shot, fade) {
+export function raceVoices(ctx, prepare, shot, fade, speech = () => {}) {
   let active, previous, winner, sample, passAt, inAir, stunned
   let quiet = 0,
     nextJump = 0,
@@ -18,7 +18,10 @@ export function raceVoices(ctx, prepare, shot, fade) {
     win = 0
 
   function stop() {
-    if (sample) fade(sample)
+    if (sample) {
+      fade(sample)
+      speech(false)
+    }
     sample = null
   }
   function say(file, line, level = 0.32) {
@@ -26,9 +29,12 @@ export function raceVoices(ctx, prepare, shot, fade) {
     stop()
     sample = shot(file, slot * line, slot - 0.04, level)
     if (!sample) return false
+    speech(true)
     const playing = sample
     playing.source.onended = () => {
-      if (sample === playing) sample = null
+      if (sample !== playing) return
+      sample = null
+      speech(false)
     }
     quiet = ctx.currentTime + 4.5
     return true

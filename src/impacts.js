@@ -164,9 +164,105 @@ export function impactEffects(scene, camera) {
     temp.scale.setScalar(size)
     smoke(hue, light)
   }
+  // The suspension uses a short hit timer on touchdown too. A launch should
+  // kick up a low sheet of spray at the tires, never look like a crash.
+  function contactFX(g, c, compact) {
+    const speed = saturate(c.v / 49)
+    if (c.landed && !c.settle && !c.reaction && c.hit <= 0.09 && !c.air && !c.hop) {
+      const age = saturate(1 - c.landed / 0.24)
+      const spread = Math.sqrt(age)
+      const heat = c.boost ? 1 : 0
+      const scale = (0.46 + 0.54 * speed) * (1 - age * age)
+      const n = compact ? 2 : 4
+      for (let s = -1; s <= 1; s += 2) {
+        for (let i = 0; i < n; i++) {
+          const f = i / n
+          temp.position
+            .set(
+              s * (0.7 + spread * (0.48 + 0.63 * f + 0.35 * speed)) - c.slide * age * 0.035,
+              0.11 + (0.09 + 0.12 * f) * sin(pi * age),
+              0.68 + age * (0.7 + speed * 0.96) - 1.14 * f,
+            )
+            .applyQuaternion(g.quaternion)
+            .add(g.position)
+          temp.quaternion.copy(camera.quaternion)
+          temp.scale.setScalar((0.27 + 0.23 * spread + 0.09 * sin(i * 11)) * scale)
+          smoke(heat && !i ? 0xffbf32 : 0xc9e6ff, heat && !i ? 2.1 : 0.78)
+        }
+      }
+      return
+    }
+    if (!c.hit || c.reaction) return
+    const side = c.rail || (c.wallLoad ? Math.sign(c.x) : Math.abs(c.slide) > 2 ? -Math.sign(c.slide) : 0)
+    const load = saturate(Math.abs(c.slide) / 7)
+    const strength = saturate(0.25 + 0.48 * speed + 0.4 * load + (c.rail ? 0.36 : 0))
+    const u = saturate(1 - c.hit / 0.25)
+    const kick = sin(pi * u) * strength
+    g.rotation.z += side * kick * 0.083
+    g.rotation.x += side ? 0 : kick * 0.063
+    // Evaluate from the contact countdown so slow motion, spectator snapshots
+    // and scrubbing need no extra history. Launch from the struck corner.
+    const n = compact ? 6 : 12
+    for (let i = 0; i < n; i++) {
+      const seed = i * 13.59 + (c.slot ?? c.i ?? 0) * 2.65
+      const t = u * 0.25
+      const vx = (side ? -side * (0.19 + 0.61 * sin(seed)) : 3.8 * sin(seed)) * strength
+      const vy = (1.4 + 2.5 * cos(seed * 3.41)) * strength
+      const vz = (side ? 3.2 + speed * 6.3 : -0.47 + 1.33 * speed) + 1.85 * sin(seed * 1.3)
+      // Analytic bounce off the local road plane under constant acceleration.
+      const fall = Math.sqrt(vy * vy + 2 * 21.5 * 0.18)
+      const rebound = t - (vy + fall) / 21.5
+      const bounced = rebound > 0
+      const age = bounced ? rebound : t
+      const lift = bounced ? fall * 0.43 : vy
+      const y = (bounced ? 0 : 0.18) + (lift - 10.75 * age) * age
+      if (y < 0) continue
+      temp.position
+        .set(side ? side * 0.89 + vx * t : 0.66 * cos(seed) + vx * t, y + 0.05, (side ? 0.09 : -1.1) + vz * t)
+        .applyQuaternion(g.quaternion)
+        .add(g.position)
+      dir.set(vx, lift - 21.5 * age, vz).applyQuaternion(g.quaternion)
+      const length = Math.min(0.26, 0.07 + dir.length() * 0.024)
+      temp.quaternion.setFromUnitVectors(up, dir.normalize())
+      temp.scale.set(0.031, length, 0.031).multiplyScalar((0.61 + strength * 0.54) * (1 - u * u))
+      sparks(i % 2 ? 0xff7413 : 0xffef83, 1.4 + strength * 1.9)
+    }
+  }
+  // A pair of widening fans marks the release of a charged exit. The
+  // wheel streaks stay below the driver's head even at maximum speed.
+  function release(g, c, compact) {
+    if (!c.exitPerfect || !c.boost || c.air || c.hop || c.hit || c.stun) return
+    const u = (0.55 - c.exitPerfect) / 0.32
+    if (u < 0 || u >= 1) return
+    const linked = c.chain > 1
+    const speed = saturate(c.v / 49)
+    const heat = 0.55 + speed * 0.25 + 0.2 * saturate((c.exitTier || 1) / 3)
+    const n = compact ? 3 : linked ? 7 : 5
+    for (let s = -1; s <= 1; s += 2) {
+      for (let i = 0; i < n; i++) {
+        const f = (i + 0.5) / n
+        const t = saturate(u * 1.28 - f * 0.28)
+        if (!t || t === 1) continue
+        const spread = (0.29 + 0.84 * f) * heat
+        const yaw = s * spread * 0.31 - c.slide * 0.014
+        temp.position
+          .set(
+            s * (0.75 + spread * t) - c.slide * t * 0.043,
+            0.135 + t * (1 - t) * (0.48 + 0.98 * f),
+            1.05 + t * (1.16 + 1.27 * speed + 0.52 * cos(i * 5.48)),
+          )
+          .applyQuaternion(g.quaternion)
+          .add(g.position)
+        temp.rotation.set((t - 0.5) * 0.43, yaw, 0, 'YXZ')
+        temp.quaternion.premultiply(g.quaternion)
+        temp.scale.set(0.038, 0.039, 0.34 + speed * 0.22).multiplyScalar(heat * sin(pi * t))
+        streak(i % 3 ? (linked ? 0x30ffb1 : starGold) : 0xfff6ce, 1.85 + heat)
+      }
+    }
+  }
   // Use the existing countdowns so online spectators see the same casts
   // without introducing frame-dependent events or a second network clock.
-  function cast(g, c) {
+  function cast(g, c, compact) {
     const top = c.giant ? 3.16 : 2.25
     // A timed deflection splits the shield down the middle. Fragments peel
     // back in two fans, then gather behind the tires as the boost takes over.
@@ -222,29 +318,8 @@ export function impactEffects(scene, camera) {
         sparks(i % 2 ? starGold : 0xfff5c2, 2.8)
       }
     }
-    if (c.hit > 0 && !c.reaction) {
-      // A side impact kicks sparks from the outside tire, a shunt from the nose.
-      const side = c.rail || (Math.abs(c.slide) > 2 ? -Math.sign(c.slide) : 0)
-      const u = saturate(1 - c.hit / 0.21)
-      const kick = sin(pi * u)
-      g.rotation.z += side * kick * 0.083
-      g.rotation.x += side ? 0 : kick * 0.063
-      for (let i = 0; i < 9; i++) {
-        const f = (u + i * 0.21) % 1
-        temp.position
-          .set(
-            side ? side * (0.81 + f * 0.34) : sin(i * 13) * 0.69,
-            0.24 + sin(pi * f) * 0.47,
-            side ? f * 2.28 : -1.14 + f * 0.43,
-          )
-          .applyQuaternion(g.quaternion)
-          .add(g.position)
-        temp.rotation.set(-0.49 + f * 0.91, side * 0.26 + sin(i) * 0.14, 0)
-        temp.quaternion.premultiply(g.quaternion)
-        temp.scale.set(0.026, 0.027, 0.23).multiplyScalar(1 - u * u)
-        sparks(i % 2 ? 0xff7413 : 0xffef83, 3)
-      }
-    }
+    contactFX(g, c, compact)
+    release(g, c, compact)
     if (c.guard) {
       const oil = c.trail === 2,
         mine = c.trail === 3
@@ -543,8 +618,8 @@ export function impactEffects(scene, camera) {
       streak(color, 1.45)
     }
   }
-  function apply(g, c, far, reduced) {
-    if (!far && !reduced) cast(g, c)
+  function apply(g, c, far, reduced, compact = false) {
+    if (!far && !reduced) cast(g, c, compact)
     if (c.signatureTime > 0 && c.signatureID > 0 && !far) flourish(g, c, reduced)
     const k = c.reaction
     if (!k && !c.mark) return

@@ -467,3 +467,53 @@
     font-size: 16px;
   }
 }
+
+/* Keep the combo countdown below pause, clear of the drift timing cue. */
+#style-score {
+  position: absolute;
+  top: calc(var(--top) + 65px);
+  right: var(--edge);
+  border-radius: 4px;
+  padding: 5px 10px 7px;
+  transform: skewX(-6deg);
+  overflow: hidden;
+  font: italic 800 clamp(15px, 2.25vh, 21px)/1 Condensed;
+  font-variant-numeric: tabular-nums;
+  text-transform: uppercase;
+  color: #79edff;
+  background: #0a142cec;
+}
+#style-score[data-phase='live']::after {
+  content: '';
+  position: absolute;
+  inset: auto 0 0;
+  height: 3px;
+  background: currentColor;
+  transform-origin: left;
+  transform: scaleX(var(--life));
+}
+#style-score[data-level='3'],
+#style-score[data-level='4'] {
+  color: #ffc349;
+}
+#style-score[data-level='5'] {
+  color: #f6a5ff;
+}
+#style-score[data-phase='banked'] {
+  color: #69ffbf;
+}
+#style-score[data-phase='lost'] {
+  color: #ffa393;
+}
+@media (pointer: coarse), (max-height: 550px) {
+  #style-score {
+    top: calc(var(--top) + 49px);
+    font-size: 14px;
+    padding: 4px 7px 6px;
+  }
+}
+@media (max-width: 580px) {
+  #style-score {
+    top: calc(var(--top) + 76px);
+  }
+}

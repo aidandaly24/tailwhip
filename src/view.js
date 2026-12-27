@@ -9,7 +9,8 @@ import { effects, airflow, trailSystem } from './effects.js'
 import { tireLights } from './traction.js'
 import { blocksChase } from './visibility.js'
 import * as T from 'three'
-import { clamp, road, driver, palette, L, mod, ease, gates } from './sim.js'
+import { seatMotion, chaseLens } from './seat-motion.js'
+import { bend, clamp, road, driver, palette, L, mod, ease, gates } from './sim.js'
 import { kart, rival, customize, batchRivals } from './kart.js'
 import { circuit } from './track.js'
 import { sceneryFiles, upgrade } from './pipeline.js'
@@ -140,7 +141,8 @@ export async function createView(root, settings, progress, stage) {
   }
   resize()
   addEventListener('resize', resize)
-  const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches
+  const motionPreference = matchMedia('(prefers-reduced-motion: reduce)')
+  const seats = karts.map(() => seatMotion())
   const mobile = matchMedia('(pointer:coarse)').matches
   let currentCourse = courseId,
     lastFocus = -1,
@@ -150,7 +152,8 @@ export async function createView(root, settings, progress, stage) {
   let cameraSide = 1,
     lastLens = 0
   const markerPoint = new T.Vector3()
-  let power = 0,
+  let corner = 0,
+    power = 0,
     bank = 0,
     altitude = 0,
     giant = 0,
@@ -189,6 +192,7 @@ export async function createView(root, settings, progress, stage) {
     cut = false,
     ranking = [],
   }) {
+    const reduced = motionPreference.matches
     if (currentCourse !== courseId) setCourse(courseId)
     const race = ['race', 'paused', 'spectate'].includes(mode) && cars.length > 0,
       results = mode === 'results' && cars.length > 0,
@@ -238,22 +242,26 @@ export async function createView(root, settings, progress, stage) {
           : car?.landed
             ? Math.sin((pi * car.landed) / 0.24)
             : 0
+      rig.seat = seats[i](car, time, changed || reduced || count > 0)
       rig.compression = squeeze + impact
       rig.roll = changed ? 0 : ease(rig.roll || 0, car ? -sideHop(car) * 0.38 : 0, 26, delta)
     }
     const flyby = race && intro < 1 && !reduced
     const blend = flyby ? intro * intro * (3 - 2 * intro) : 1
     const motion = (v, next, k) => (changed ? next : ease(v, next, k, delta))
-    power = motion(power, c.boost && !reduced ? 1 : 0, c.boost ? 10 : 4.7)
+    const seat = (karts[focusIndex] || karts[0]).userData.seat
+    power = reduced ? 0 : motion(power, c.boost ? 1 : 0, c.boost ? 10 : 4.7)
+    // Preview the line with lateral acceleration rather than digital steering.
+    const load = race && !c.air ? clamp((bend(c.d + 8, 21) * c.v * c.v) / 31, -1, 1) : 0
+    corner = reduced ? 0 : motion(corner, load, 6.5)
     giant = motion(giant, c.giant ? 1 : 0, 8)
     altitude = motion(altitude, (c.air || 0) * 0.74 + rampHeight(c.d, c.x) * 0.61, 14)
     viewYaw = motion(viewYaw, c.yaw || 0, c.hopTime ? 5.5 : 8)
     const burst = reduced || !c.exitPerfect ? 0 : Math.min(1, c.exitPerfect * 3.6)
-    bank = motion(bank, reduced ? 0 : -viewYaw * (c.drift ? 0.112 : 0.074), c.drift ? 6 : 8)
-    const chaseFov =
-      (near ? 65 : 57) + power * 8.1 + c.v * 0.124 + giant * 3 + burst * (c.chain > 1 ? 5.6 : 4.8)
+    bank = reduced ? 0 : motion(bank, -viewYaw * (c.drift ? 0.09 : 0.067) - corner * 0.026, 7)
+    const chaseFov = chaseLens(near, reduced, c.v, power, giant, burst * (c.chain > 1 ? 4.4 : 3.4))
     const goal = menu ? (portrait ? 45 : 32) : results ? 38 : chaseFov
-    fov = motion(fov, goal, burst && fov < goal ? 10 : 5.8)
+    if (changed || !seat.hold) fov = motion(fov, goal, burst && fov < goal ? 10 : 5.8)
     camera.clearViewOffset()
     camera.fov = flyby ? T.MathUtils.lerp(portrait ? 43 : 34, fov, blend) : fov
     camera.aspect = aspect
@@ -322,13 +330,16 @@ export async function createView(root, settings, progress, stage) {
         height,
       )
     } else {
-      const back = (near ? (portrait ? 5.3 : 3.81) : portrait ? 6.9 : 5.35) + giant * 1.36 + power * 0.26
-      const kick = (c.hit || 0) > 0 && !reduced ? 0.061 * Math.sin(time * 63) * (c.hit / 0.32) : 0
-      const dip =
-        reduced || c.settle || c.hopTime ? 0 : (karts[focusIndex] || karts[0]).userData.compression * 0.174
-      const x = c.x - viewYaw * 0.91 + kick
+      const back =
+        (near ? (portrait ? 5.3 : 3.81) : portrait ? 6.9 : 5.35) + giant * 1.36 + power * 0.26 + seat.pitch * 0.25
+      const dip = seat.drop * 0.124 - seat.pitch * 0.083
+      const x = c.x - viewYaw * 0.91 + seat.side * 0.098
       const eye = road(c.d - back, x, (near ? 1.84 : portrait ? 2.58 : 2.24) + giant * 0.62 + altitude - dip)
-      const target = road(c.d + 6, c.x * 0.874 + viewYaw * 1.37, 1.04 + altitude * 0.66 + giant * 0.374)
+      const target = road(
+        c.d + 6,
+        c.x * 0.874 + viewYaw * 1.37 + corner * (portrait ? 0.35 : 0.59),
+        1.04 + altitude * 0.66 + giant * 0.374,
+      )
       camera.position.copy(eye.p)
       if (flyby) {
         const side = c.x >= 0 ? 1 : -1
@@ -348,7 +359,7 @@ export async function createView(root, settings, progress, stage) {
         target.p.lerp(r.p.clone().add(V(0, 0.837, 0)), 1 - T.MathUtils.smoothstep(blend, 0.84, 1))
       }
       camera.lookAt(target.p)
-      camera.rotateZ(bank)
+      camera.rotateZ(bank - seat.side * 0.022)
       // Stay on one side for the entire shot, even across the centre line.
       if (changed || lens !== lastLens) cameraSide = c.x > 0 ? -1 : 1
       lastLens = lens
@@ -454,7 +465,7 @@ export async function createView(root, settings, progress, stage) {
         visible = bounds.intersectsSphere(region)
       }
       g.visible = contact.visible = visible
-      fx[i](visible && race ? car : null, cars, time)
+      fx[i](visible && race ? car : null, cars, time, reduced)
       if (!visible) return
       const id = menu ? chosen : car.character
       const appearance = menu ? settings : car
@@ -504,6 +515,7 @@ export async function createView(root, settings, progress, stage) {
         masked,
         cut,
         reduced,
+        g.userData.seat,
       )
       const kit = masked || far ? 1 : menu ? gear : car.gear || 1
       const rank = menu ? prestige : car.prestige || 1
@@ -521,7 +533,9 @@ export async function createView(root, settings, progress, stage) {
       const tumble = 2 * pi * trick * (id % 2 ? -1 : 1) + g.userData.roll
       const special =
         car.reaction === crush || car.reaction === crownHit || car.reaction === 2 || car.reaction === 5
-      const slip = car.stun && !special ? car.stun / 0.64 : 0
+      // Hold the contact pose for 40 ms before the spin. No input, position
+      // or simulation clock is paused. Finish at the original stun deadline.
+      const slip = car.stun && !special && !reduced ? Math.min(1, car.stun / 0.6) : 0
       const heading = pos.yaw - car.yaw + (slip ? 2 * pi * slip * (2 - slip) : 0)
       g.position.copy(pos.p)
       // Rotate around the centre of the vehicle, never around a tire contact patch.
@@ -539,16 +553,16 @@ export async function createView(root, settings, progress, stage) {
       const hit = g.userData.compression
       const rev = !reduced && car.rev && count > 0 ? car.rev : 0
       body.position.y = -0.05 * hit + (rev ? 0.006 * rev * Math.sin(count * 84) : 0)
-      body.rotation.z = motion(
-        body.rotation.z,
-        car.drift ? 0.06 * car.driftDir + 0.023 * car.steer : car.steer * 0.035,
-        14,
-      )
-      body.rotation.x =
-        0.048 * sideHop(car) * Math.sign(car.hopDir || 0) + 0.019 * hit - 0.017 * (car.boost ? 1 : 0)
       const weightShift = menu || reduced ? 0 : clamp(-car.steer * car.v * 0.013, -0.6, 0.6)
+      const roll = car.drift ? 0.06 * car.driftDir + 0.023 * car.steer : car.steer * 0.035
+      // Fold load into the target, never add it once per display frame.
+      body.rotation.z = motion(body.rotation.z, roll - weightShift * 0.033 - g.userData.seat.side * 0.025, 14)
+      body.rotation.x =
+        0.048 * sideHop(car) * Math.sign(car.hopDir || 0) +
+        0.019 * hit -
+        0.017 * (car.boost ? 1 : 0) +
+        g.userData.seat.pitch * 0.046
       const load = menu || reduced ? 0 : clamp(hit + (car.braking ? 0.22 : 0), -0.35, 1)
-      body.rotation.z += weightShift * 0.025
       body.position.y -= 0.017 * load
       for (const ref of wheelRefs) {
         const { axis, g: wheel, front, side } = ref
@@ -567,7 +581,7 @@ export async function createView(root, settings, progress, stage) {
         wheel.rotation.x = (-side * car.d) / (front ? 0.243 : 0.282)
       }
       g.userData.raceWheels?.(crop)
-      if (race) impacts.apply(g, car, far, reduced)
+      if (race) impacts.apply(g, car, far, reduced, crop)
     })
     impacts.end()
     batches.update(crop ? bounds : null)
@@ -604,9 +618,15 @@ export async function createView(root, settings, progress, stage) {
       delta,
       cut || (lastCar !== c && lastMode !== 'spectate' && mode !== 'spectate'),
       mobile || settings.quality === 'fast',
+      reduced,
     )
     lights(race && !flyby && !reduced ? c : null, karts[focusIndex], time, changed)
-    wind(time, race && !flyby ? power : 0, race && !reduced ? c.draft || 0 : 0)
+    wind(
+      time,
+      race && !flyby ? power : 0,
+      race && !reduced ? c.draft || 0 : 0,
+      race && !flyby && !reduced ? c.v : 0,
+    )
     weaponUpdate(race ? cars : [], time)
     if (fittingRoom) fittingRoom.visible = fitting
     if (fitting) {
@@ -665,9 +685,9 @@ export async function createView(root, settings, progress, stage) {
       g.material.emissive.set(count > 0 ? 0xff0900 : 0x1aff6e)
       g.material.emissiveIntensity = count > 0 ? (Math.abs(i - 2) <= 3 - Math.ceil(count) ? 3 : 0) : 2.5
     })
-    track.update(time, camera, !race, c.d)
+    track.update(time, camera, !race, c.d, reduced)
     if (!pipeline) track.cull(camera)
-    if (pipeline) pipeline.render({ focus: r.p, dt, menu, results, cut: changed, car: c, capture })
+    if (pipeline) pipeline.render({ focus: r.p, dt, menu, results, cut: changed, car: c, capture, reduced })
     else renderer.render(scene, camera)
     lastStyle = style
     lastMode = mode
