@@ -1,3 +1,4 @@
+import { attemptBudget, authLimited } from '../server/auth-limits.js'
 import { dispatch } from './arena.js'
 import { neon } from '@neondatabase/serverless'
 import { createHash } from 'node:crypto'
@@ -11,8 +12,7 @@ const hash = (s) => createHash('sha256').update(s).digest('hex')
 const sessionCookie = '__Secure-neon-auth.session_token'
 const cookie = process.env.VERCEL ? '__Secure-tailwhip' : 'tailwhip'
 const actions = ['signup', 'login', 'verify', 'resend', 'forgot', 'reset', 'logout', 'read', 'write', 'arena']
-function limit(req, op) {
-  const source = req.headers['x-vercel-forwarded-for'] || req.socket.remoteAddress
+function limit(source, op) {
   const key = hash(source + '-' + op),
     now = Date.now()
   const e = limits.get(key)
@@ -21,10 +21,7 @@ function limit(req, op) {
     limits.set(key, { n: 1, until: now + 60000 })
     return false
   }
-  return (
-    ++e.n >
-    (['read', 'write', 'arena'].includes(op) ? 100 : ['signup', 'forgot', 'resend'].includes(op) ? 4 : 12)
-  )
+  return ++e.n > (attemptBudget(op) || (op === 'logout' ? 12 : 100))
 }
 async function saveData(op, id, payload, rev) {
   if (!db) {
@@ -54,6 +51,7 @@ export default async function handler(req, res) {
   res.setHeader('Content-Type', 'application/json')
   res.setHeader('Cache-Control', 'private,no-store')
   const send = (status, data = {}) => {
+    if (status === 429) res.setHeader('Retry-After', '60')
     res.statusCode = status
     res.end(JSON.stringify(data))
   }
@@ -84,7 +82,8 @@ export default async function handler(req, res) {
   }
   const { op, payload, revision, password, otp } = body || {}
   if (!actions.includes(op)) return send(400)
-  if (limit(req, op)) return send(429)
+  const source = (process.env.VERCEL && req.headers['x-vercel-forwarded-for']) || req.socket.remoteAddress
+  if (limit(source, op)) return send(429)
   const email = typeof body.email === 'string' ? body.email.toLowerCase().trim() : ''
   if (
     !['read', 'write', 'logout', 'arena'].includes(op) &&
@@ -138,6 +137,7 @@ export default async function handler(req, res) {
   }
   try {
     if (!authURL || (!localHost && !authURL.startsWith('https://'))) return send(503)
+    if (db && !authenticated && (await authLimited(db, op, source, email))) return send(429)
     const [endpoint, data] = calls[op]
     const response = await fetch(authURL + '/' + endpoint, {
       method: data ? 'POST' : 'GET',
@@ -187,11 +187,11 @@ export default async function handler(req, res) {
       storeSession()
       return send(401, { error: 'session' })
     }
-    if (signed) storeSession(signed, Math.min(2592000, Number(fresh.match(/Max-Age=(\d+)/i)?.[1] || 604800)))
     const id = hash('tailwhip-account:' + user.id)
     const account = id.slice(0, 20)
     // Account must still match on writes even if another tab has signed in.
     if (authenticated && body.account !== account) return send(401, { error: 'changed' })
+    if (signed) storeSession(signed, Math.min(2592000, Number(fresh.match(/Max-Age=(\d+)/i)?.[1] || 604800)))
     if (op === 'arena') {
       if (!['join', 'profile'].includes(body.event?.op)) return send(400)
       return send(200, await dispatch(body.event, hash('tailwhip-league:' + user.id), req))

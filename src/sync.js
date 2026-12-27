@@ -1,7 +1,9 @@
+import { saveChoice } from './save-choice.js'
 import { decodeSave, cups, crew } from './career.js'
 import { btn, panel, face } from './ui.js'
 
 const key = 'tailwhipAccountV2'
+const ownerKey = 'tailwhipLastProfile'
 const clean = (s) => String(s || '').replace(/[&<>"']/g, (c) => '&#' + c.charCodeAt(0) + ';')
 function load() {
   try {
@@ -58,10 +60,20 @@ export function cloudSync(get, apply, idle, notify) {
     notice = '',
     timer,
     pending = false,
+    retry = 0,
+    retryAt = 0,
+    // Read first on startup. A missing local save must never clear a good cloud save.
+    deferred = !!link,
     last = 0,
     screen = 'login',
     email = ''
+  // Earlier builds asked on any difference, even a paint change. Recheck
+  // those pending choices against a fresh account read once on upgrade.
+  if (conflict && !priorAccount() && conflict.account === link.account) conflict = null
   function remember(remote) {
+    if (!remote && link) {
+      try { localStorage.setItem(ownerKey, link.account) } catch {}
+    }
     link = remote
       ? {
           account: remote.account,
@@ -73,14 +85,29 @@ export function cloudSync(get, apply, idle, notify) {
         }
       : null
     try {
-      if (link) localStorage.setItem(key, JSON.stringify(link))
-      else localStorage.removeItem(key)
+      if (link) {
+        localStorage.setItem(key, JSON.stringify(link))
+        localStorage.setItem(ownerKey, link.account)
+      } else localStorage.removeItem(key)
     } catch {}
+  }
+  function priorAccount() {
+    try {
+      return localStorage.getItem(ownerKey)
+    } catch {
+      return null
+    }
+  }
+  function retryLater(delay) {
+    if (!link || conflict) return
+    retry = delay || Math.min(60000, (retry || 1500) * 2)
+    retryAt = Date.now() + retry
+    queue(retry)
   }
   function queue(ms = 550) {
     clearTimeout(timer)
     if (!link || conflict) return
-    timer = setTimeout(() => run('refresh'), ms)
+    timer = setTimeout(() => run('refresh'), Math.max(ms, retryAt - Date.now()))
   }
   function accept(remote) {
     conflict = null
@@ -97,7 +124,14 @@ export function cloudSync(get, apply, idle, notify) {
       if (action === 'refresh') pending = true
       return
     }
-    if (action === 'refresh' && (!link || conflict)) return
+    if (action === 'retry') {
+      if (!link || conflict) return
+      if (retryAt > Date.now() && retry >= 60000) return
+      retryAt = 0
+      action = 'refresh'
+    }
+    if (action === 'refresh' && (!link || conflict || Date.now() < retryAt)) return
+    const reported = error || notice
     const form = document.querySelector('#account-form')
     if (form?.elements.email) email = form.elements.email.value.trim()
     error = notice = ''
@@ -110,17 +144,20 @@ export function cloudSync(get, apply, idle, notify) {
       if (!conflict) return
       action = 'push'
     }
-    if (action === 'remote') {
-      if (conflict) accept(conflict)
+    if (action === 'remote' && !conflict) return
+    const expected = action === 'push' ? conflict : link
+    const ownerAtStart = priorAccount()
+    if (expected && ownerAtStart && ownerAtStart !== expected.account) {
+      link = conflict = null
+      error = errors.changed
       notify()
       return
     }
-    const expected = action === 'push' ? conflict : link
     const payload = get()
     const op =
-      action === 'push' || (action === 'refresh' && link.payload !== payload)
+      action === 'push' || (action === 'refresh' && !deferred && link.payload !== payload)
         ? 'write'
-        : action === 'refresh'
+        : action === 'refresh' || action === 'remote'
           ? 'read'
           : action
     const sign = op === 'login' || op === 'verify'
@@ -130,7 +167,9 @@ export function cloudSync(get, apply, idle, notify) {
     if (auth && op !== 'resend' && (!form || !form.reportValidity())) return
     busy = true
     clearTimeout(timer)
-    if (auth || op === 'logout' || action === 'push') notify()
+    const background = action === 'refresh'
+    let repaint = !background || !!reported || link?.payload !== payload
+    if (!background) notify()
     try {
       const response = await fetch('/api/save', {
         method: 'POST',
@@ -149,13 +188,26 @@ export function cloudSync(get, apply, idle, notify) {
         signal: AbortSignal.timeout(16000),
       })
       const remote = await response.json()
+      const ownerNow = priorAccount()
+      if (expected && ownerNow && ownerNow !== expected.account) {
+        link = conflict = null
+        error = errors.changed
+        return
+      }
+      if (expected && !link) return
       if (response.status === 429) {
+        if (action === 'refresh') retryLater(60000)
         error = 'Too many attempts. Wait a minute and try again.'
         return
       }
+      if (response.status >= 500) throw Error()
       if (response.status === 401) {
+        retry = retryAt = 0
         conflict = null
-        remember(null)
+        // A stale tab must never clear a newer account's cache.
+        if (load()?.account === expected?.account) remember(null)
+        else link = null
+        deferred = false
         screen = 'login'
       }
       if (remote.error === 'verify') {
@@ -171,6 +223,8 @@ export function cloudSync(get, apply, idle, notify) {
         throw Error()
       }
       if (op === 'logout') {
+        retry = retryAt = 0
+        deferred = false
         conflict = null
         remember(null)
         reset()
@@ -194,34 +248,59 @@ export function cloudSync(get, apply, idle, notify) {
             : 'Email verified. Sign in to continue.'
         return
       }
-      if (!remote.payload || !remote.account) throw Error()
+      if (!remote.payload || !remote.account || !Number.isSafeInteger(remote.revision)) throw Error()
+      if (!sign && remote.account !== expected?.account) throw Error()
       decodeSave(remote.payload)
       last = Date.now()
+      retry = retryAt = 0
+      const local = get()
+      if (local !== remote.payload || expected?.payload !== remote.payload) repaint = true
+      const check = deferred
+      deferred = false
       if (op === 'write' && !remote.conflict) {
         conflict = null
         remember(remote)
-        if (get() !== remote.payload) pending = true
-      } else if (remote.payload === get()) {
+        if (local !== remote.payload) pending = true
+      } else if (remote.payload === local) {
         conflict = null
         remember(remote)
-      } else if (sign || remote.account !== expected?.account || remote.conflict) {
-        conflict = remote
-        remember(remote)
-      } else if (get() === expected.payload) {
-        if (idle()) accept(remote)
-        else if (remote.revision !== expected.revision) pending = true
-      } else if (remote.revision !== expected.revision) {
-        conflict = remote
-        remember(remote)
-      } else pending = true
+      } else if (action === 'remote' && idle() && local === payload) {
+        accept(remote)
+      } else if (!idle()) {
+        // Never replace a running race. Recheck the revision before uploading
+        // its result, even if the player switches straight to another event.
+        deferred = true
+        if (sign) {
+          conflict = remote
+          remember(remote)
+        }
+      } else if (sign || remote.conflict || check || remote.revision !== expected.revision) {
+        const owner = priorAccount()
+        // A clean copy of this account can follow a later completed cup
+        // even when the newer save intentionally clears its active round.
+        const cleanRead = !sign && !remote.conflict && local === expected.payload
+        const choice = sign && owner && owner !== remote.account
+          ? 'ask'
+          : cleanRead ? 'account' : saveChoice(local, remote.payload)
+        if (choice === 'account') {
+          accept(remote)
+        } else {
+          // Rebase on the latest revision. A concurrent write triggers another
+          // comparison on 409, never an unconditional overwrite.
+          conflict = choice === 'ask' ? remote : null
+          remember(remote)
+          if (!conflict) pending = true
+        }
+      } else if (local !== expected.payload) pending = true
     } catch {
+      if (action === 'refresh') retryLater()
       error = 'Couldn’t reach the account service. Your progress is still here. Please try again.'
     } finally {
       busy = false
-      notify()
+      if (repaint || error || conflict || notice) notify()
       if (pending) {
         pending = false
-        if (idle() || link?.payload !== get()) queue()
+        if (!deferred && (idle() || link?.payload !== get())) queue()
       }
     }
   }
@@ -234,7 +313,7 @@ export function cloudSync(get, apply, idle, notify) {
     else if (conflict) {
       title = 'Choose a save'
       html =
-        '<p>These saves differ. Choose which one to keep on both devices.</p>' +
+        '<p>Each save may have progress the other one lacks. Choose which save to keep on both devices.</p>' +
         summary(conflict.payload, 'Account') +
         btn('cloud-remote', 'Use account save', 'cloud', true) +
         summary(get(), 'On this device') +
@@ -246,8 +325,8 @@ export function cloudSync(get, apply, idle, notify) {
         clean(link.email) +
         '</p>' +
         summary(get(), link.payload === get() && !error ? 'Synced' : 'On this device') +
-        '<p>Your drivers, garage, records and unfinished cups sync when you play online.</p>' +
-        btn('cloud-refresh', 'Sync now', 'cloud', true) +
+        '<p>Your progress saves automatically. Sign in with this email on another device to continue.</p>' +
+        (error ? btn('cloud-retry', 'Try again', 'cloud', true) : '') +
         text('logout', 'Sign out')
     } else {
       const signup = screen === 'signup',
@@ -312,13 +391,34 @@ export function cloudSync(get, apply, idle, notify) {
       'Tailwhip · ' + (link ? 'Driver profile' : 'Optional account'),
     )
   }
+  // Poll only visible menus. Focus and reconnect don't require opening Account.
+  function refreshVisible() {
+    if (!document.hidden && idle() && link && !busy && (deferred || Date.now() - last >= 3000)) queue(100)
+  }
+  addEventListener('focus', refreshVisible)
+  setInterval(refreshVisible, 30000)
   addEventListener('online', () => queue(10))
-  addEventListener('visibilitychange', () => {
-    if (!document.hidden && idle()) queue(100)
+  addEventListener('storage', (e) => {
+    if (!link || e.key !== key) return
+    const next = load()
+    if (next?.account !== link.account) {
+      clearTimeout(timer)
+      link = conflict = null
+      error = errors.changed
+      notify()
+    } else if (next.revision > link.revision) {
+      deferred = true
+      if (idle()) queue(100)
+    }
   })
-  addEventListener('pagehide', () => {
-    if (link && !busy && !conflict && link.payload !== get()) run('refresh')
+  function flush() {
+    if (link && !busy && !conflict && !deferred && link.payload !== get()) run('refresh')
+  }
+  document.addEventListener('visibilitychange', () => {
+    if (document.hidden) flush()
+    else if (idle()) queue(100)
   })
+  addEventListener('pagehide', flush)
   return {
     ui,
     run,
@@ -333,9 +433,10 @@ export function cloudSync(get, apply, idle, notify) {
       return !!link && !link.clubMember
     },
     get badge() {
-      if (conflict || (error && link)) return 'Check sync'
+      if (conflict) return 'Choose save'
+      if (error && link) return 'Saved here'
       if (!link) return 'Sign in'
-      return link.payload !== get() ? 'Sync pending' : 'Account'
+      return 'Account'
     },
     get status() {
       return conflict ? 'Choose a save' : link ? 'Account' : 'Sign in'
@@ -347,7 +448,7 @@ export function cloudSync(get, apply, idle, notify) {
       if (link && link.payload !== get()) queue()
     },
     resume() {
-      if (link && Date.now() - last > 20000) queue(50)
+      if (link && (deferred || Date.now() - last > 3000)) queue(50)
     },
   }
 }

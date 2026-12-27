@@ -713,7 +713,7 @@ function build(scene, prev) {
       mesh.frustumCulled = false
       mesh.instanceMatrix.setUsage(T.DynamicDrawUsage)
       if (mesh.instanceColor) mesh.instanceColor.setUsage(T.DynamicDrawUsage)
-      const range = mat.userData.range || (mat === tree ? 225 : mat === rock ? 155 : 135)
+      const range = geo.userData.range || mat.userData.range || (mat === tree ? 315 : mat === rock ? 155 : 135)
       batches.push(roadsideBatch(mesh, poses, colors, compact && range < 230 ? range * 0.84 : range, submit))
     }
   }
@@ -777,7 +777,14 @@ function build(scene, prev) {
     cameraBounds = new T.Frustum()
   const dir = V(),
     v = V()
-  function cull(cam, shadows = null) {
+  // Retain the reflected view between mirror updates to avoid repacking
+  // every other frame. Tight bounds serve both views and the shadow pass.
+  let reflected = null
+  const combined = {
+    intersectsSphere: (s) => cameraBounds.intersectsSphere(s) || reflected.intersectsSphere(s),
+    intersectsBox: (b) => cameraBounds.intersectsBox(b) || reflected.intersectsBox(b),
+  }
+  function cull(cam, shadows = null, mirror = null) {
     let count = 0
     for (const item of items)
       if (item.visible) {
@@ -794,11 +801,10 @@ function build(scene, prev) {
     for (const part of tokens) submit(part, count)
     const eye = cam.position
     cam.getWorldDirection(dir)
-    const view =
-      shadows &&
-      cameraBounds.setFromProjectionMatrix(
-        projection.multiplyMatrices(cam.projectionMatrix, cam.matrixWorldInverse),
-      )
+    if (shadows)
+      cameraBounds.setFromProjectionMatrix(projection.multiplyMatrices(cam.projectionMatrix, cam.matrixWorldInverse))
+    reflected = mirror
+    const view = mirror ? combined : shadows && cameraBounds
     // Cull whole roadside props, retaining a near margin for shadows and mirrors.
     const tangent = Math.tan((cam.fov * 0.5 * pi) / 180) * Math.max(1, cam.aspect)
     const threshold = Math.cos(Math.min(pi * 0.5, Math.atan(tangent) + 0.39))

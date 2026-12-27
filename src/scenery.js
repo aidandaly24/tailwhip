@@ -12,7 +12,7 @@ function lit(color, amount = 1.5) {
 export function scenery(c) {
   const id = courseId
   const updates = []
-  const cone = new T.CylinderGeometry(0.29, 0.51, 1, 9)
+  const cone = new T.CylinderGeometry(0.29, 0.51, 1, c.compact ? 6 : 9)
   // Keep props clear of other pieces of the circuit, including shortcut entrances.
   const path = Array.from({ length: 320 }, (_, i) => {
     const d = (i * L) / 320
@@ -504,6 +504,7 @@ function beach({
     emissiveMap: map,
     emissiveIntensity: 0.38,
   })
+  trunk.userData.range = green.userData.range = 215
   for (let d = 0; d < L - 34; d += 13.4) {
     for (let side of [-1, 1]) {
       if (random() < 0.17) continue
@@ -651,9 +652,15 @@ function forest({ prop, instance, random, cone, clear, rock, boulder, compact })
   const crowns = [0x629426, 0x37683a, 0xa6cd53].map((t) =>
     surface(t, 0.85, 0, { map: leaves, alphaTest: 0.45 }),
   )
+  // Keep the skyline past the original cutoff without drawing the fine
+  // roots and twigs once their projected width falls below a pixel.
+  for (const m of crowns) m.userData.range = 175
+
   const lobes = new T.IcosahedronGeometry(0.5, 1)
-  const trunk = new T.CylinderGeometry(0.14, 0.45, 1, compact ? 12 : 17, compact ? 5 : 7, true)
-  const root = new T.CylinderGeometry(0.09, 0.56, 1, 9, 4, true)
+  const trunk = new T.CylinderGeometry(0.14, 0.45, 1, compact ? 10 : 17, compact ? 4 : 7, true)
+  // Straight roots need no length subdivisions. Keep the extra rings on the bent trunks.
+  trunk.userData.range = 175
+  const root = new T.CylinderGeometry(0.09, 0.56, 1, compact ? 6 : 9, 1, true)
   for (let geo of [lobes, trunk]) {
     const v = geo.attributes.position
     for (let i = 0; i < v.count; i++) {

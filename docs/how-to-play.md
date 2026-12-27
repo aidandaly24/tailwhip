@@ -149,9 +149,11 @@ Tap the camera or press **P**, drag to orbit and zoom, then save a PNG. Browsers
 
 Guest progress saves automatically in this browser. Clearing site data removes local progress. Open the trophy to review challenges, cups, records and friend races.
 
-To switch devices, choose **Sign in → Create account** and enter the six-digit code from your email. **Account** shows sync status and lets you sync immediately. Signing out keeps a local copy. Use **Forgot password?** for a reset code.
+Create an account once with **Sign in → Create account** and verify the six-digit code from your email. On each additional device, sign in with the same email and password. Tailwhip saves automatically while you play and checks for updates when you return. Use **Forgot password?** for a reset code. Signing out leaves your progress on the device.
 
-Drivers, XP, records, garage choices and unfinished solo cups sync across devices. If saves differ, compare XP, race counts and cups before choosing which to keep. Ghost recordings, settings and friend history stay local. Public race entries, including the nickname, flag, competitive standings and results, are stored separately online.
+Drivers, XP, records, garage choices and unfinished solo cups sync across devices. When one save includes the progress of the other, Tailwhip continues from the more advanced save. If each has something unique, like a faster time or a different cup in progress, **Choose save** lets you decide which copy to keep. Choosing one replaces the other. Switching accounts may also require a choice. **Saved here** means the device has your progress and the game will retry when the service is available.
+
+Ghost recordings, settings and friend history stay local. Public race entries, including the nickname, flag, competitive standings and results, are stored separately online.
 
 ## Sound and graphics
 

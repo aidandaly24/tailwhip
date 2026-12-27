@@ -88,6 +88,16 @@ function lighting(ctx, textures) {
   track.asphalt.color.set(0xc6cadd)
   track.asphalt.normalScale.set(0.51, 0.51)
   track.tree.color.set(0xc3ceb5)
+  // Mipmaps average the transparent gaps between needles. At distance,
+  // ease the cutoff and let the last silhouettes recede into haze.
+  track.tree.onBeforeCompile = (shader) => {
+    shader.fragmentShader = shader.fragmentShader.replace(
+      '#include <alphatest_fragment>',
+      `float pineD=length(vViewPosition);
+       float cutoff=mix(alphaTest,.215,smoothstep(34.,136.,pineD));
+       if(diffuseColor.a < cutoff + smoothstep(240.,314.,pineD))discard;`,
+    )
+  }
   track.tree.emissiveMap = track.tree.map
   track.tree.emissive.set(0x65605f)
   for (const [i, m] of [track.grass, track.rock].entries()) {
@@ -204,6 +214,7 @@ function reflection({ camera, scene, renderer, track }, rt, dome) {
  float fleck=texture2D(roughnessMap,vRoughnessMapUv*vec2(.83,.44)).g;
  float polished=roadFinish*(1.-smoothstep(30.,66.,length(vViewPosition)));
  polished*=clamp(1.07-.15*rubber-.43*fleck,.43,1.);
+ float sheen=0.;
  if(reflectWeight>.01){
    vec2 uvR=mirrorProj.xy/mirrorProj.w*.5+.5;
    vec2 distortion=(texture2D(normalMap,vNormalMapUv).rg-.5)*vec2(.055,.094);
@@ -211,6 +222,10 @@ function reflection({ camera, scene, renderer, track }, rt, dome) {
    float edge=min(min(uvR.x,uvR.y),min(1.-uvR.x,1.-uvR.y));
    float mask=reflectWeight*smoothstep(.0,.072,edge)*step(.01,mirrorProj.w);
    outgoingLight=mix(outgoingLight,min(refl,vec3(3.8)),mask*(.088+.65*fresnel)*polished);
+ }else if(reflectWeight<-.5){
+   // A negative coverage tag in floating-point alpha distinguishes the road
+   // from ordinary materials and additive lights in the single-pass resolve.
+   sheen=(.078+.62*fresnel)*polished;
  }else if(venue==0.||venue==2.||venue==11.){
    vec3 ray=inverseTransformDirection(reflect(-normalize(vViewPosition),normal),viewMatrix);
    vec2 coord=vec2(atan(ray.x,-ray.z)*.31831+.38,.69+.48*ray.y);
@@ -218,30 +233,32 @@ function reflection({ camera, scene, renderer, track }, rt, dome) {
    vec3 cloud=mix(vec3(.08,.21,.42),vec3(.72,.84,.96),smoothstep(.09,.8,sky.r));
    outgoingLight=mix(outgoingLight,cloud,(.054+.31*fresnel)*polished);
  }
- #include <opaque_fragment>`,
+ #include <opaque_fragment>\n if(sheen>0.)gl_FragColor.a=-sheen;`,
       )
   }
-  return (focus, car, enabled, skip) => {
+  const bounds = new T.Frustum()
+  const up = new T.Vector3(), eye = new T.Vector3(), dir = new T.Vector3()
+  const plane = new T.Plane(), clip = new T.Vector4(), q = new T.Vector4()
+  const slope = new T.Euler()
+  function prepare(focus, car, enabled, skip, screen) {
     finish.value = profile(dome.material.uniforms.theme.value).polish * (0.42 + 0.58 * wetness(track.clock.value))
-    weight.value = enabled ? 1 : 0
-    if (!enabled || skip) return
-    // Reflect camera position and basis in the road tangent plane.
-    const a = road(car.d),
-      up = V(0, 1, 0).applyEuler(new T.Euler(a.pitch, a.yaw, 0, 'YXZ'))
-    const eye = camera.position.clone().sub(focus).reflect(up).add(focus)
-    const dir = camera.getWorldDirection(V()).reflect(up)
+    weight.value = enabled ? 1 : screen ? -1 : 0
+    if (!enabled) return null
+    if (skip) return bounds
+    const a = road(car.d)
+    up.set(0, 1, 0).applyEuler(slope.set(a.pitch, a.yaw, 0, 'YXZ'))
+    eye.copy(camera.position).sub(focus).reflect(up).add(focus)
+    camera.getWorldDirection(dir).reflect(up)
     mirror.position.copy(eye)
     mirror.up.set(0, 1, 0).applyQuaternion(camera.quaternion).reflect(up)
-    mirror.lookAt(eye.clone().add(dir))
+    mirror.lookAt(dir.add(eye))
     mirror.updateMatrixWorld()
     mirror.projectionMatrix.copy(camera.projectionMatrix)
     // Oblique near plane culls the underside of the track.
-    const plane = new T.Plane()
-      .setFromNormalAndCoplanarPoint(up, focus)
-      .applyMatrix4(mirror.matrixWorldInverse)
-    const clip = new T.Vector4(...plane.normal.toArray(), plane.constant)
+    plane.setFromNormalAndCoplanarPoint(up, focus).applyMatrix4(mirror.matrixWorldInverse)
+    clip.set(plane.normal.x, plane.normal.y, plane.normal.z, plane.constant)
     const proj = mirror.projectionMatrix.elements
-    let q = new T.Vector4(
+    q.set(
       (Math.sign(clip.x) + proj[8]) / proj[0],
       (Math.sign(clip.y) + proj[9]) / proj[5],
       -1,
@@ -254,11 +271,15 @@ function reflection({ camera, scene, renderer, track }, rt, dome) {
     proj[14] = clip.w
     mirror.projectionMatrixInverse.copy(mirror.projectionMatrix).invert()
     matrix.multiplyMatrices(mirror.projectionMatrix, mirror.matrixWorldInverse)
+    return bounds.setFromProjectionMatrix(matrix)
+  }
+  function draw() {
     mat.visible = false
     renderer.setRenderTarget(rt)
     renderer.render(scene, mirror)
     mat.visible = true
   }
+  return { prepare, draw }
 }
 const vs = 'varying vec2 v; void main(){ v=uv; gl_Position=vec4(position.xy,0.,1.); }'
 function pass(fragmentShader, values) {
@@ -355,19 +376,12 @@ const displaySrc = `
 #include <tonemapping_pars_fragment>
 ${grade}
 uniform sampler2D img,halo,air;
-uniform float amount,shafts,mist,portrait;
+uniform float amount,shafts,mist;
 uniform vec3 tint;
-uniform vec2 pixel;
 void main(){
  vec4 mainColor=texture2D(img,v);
  vec3 c=mainColor.rgb;
  float dist=mainColor.a;
- if(portrait>.5&&dist>9.){
-  vec2 p=pixel*min(5.,(dist-9.)*.32);
-  vec2 q=vec2(p.x,-p.y);
-  vec3 ring=texture2D(img,v+p).rgb+texture2D(img,v-p).rgb+texture2D(img,v+q).rgb+texture2D(img,v-q).rgb;
-  c=mix(c,ring*.25,.76);
- }
  if(shafts>0.){
    vec2 s=texture2D(air,v).rg;
    float edge=1.-smoothstep(.02,.18,abs(min(1.,dist/48.)-s.y));
@@ -384,10 +398,12 @@ void main(){
 const mobileSrc = `
 #include <tonemapping_pars_fragment>
 ${grade}
-uniform sampler2D img;
-uniform vec2 pixel;
+uniform sampler2D img,sceneDepth;
+uniform vec2 pixel,lens;
+uniform vec3 roadUp;
 void main(){
-  vec3 c=texture2D(img,v).rgb;
+  vec4 surface=texture2D(img,v);
+  vec3 c=surface.rgb;
   vec2 p=pixel*.66;
   vec3 a=texture2D(img,v+p).rgb;
   vec3 b=texture2D(img,v-p).rgb;
@@ -396,6 +412,21 @@ void main(){
   vec3 avg=(a+b+d+e)*.25;
   float edge=dot(abs(avg-c),vec3(.2126,.7152,.0722));
   c=mix(c,avg,.45*smoothstep(.035,.27,edge))+.052*max(avg-1.,vec3(0.));
+  // Project the reflected ray into this frame. A depth check rejects
+  // foreground objects and the opposite side of the same road.
+  if(surface.a<-.001){
+    vec3 ray=vec3((v*2.-1.)/lens,-1.);
+    vec3 reflected=reflect(ray,roadUp);
+    vec2 uv=mix(v,.5+.5*lens*reflected.xy/max(.05,-reflected.z),.66);
+    vec2 margin=.5-abs(uv-.5);
+    float visible=smoothstep(.0,.09,min(margin.x,margin.y))*step(.05,-reflected.z);
+    float nearD=1.0001731-texture2D(sceneDepth,v).r;
+    float farD=1.0001731-texture2D(sceneDepth,uv).r;
+    vec4 env=texture2D(img,uv);
+    visible*=1.-smoothstep(.68,.98,farD/max(nearD,.00001));
+    visible*=smoothstep(-.03,-.001,env.a);
+    c=mix(c,min(env.rgb,vec3(3.8)),visible*min(1.,-surface.a));
+  }
   gl_FragColor=vec4(finishGrade(c,v),1.);
   #include <colorspace_fragment>
 }`
@@ -488,7 +519,12 @@ export function upgrade(ctx, textures) {
     sunVP: sun.shadow.matrix,
   })
   const shadows = fleetCaster(scene, karts, ctx.batches)
-  const mobileOutput = pass(mobileSrc, { img: current.texture, pixel, toneMappingExposure: 0.87 })
+  const roadUp = V(0, 1, 0)
+  const lens = new T.Vector2()
+  const slope = new T.Euler()
+  const mobileOutput = pass(mobileSrc, {
+    img: current.texture, sceneDepth: current.depthTexture, pixel, lens, roadUp, toneMappingExposure: 0.87,
+  })
   const glow = pass(glowSrc, { src: null, axis: new T.Vector2(), extract: 1 }),
     output = pass(displaySrc, {
       img: null,
@@ -497,9 +533,7 @@ export function upgrade(ctx, textures) {
       air: rays.texture,
       shafts: 0,
       mist: 0,
-      portrait: 0,
       tint: new T.Color(),
-      pixel,
       toneMappingExposure: 0.87,
     })
   let w,
@@ -583,13 +617,19 @@ export function upgrade(ctx, textures) {
     stabilizeSun(sun, target)
     mobileOutput.u.toneMappingExposure.value = output.u.toneMappingExposure.value = look.exposure
     output.u.tint.value.set(look.tint)
-    if (fast && !ceremony) {
-      sun.updateMatrixWorld()
-      sun.shadow.updateMatrices(sun)
-      ctx.track.cull(camera, sun.shadow.getFrustum())
-    } else ctx.track.cull(camera)
+    sun.updateMatrixWorld()
+    sun.shadow.updateMatrices(sun)
+    const screen = fast && fp && !ceremony
+    if (screen) {
+      const a = road(car.d)
+      roadUp.set(0, 1, 0).applyEuler(slope.set(a.pitch, a.yaw, 0, 'YXZ')).transformDirection(camera.matrixWorldInverse)
+      lens.set(camera.projectionMatrix.elements[0], camera.projectionMatrix.elements[5])
+    }
+    const skipMirror = history && frame % 2 === 1
+    const mirror = reflect.prepare(focus, car, !fast && !ceremony, skipMirror, screen)
+    ctx.track.cull(camera, sun.shadow.getFrustum(), mirror)
     shadows(fast && !ceremony)
-    reflect(focus, car, !fast && !ceremony, history && frame % 2 === 1)
+    if (mirror && !skipMirror) reflect.draw()
     renderer.shadowMap.needsUpdate =
       !history || ceremony || (!menu && (!fast || car.v > 0.1)) || frame % 3 === 0
     const proj = camera.projectionMatrix.elements
@@ -631,7 +671,6 @@ export function upgrade(ctx, textures) {
     }
     output.u.img.value = write.texture
     output.u.amount.value = low ? 0 : look.bloom
-    output.u.portrait.value = menu && fp ? 1 : 0
     output.u.shafts.value = sun.shadow.map && fp ? look.shafts : 0
     output.u.mist.value = look.mist
     if (output.u.shafts.value) {

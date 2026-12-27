@@ -88,7 +88,7 @@ For other checks, run each script from the repo root with Node.js, for example `
 
 Driver voices use a 14.4-second mono MP3 for each driver. The nine 1.6-second slots contain two jump calls, two passes, a laugh, two reactions to hits and two wins. `public/voices/pack.mp3` holds one pass per driver in crew order. This lets a full grid use two files. Time Trial and Driving School only load the selected driver. Run `MIX_ONLY=1 node qa/motion.cjs` to render a jump and victory with the browser mixer.
 
-For account checks, run `node qa/cloud.cjs` after building. It starts a disposable server on port 4199 with a mock identity provider and in-memory saves. It covers verification, password resets, expired sessions and two-browser sync without sending email.
+For account checks, run `node qa/cloud.cjs` after building. It starts a disposable server on port 4199 with a mock identity provider and in-memory saves. It covers verification, password resets, expired sessions, two-browser sync, offline retries, account switching and recovery from an older save prompt without sending email.
 
 ### Visual checks
 
@@ -107,17 +107,23 @@ The Three.js WebGL renderer uses a filtered HDR environment, a directional light
 
 A jittered temporal pass reprojects depth and estimated kart translations, clamps history to a local color range, and rejects changes in depth. The velocity estimate drives limited motion blur. The final pass combines a low-resolution bloom buffer with the linear scene, ACES filmic tone mapping, vignette and sRGB output. These are raster techniques. Reflections and motion vectors are approximate, particularly on steep banks, spinning tires and objects that become visible between frames.
 
-**High** uses all race effects. **Auto** adapts resolution to frame time. On touch devices it uses a single spatial edge filter with tone mapping, simplified shadows and no temporal processing, planar reflections or motion blur during races. **Fast** uses the lighter path at a lower resolution. The podium has its own resolution budget and shadows and never uses temporal blending or motion blur.
+**High** uses all race effects. **Auto** adapts resolution to frame time. On touch devices it uses a single spatial edge filter with tone mapping, simplified shadows and no temporal processing, planar reflections or motion blur during races. **Fast** uses the lighter path at a lower resolution. On devices with floating-point color buffers, both lighter paths use the scene depth and color to reflect visible scenery in the road. This skips a second render of the track. Offscreen objects are absent from these reflections. The podium has its own resolution budget and shadows and never uses temporal blending or motion blur.
 
 Run the [20-second device test](https://racing.aidan-daly.com/?benchmark=1) or open it in Settings. It runs eight karts on Alpine GP after the countdown and reports average FPS, median and 95th-percentile frame times, the percentage of frames over 25 ms, and the final drawing buffer size. Results stay on the device. Keep the tab visible. A resize or tab change restarts measurement. The test awards no XP and saves no records.
 
 ## Production setup
 
 1. Create a dedicated Postgres database named `racing_saves` and a restricted login named `racing_app`. Review the grants in [saves.sql](../tools/saves.sql) before applying them. The script changes access to the database.
-2. As the database owner, apply [saves.sql](../tools/saves.sql), [rooms.sql](../tools/rooms.sql), [social.sql](../tools/social.sql), [weekly.sql](../tools/weekly.sql) and [arena.sql](../tools/arena.sql) in order on a fresh database. For a deployment without shared clubs and ghost storage, skip the third script and set `sharedTables` to `false` in [social-config.js](../src/social-config.js) before building.
+2. As the database owner, apply [saves.sql](../tools/saves.sql), [auth-limits.sql](../tools/auth-limits.sql), [rooms.sql](../tools/rooms.sql), [social.sql](../tools/social.sql), [weekly.sql](../tools/weekly.sql) and [arena.sql](../tools/arena.sql) in order on a fresh database. For a deployment without shared clubs and ghost storage, skip the social script and set `sharedTables` to `false` in [social-config.js](../src/social-config.js) before building.
 3. Configure Neon Auth in a separate database, `tailwhip_auth`. Enable email and password sign-in, email code verification and session revocation on password reset. Trust the game origin and configure transactional email.
 4. Set `RACING_DATABASE_URL` to the restricted login's Neon connection string and `NEON_AUTH_BASE_URL` to the branch auth endpoint. Keep both in the server environment and out of version control.
 5. Deploy the Vercel functions with `npm run build` and output directory `dist`. [vercel.json](../vercel.json) defines the Test Drive route, asset caching and room function settings.
+
+### Account sync and sign-in limits
+
+On an existing deployment, apply [auth-limits.sql](../tools/auth-limits.sql) as the owner of the racing database before deploying this version. The account endpoint uses the table for shared per-action limits on both email and network address. Only hashed keys, expiry times and counts are stored. Buckets last one minute. Later auth attempts prune expired rows in batches. Race traffic, session refresh and save writes skip the table.
+
+The browser reads the account on startup and on return to the game. It checks visible home, stats and account screens every 30 seconds. Save writes use the last confirmed revision. A stale write triggers a comparison in [save-choice.js](../src/save-choice.js) so the game only advances the account automatically if progress is preserved. The player chooses when the saves diverge or when switching accounts with different progress. Network failures leave progress on the device and retry with backoff.
 
 ### Public multiplayer
 

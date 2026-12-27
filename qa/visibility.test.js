@@ -165,3 +165,35 @@ test('near drivers keep articulated arm poses and colors across culling and qual
   update(null)
   assert(karts[1].userData.avatar.userData.arms[0].upper.children[0].visible)
 })
+
+test('forest cells keep every visible tree and shadow caster across cell boundaries', () => {
+  const poses = Array.from({ length: 420 }, (_, i) =>
+    new Matrix4().makeScale(5, 12, 1).setPosition((i % 21) * 9 - 87, 5, Math.floor(i / 21) * 12 - 125))
+  const mesh = new InstancedMesh(new BoxGeometry(), new MeshStandardMaterial(), poses.length)
+  mesh.castShadow = true
+  const select = roadsideBatch(mesh, poses, [], 315, (m, n) => { m.count = n })
+  const dir = new Vector3(0, 0, -1)
+  const half = Math.sqrt(5 ** 2 + 12 ** 2 + 1) / 2 + 0.16
+  const key = (m) => m.elements[12] + ',' + m.elements[14]
+  const visible = () => {
+    const set = new Set(), entry = new Matrix4()
+    for (let i = 0; i < mesh.count; i++) {
+      mesh.getMatrixAt(i, entry)
+      set.add(key(entry))
+    }
+    return set
+  }
+  for (let x = -85; x <= 85; x += 7) {
+    const eye = new Vector3(x, 3, 0)
+    const view = { intersectsSphere: ({ center: p, radius: r }) => Math.abs(p.x - x) <= 24 + r && p.z <= r }
+    const light = { intersectsSphere: ({ center: p, radius: r }) => Math.abs(p.x - x - 34) <= 13 + r }
+    select(eye, dir, 0.5, view, light)
+    const expected = (test) => new Set(poses.filter(m => test({
+      center: new Vector3().setFromMatrixPosition(m), radius: half,
+    })).map(key))
+    assert.deepEqual(visible(), expected(s => view.intersectsSphere(s) || light.intersectsSphere(s)))
+    mesh.onBeforeShadow()
+    assert.deepEqual(visible(), expected(light.intersectsSphere))
+    mesh.onAfterShadow()
+  }
+})

@@ -31,6 +31,21 @@ export function roadsideBatch(mesh, poses, colors, range, submit) {
     sphere.radius += 0.16
     return sphere
   })
+  // Cache spatially coherent groups. A rejected cell skips the per-instance
+  // frustum checks, even for the large forests surrounding the course.
+  const cells = new Map()
+  for (let i = 0; i < poses.length; i++) {
+    const p = bounds[i].center
+    const key = poses.length < 96 ? 0 : Math.floor(p.x / 32) + 65536 * Math.floor(p.z / 32)
+    let cell = cells.get(key)
+    if (!cell) {
+      cell = { sphere: new Sphere(), ids: [] }
+      cells.set(key, cell)
+    }
+    cell.ids.push(i)
+    cell.sphere.union(bounds[i])
+  }
+  const groups = [...cells.values()]
   const previous = new Int32Array(poses.length).fill(-1)
   const far = new Int32Array(poses.length)
   const delta = new Vector3()
@@ -61,17 +76,34 @@ export function roadsideBatch(mesh, poses, colors, range, submit) {
     n = 0
     dirty = false
     let farCount = 0
-    for (let i = 0; i < poses.length; i++) {
-      delta.setFromMatrixPosition(poses[i]).sub(eye)
-      const d2 = delta.lengthSq()
-      if (d2 > range * range) continue
-      if (!view) {
-        // High quality uses the wider cone for the reflected camera.
-        if (d2 <= 32 * 32 || delta.dot(dir) >= threshold * Math.sqrt(d2) - 16) insert(i)
-      } else if (casters && shadows.intersectsSphere(bounds[i])) {
-        insert(i)
-      } else if (view.intersectsSphere(bounds[i])) {
-        far[farCount++] = i
+    for (const { sphere, ids } of groups) {
+      const reach = range + sphere.radius
+      const cellD2 = delta.subVectors(sphere.center, eye).lengthSq()
+      if (cellD2 > reach * reach) continue
+      const shade = casters && shadows && (groups.length === 1 || shadows.intersectsSphere(sphere))
+      const see = !view || groups.length === 1 || view.intersectsSphere(sphere)
+      if (!see && !shade) continue
+      if (
+        !view && !shade && cellD2 > (32 + sphere.radius) ** 2 &&
+        delta.dot(dir) < threshold * Math.sqrt(cellD2) - 16 - 2 * sphere.radius
+      ) continue
+      for (const i of ids) {
+        const b = bounds[i]
+        const d2 = delta.subVectors(b.center, eye).lengthSq()
+        if (d2 > (range + b.radius) ** 2) continue
+        if (shade && shadows.intersectsSphere(b)) {
+          insert(i)
+          continue
+        }
+        if (!see) continue
+        // The reflection sees a wider cone. Even there, cast only into
+        // the sun's actual frustum, not the entire reflected landscape.
+        const visible = view ? view.intersectsSphere(b)
+          : d2 <= 32 * 32 || delta.dot(dir) >= threshold * Math.sqrt(d2) - 16 - b.radius
+        if (visible) {
+          if (shadows) far[farCount++] = i
+          else insert(i)
+        }
       }
     }
     casting = n
