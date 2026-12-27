@@ -91,19 +91,19 @@ test('menu music hands off to revs, only ramp launches trigger cheers, mute and 
     step(5.6, { hop: 0.1 })
     c.stats.perfect++
     step(6, { hit: 1, hop: 0 })
-    assert.equal(played('airtime').length, 0)
+    assert.equal(played('voices/zippy').length, 0)
     step(7, { hit: 0, air: 0.2, rise: 7 })
     step(7.1, { air: 0.8, rise: 5, trick: 0.1 })
     step(8, { air: 0, landed: 0.1 })
     step(10, { air: 0.2, rise: 6 })
     step(11, { air: 0 })
     assert.deepEqual(
-      played('airtime').map((n) => n.offset),
+      played('voices/zippy').map((n) => n.offset),
       [0],
     )
     step(15, { air: 0.3, rise: 7, lap: 2 })
-    assert.equal(played('airtime').length, 2)
-    assert(played('airtime')[1].offset > 1.4)
+    assert.equal(played('voices/zippy').length, 2)
+    assert(played('voices/zippy')[1].offset > 1.4)
     assert(music.playbackRate.value > 1)
     assert(music.volume.value > 0.4)
     assert.equal(played('sprint').length, 1)
@@ -113,10 +113,10 @@ test('menu music hands off to revs, only ramp launches trigger cheers, mute and 
     assert.equal(played('boost').length, bursts + 1)
     config.voices = false
     step(15.2)
-    assert(played('airtime').at(-1).stopTime < 16)
+    assert(played('voices/zippy').at(-1).stopTime < 16)
     step(16, { air: 0 })
     step(23, { air: 0.3, rise: 7 })
-    assert.equal(played('airtime').length, 2)
+    assert.equal(played('voices/zippy').length, 2)
     assert(!music.stopTime)
     step(24, {}, false, true)
     assert(music.stopTime < 25)

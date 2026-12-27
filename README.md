@@ -8,7 +8,7 @@
   <a href="https://racing.aidan-daly.com/test-drive">Test Drive</a>
 </p>
 
-**Tailwhip is a 3D kart racer for the browser.** Chain drifts through 12 circuits, from the snowbanks of Alpine GP to the collapsing roads of Volcano Run. Pick one of 10 drivers and race with a keyboard, touchscreen or gamepad. You can play as a guest.
+**Tailwhip is a 3D kart racer for the browser.** Chain drifts through 12 circuits, from the snowbanks of Alpine GP to the collapsing roads of Volcano Run. Pick one of 10 drivers and race with a keyboard, touchscreen or gamepad. You can play as a guest. Each driver has a distinct voice, a way to celebrate a pass and a victory routine.
 
 ## Pick your race
 
@@ -27,6 +27,10 @@
 **Try a gold exit.** Steer into a bend and hold **Space**, **Drift** on touch or **A** on a gamepad. Ease the steering back toward center. Release when the gauge turns gold, then link the next bend in the opposite direction.
 
 [Controls and racing tips](docs/how-to-play.md) · [Cups and unlocks](docs/how-to-play.md#tracks-and-cups) · [Replay Studio](docs/how-to-play.md#replay-studio)
+
+**Land your first trick.** Try Air Trick in [Driving School](https://racing.aidan-daly.com/test-drive?school=1). Release Drift before the ramp, then tap it again just after takeoff. Retry instantly or slow the lesson down.
+
+**Win a new look.** Check [Weekly rally](docs/how-to-play.md#weekly-rally) under Progress → Challenges. Complete your goal for a permanent kart wrap. Help the community reach its target to unlock the foil edition, too.
 
 ## Run locally
 

@@ -400,7 +400,7 @@ export function prefs(s, testDrive = false) {
         : row('blur', 'Motion blur', ['Off', 'On'], [false, true])) +
       row('sound', 'All sound', ['Off', 'On'], [false, true]) +
       row('music', 'Music', ['Off', 'On'], [false, true]) +
-      row('voices', 'Jump cheers', ['Off', 'On'], [false, true]) +
+      row('voices', 'Driver voices', ['Off', 'On'], [false, true]) +
       '<p>' +
       {
         auto: touch

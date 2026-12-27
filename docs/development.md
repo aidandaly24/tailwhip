@@ -83,6 +83,8 @@ For other checks, run each script from the repo root with Node.js, for example `
 | Shared races | `qa/pair.cjs` with two clients, `--bots` for spectators or `--club` for a club rematch. `qa/season.cjs` covers clubs and ghosts. Set `PORTABLE=1` for device-only links |
 | Mobile and performance | `qa/phone.cjs` for touch and viewport changes, `qa/performance.cjs` for asset loading and the normal animation loop |
 
+Driver voices use a 14.4-second mono MP3 for each driver. The nine 1.6-second slots contain two jump calls, two passes, a laugh, two reactions to hits and two wins. `public/voices/pack.mp3` holds one pass per driver in crew order. This lets a full grid use two files. Time Trial and Driving School only load the selected driver. Run `MIX_ONLY=1 node qa/motion.cjs` to render a jump and victory with the browser mixer.
+
 For account checks, run `node qa/cloud.cjs` after building. It starts a disposable server on port 4199 with a mock identity provider and in-memory saves. It covers verification, password resets, expired sessions and two-browser sync without sending email.
 
 ### Visual checks

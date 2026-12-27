@@ -137,4 +137,4 @@ Drivers, XP, records, garage choices and unfinished solo cups sync across device
 
 ## Sound and graphics
 
-Settings has a master sound switch and separate options for music and jump cheers. If racing feels choppy, try Fast quality or run the [20-second device test](https://racing.aidan-daly.com/?benchmark=1). The test leaves XP and records alone.
+Settings has a master sound switch and separate options for music and driver voices. Each driver has their own jump calls, laughs and victory lines. Pass another kart to wave or hear a quip. If someone passes you, you can hear their driver too. Turning off Driver voices keeps the engine, boost and attack warnings audible. If racing feels choppy, try Fast quality or run the [20-second device test](https://racing.aidan-daly.com/?benchmark=1). The test leaves XP and records alone.

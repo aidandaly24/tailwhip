@@ -72,7 +72,7 @@ const assert = require('node:assert/strict')
           const node = ctx.createBufferSource()
           const start = node.start.bind(node)
           node.start = (when, offset = 0, duration) => {
-            if (node.buffer.duration > 30 || (!node.loop && Math.abs(node.buffer.duration - 2.857) < 0.04))
+            if (node.buffer.duration > 30 || (!node.loop && Math.abs(node.buffer.duration - 14.4) < 0.04))
               window.events.push([window.clock, node.buffer.duration, offset])
             start(when || window.clock, offset, duration)
           }
@@ -102,7 +102,7 @@ const assert = require('node:assert/strict')
           qa.start()
           qa.step(0.01, 0)
         })
-        await page.waitForFunction(() => window.samples >= 13)
+        await page.waitForFunction(() => window.samples >= 14)
       }
       const result = await page.evaluate(
         ({ i, fps, mixOnly }) => {
@@ -158,7 +158,7 @@ const assert = require('node:assert/strict')
     fs.writeFileSync(out + '/mix.raw', Buffer.from(mix.audio, 'base64'))
     assert.deepEqual(
       mix.events.map(([, duration]) => Math.round(duration)),
-      [48, 40, 3],
+      [48, 40, 14, 14],
     )
   } finally {
     await browser.close()

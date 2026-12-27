@@ -1,12 +1,12 @@
 import { courseId, L, wetness } from './courses.js'
 import { raceEffects } from './race-fx.js'
+import { raceVoices } from './voices.js'
 
 let ctx,
   master,
   previous = null,
   effects,
-  airborne,
-  voice,
+  callouts,
   fanfare,
   scene,
   theme
@@ -18,8 +18,6 @@ const engines = [
   [1.27, 1.36, 0.73, 1.32, 7.4], // Formula
 ]
 let enabled = true,
-  voiceUntil = 0,
-  airLine = 0,
   digit = 0
 const bank = {},
   loading = new Set()
@@ -134,6 +132,7 @@ export function enable() {
     master.connect(ctx.destination)
     master.gain.value = 0.71
     effects = raceEffects(ctx, master, shot, fade)
+    callouts = raceVoices(ctx, prepare, shot, fade)
     document.addEventListener('visibilitychange', () => {
       if (document.hidden) ctx.suspend().catch(() => {})
       else if (enabled) ctx.resume().catch(() => {})
@@ -148,15 +147,12 @@ function layer(k, v, r = 1) {
   l.pitch.setTargetAtTime(r, ctx.currentTime, 0.064)
 }
 
-export function drive(c, audible, podium = false, { sound: on, music, voices }, count = 0, menu = false) {
+export function drive(c, audible, podium = false, { sound: on, music, voices }, count = 0, menu = false, won = false) {
   enabled = on
   if (!ctx) return
   const next = audible && c ? 'race' : podium ? 'results' : menu ? 'menu' : 'quiet'
   master.gain.setTargetAtTime(on ? 0.71 : 0, ctx.currentTime, 0.038)
-  if (voice && (!on || !voices || next !== 'race')) {
-    fade(voice)
-    voice = null
-  }
+  callouts(c, next, on && voices, won)
   if (fanfare && (next !== 'results' || !music || !on)) {
     fade(fanfare)
     fanfare = null
@@ -164,7 +160,6 @@ export function drive(c, audible, podium = false, { sound: on, music, voices }, 
   if (next !== scene) {
     if (next === 'race') {
       for (const name of [...layers, 'boost', 'impact', 'podium']) prepare(name)
-      if (voices) prepare('airtime')
     }
     if (next === 'results') shot('impact', 1.97, 0.62, 0.38)
     if (next !== 'race') for (const name of layers) layer(name, name === 'arena' && podium ? 0.22 : 0)
@@ -181,10 +176,7 @@ export function drive(c, audible, podium = false, { sound: on, music, voices }, 
   }
   if (c !== previous) {
     previous = c
-    airborne = false
     digit = 4
-    voiceUntil = 0
-    airLine = c.character % 2
   }
   const tick = Math.max(0, Math.ceil(count))
   if (tick !== digit && tick <= 3) {
@@ -223,21 +215,4 @@ export function drive(c, audible, podium = false, { sound: on, music, voices }, 
   layer('rain', courseId === 1 ? 0.18 * wetness(c.elapsed || 0) : 0)
   layer('shore', courseId === 2 ? 0.2 : 0)
   layer('arena', 0.16 * near)
-  // Only the local driver leaving a real ramp. Drift taps use hop, not air.
-  if (
-    c.air > 0 &&
-    !airborne &&
-    c.rise > 3 &&
-    c.i === 0 &&
-    !c.stun &&
-    on &&
-    voices &&
-    ctx.currentTime >= voiceUntil
-  ) {
-    const rate = [1.06, 0.94, 1.13, 0.98, 1.08, 1.04, 1.1, 0.96, 1.02, 0.91][c.character] || 1
-    voice = shot('airtime', airLine * 1.42857, 1.4, 0.3, rate)
-    airLine = 1 - airLine
-    voiceUntil = ctx.currentTime + 7
-  }
-  airborne = !!c.air
 }

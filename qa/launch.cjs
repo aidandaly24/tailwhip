@@ -75,7 +75,7 @@ const assert = require('node:assert/strict')
     await tap('driver-1')
     await tap('driver-0')
     assert.equal(
-      await page.evaluate(() => audioLog.filter(([t]) => t === 3 || t === 45 || t === 15).length),
+      await page.evaluate(() => audioLog.filter(([t]) => t === 14 || t === 16).length),
       0,
     )
     await page.evaluate(() => qa.start('trial'))
@@ -148,7 +148,7 @@ const assert = require('node:assert/strict')
     await step(0.08)
     await snap('release')
     assert(await page.evaluate(() => qa.cars[0].stats.perfect === 1 && qa.cars[0].boost > 1))
-    assert.equal(await page.evaluate(() => audioLog.filter(([t]) => t === 3).length), 0)
+    assert.equal(await page.evaluate(() => audioLog.filter(([t]) => t === 14).length), 0)
     await page.evaluate(() => {
       const c = qa.cars[0],
         r = qa.ramps[0]
@@ -157,7 +157,7 @@ const assert = require('node:assert/strict')
     await step(0.11)
     await step(0.1)
     console.log('Sounds', await page.evaluate(() => audioLog))
-    assert.equal(await page.evaluate(() => audioLog.filter(([t]) => t === 3).length), 1)
+    assert.equal(await page.evaluate(() => audioLog.filter(([t]) => t === 14).length), 1)
     console.log('launch, drift and airtime checks passed')
   } finally {
     await browser.close()

@@ -96,6 +96,7 @@ function showReplay(clip) {
     renderUI()
     return
   }
+  drive(null, false, false, settings)
   reward.watched = true
   clip.seek(0)
   layer.innerHTML = ui.screening(clip, film.highlights())
@@ -1650,6 +1651,7 @@ function updateAudio() {
     settings,
     count,
     !racing && !['race', 'lessonResult', 'results', 'paused', 'report'].includes(mode),
+    mode === 'results' && !trial && podiumGrid()[0] === cars[0],
   )
 }
 // Mobile browsers require a user gesture. On touch devices the initial
