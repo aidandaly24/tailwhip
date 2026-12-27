@@ -223,28 +223,44 @@ function shape(id) {
       0.01,
     )
   }
-  torus(scarf, accent, 0, 0, 0, 0.308, 0.079, 0, Math.PI / 2, 18)
-  torus(scarf, ivory, 0, -0.023, 0, 0.377, 0.014, 0, Math.PI / 2, 18)
-  sphere(scarf, accent, -0.294, 0, 0.157, 0.13, 0.106, 0.123, 9)
-  for (let j = 0; j < 2; j++) {
-    const factor = j ? -0.56 : -0.79
-    for (let i = 0; i < 6; i++) {
-      const u = (i + 0.5) / 6,
-        l = j ? 0.48 : 0.7
-      box(
-        tails,
-        i === 4 ? ivory : i === 5 ? color : accent,
-        Math.sin(factor) * l * u,
-        Math.sin(u * 5 + j) * 0.035 + 0.08 * u,
-        Math.cos(factor) * l * u,
-        0.145 - j * 0.023,
-        0.032,
-        l / 6 + 0.007,
-        0,
-        -0.14 - 0.2 * Math.cos(u * 5 + j),
-        factor,
-        0.18,
+  // Tucked scarf with a soft dip at the front and a knot behind the
+  // shoulder. Form each ribbon continuously so it can flutter as a unit.
+  for (const hem of [false, true]) {
+    const loop = new T.TorusGeometry(hem ? 0.324 : 0.261, hem ? 0.008 : 0.068, hem ? 6 : 10, 32)
+    loop.rotateX(Math.PI / 2)
+    const p = loop.attributes.position
+    for (let i = 0; i < p.count; i++) {
+      const x = p.getX(i),
+        z = p.getZ(i)
+      p.setXYZ(
+        i,
+        x,
+        p.getY(i) * 0.91 + 0.085 * x + 0.06 * z - 0.042 * Math.max(0, -z / 0.32) ** 2 - (hem ? 0.015 : 0),
+        z * 0.883,
       )
+    }
+    loop.computeVertexNormals()
+    place(scarf, loop, hem ? ivory : accent)
+  }
+  sphere(scarf, accent, -0.247, -0.016, 0.137, 0.099, 0.083, 0.098, 14)
+  for (let j = 0; j < 2; j++) {
+    const yaw = j ? -0.55 : -0.91
+    const length = j ? 0.46 : 0.66
+    for (const [from, to, mat] of [
+      [0, 0.73, accent],
+      [0.73, 0.82, ivory],
+      [0.82, 1, color],
+    ]) {
+      const ribbon = new T.BoxGeometry(0.141 - 0.024 * j, 0.023, 1, 2, 1, Math.ceil((to - from) * 15))
+      const p = ribbon.attributes.position
+      for (let i = 0; i < p.count; i++) {
+        const u = from + (to - from) * (p.getZ(i) + 0.5)
+        const x = p.getX(i) * (1 - 0.19 * u)
+        const wave = Math.sin(u * 5 + j)
+        p.setXYZ(i, x, p.getY(i) + wave * 0.047 + u * 0.092 + x * wave * 0.51, length * u)
+      }
+      ribbon.computeVertexNormals()
+      place(tails, ribbon, mat, 0, 0, 0, 0, yaw)
     }
   }
   torus(crown, gold, 0, 0, 0, 0.161, 0.034, 0, Math.PI / 2, 16)
@@ -390,11 +406,13 @@ export function driverGear(group, id, level, t, rank = 1) {
   if (data.scarf) {
     data.tails.visible = data.scarf.visible = level >= 3
     data.scarf.position.copy(data.band.position)
-    data.scarf.position.y -= 0.11
+    data.scarf.position.y -= 0.023
+    data.scarf.scale.set(1, 0.95, 1)
     data.scarf.rotation.x = 0.043 * Math.sin(8 * t)
     data.tails.position.copy(data.scarf.position)
-    data.tails.position.x -= 0.31
-    data.tails.position.z += 0.174
+    data.tails.position.x -= 0.251
+    data.tails.position.z += 0.134
+    data.tails.position.y -= 0.024
     data.tails.rotation.set(
       -0.17 + 0.16 * Math.sin(9 * t + id),
       0.108 * Math.sin(7 * t),

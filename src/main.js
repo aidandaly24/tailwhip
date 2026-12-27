@@ -1164,8 +1164,15 @@ function change(action) {
     if (mode === 'results') return drawRally()
   }
   if (kind === 'category') {
+    turnTo = null
     tryLook = null
     garageTab = key
+  }
+  if (kind === 'turn' && mode === 'garage' && garageTab === 'outfit') {
+    turnTo = (turnTo ?? angle) + ((key === 'left' ? -1 : 1) * Math.PI) / 3
+    if (test || lowMotion) angle = turnTo
+    repaint()
+    return
   }
   if (kind === 'look' && mode === 'garage' && garageTab === 'look' && /^[0-3]$/.test(key)) {
     const id = preview ?? settings.character
@@ -1228,6 +1235,7 @@ function change(action) {
   }
   if (kind === 'driver') {
     choose(+key)
+    turnTo = null
     angle = 0
   }
   if (kind === 'equip' && reward?.unlocks.length) {
@@ -1431,6 +1439,16 @@ addEventListener('keydown', (e) => {
   if (mode === 'home' && ['ArrowLeft', 'ArrowRight'].includes(e.code)) {
     e.preventDefault()
     change('driver-' + mod((preview ?? settings.character) + (e.code === 'ArrowLeft' ? -1 : 1), crew.length))
+    return
+  }
+  if (
+    mode === 'garage' &&
+    garageTab === 'outfit' &&
+    !mystery(career, preview) &&
+    ['ArrowLeft', 'ArrowRight'].includes(e.code)
+  ) {
+    e.preventDefault()
+    if (!e.repeat) change(e.code === 'ArrowLeft' ? 'turn-left' : 'turn-right')
     return
   }
   if (e.target.tagName === 'BUTTON' && ['Enter', 'Space'].includes(e.code) && mode !== 'race') return
@@ -1756,7 +1774,7 @@ function frame(now) {
         now - lastMenuFrame > 32))
   ) {
     if (dirty > 0) dirty--
-    if (mode === 'mastery' && turnTo !== null) {
+    if ((mode === 'mastery' || (mode === 'garage' && garageTab === 'outfit')) && turnTo !== null) {
       const diff = turnTo - angle
       const arc = Math.atan2(Math.sin(diff), Math.cos(diff))
       angle += arc * (1 - Math.exp(-10 * Math.min(0.09, (now - lastMenuFrame) / 1000)))
@@ -1786,6 +1804,7 @@ function frame(now) {
             : 1
           : prestige(preview ?? settings.character),
       tryLook: mode === 'garage' ? tryLook : null,
+      showSuit: mode === 'garage' && garageTab === 'outfit',
       menuWrap: mode === 'garage' && garageTab === 'wraps' ? tryWrap : settings.wrap,
       ranking: podiumGrid(),
       focusIndex,

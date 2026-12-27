@@ -67,7 +67,9 @@ In [Test Drive](https://racing.aidan-daly.com/test-drive), start a solo race, pa
 
 Ember and Reef start unlocked. Six more drivers unlock with XP. For clues about the last two, visit **Progress → Challenges**. Driver stats affect speed, acceleration, grip and weight. Kart bodies, wheels, paint, exhaust, outfits and mastery gear are cosmetic.
 
-**Garage → Looks** remembers each driver's outfit. Signature and Classic come with the driver. Earn two stars for the alternate look and three for Gold.
+**Garage → Suit** shows the driver on foot. Drag the driver, tap the turn buttons or use the left and right arrow keys to see the suit from all sides. Switch to **Body** to see the kart and change its paint.
+
+**Garage → Looks** remembers each driver's headgear and accessories. Signature and Classic come with the driver. Earn two stars for the alternate look and three for Gold.
 
 | Mode | Two stars | Three stars |
 | --- | --- | --- |

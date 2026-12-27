@@ -1157,7 +1157,7 @@ export function garage(s, p, tab, preview, fresh, trying = null) {
   const k = crew[preview ?? s.character],
     stats = handling[k.id]
   return (
-    '<section class="menu workshop">' +
+    `<section class="menu workshop${tab === 'outfit' ? ' fitting' : ''}">` +
     btn('home', 'Done', 'left', true) +
     (p.testDrive ? '' : '<button class="wrap-link" data-action="wraps"><i class="wrap-chip"></i>Wraps</button>') +
     '<article class="build"><span class="eyebrow">' +
@@ -1211,22 +1211,28 @@ export function garage(s, p, tab, preview, fresh, trying = null) {
           })
           .join('') +
         '</div>') +
-    '<div class="paints">' +
-    palette
-      .map(
-        (c, i) =>
-          '<button class="swatch ' +
-          (s.color === i && !s.wrap ? 'selected' : '') +
-          '" aria-label="Paint ' +
-          (i + 1) +
-          '" style="--paint:' +
-          c +
-          '" data-action="color-' +
-          i +
-          '"></button>',
-      )
-      .join('') +
-    '</div>' +
+    (tab === 'outfit'
+      ? `<div class="suit-turn" role="group" aria-label="Rotate driver">
+         <button aria-label="Turn left" data-action="turn-left">${icon('left')}</button>
+         <span>Drag to rotate</span>
+         <button aria-label="Turn right" data-action="turn-right">${icon('right')}</button>
+         </div>`
+      : '<div class="paints">' +
+        palette
+          .map(
+            (c, i) =>
+              '<button class="swatch ' +
+              (s.color === i && !s.wrap ? 'selected' : '') +
+              '" aria-label="Paint ' +
+              (i + 1) +
+              '" style="--paint:' +
+              c +
+              '" data-action="color-' +
+              i +
+              '"></button>',
+          )
+          .join('') +
+        '</div>') +
     '</article>' +
     roster(s, p, preview, fresh) +
     '</section>'

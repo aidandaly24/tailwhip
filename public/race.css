@@ -336,6 +336,36 @@ details small {
   height: auto;
   aspect-ratio: 1;
 }
+.suit-turn {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin: 18px 3px;
+  color: #bfcde3;
+  text-transform: uppercase;
+  font: italic 800 17px Condensed;
+}
+.suit-turn button {
+  width: 25%;
+  height: 40px;
+  border-radius: 3px;
+  background: #192842;
+  border: 1px solid #ffffff45;
+}
+.suit-turn svg {
+  width: 22px;
+  fill: none;
+  stroke: currentColor;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  stroke-width: 2.5;
+  margin: auto;
+  display: block;
+}
+.suit-turn button:is(:active, :focus-visible) {
+  background: #b63601;
+  color: white;
+}
 .build .btn,
 .finish .btn {
   width: 96%;
@@ -511,6 +541,9 @@ details small {
   .workshop {
     background: linear-gradient(transparent 15%, #040d17aa 40%, #07101dfc 50%);
   }
+  .workshop.fitting {
+    background: linear-gradient(transparent 37%, #040d17b0 45%, #07101dfc 51%);
+  }
   .workshop .roster {
     left: var(--edge);
     right: var(--edge);
@@ -541,6 +574,9 @@ details small {
     min-height: 39px;
     padding: 6px 10px;
     font-size: 18px;
+  }
+  .suit-turn {
+    margin: 9px 3px 0;
   }
   .build .paints {
     margin: 16px 4px;
@@ -593,6 +629,9 @@ details small {
   }
   .build .tabs button {
     padding: 3px 0;
+  }
+  .suit-turn {
+    margin: 10px 3px 0;
   }
   .build .paints {
     margin: 13px 3px;

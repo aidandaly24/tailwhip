@@ -90,9 +90,9 @@ for (const low of [false, true])
       console.log({ low, triangles })
     },
   )
-test('a wave opens one hand, settles smoothly, then restores both grips. Podium repeats independently', () => {
+test('a seated wave opens one hand, settles smoothly, then restores both grips', () => {
   for (const { id } of crew) {
-    const rig = pilot(false, true),
+    const rig = pilot(),
       m = rig.userData,
       car = driver(0)
     car.greetAt = 0
@@ -106,7 +106,30 @@ test('a wave opens one hand, settles smoothly, then restores both grips. Podium 
       assert(m.arms[0].target.y < 0.8)
     }
     assert(!m.fingers.visible)
+    assert.equal(m.arms[0].target.y, 0.756)
     assert.equal(m.arms[1].target.y, 0.756)
+  }
+})
+test('in the Suit tab a wave returns to the hips. Podium waves repeat independently', () => {
+  for (const { id } of crew) {
+    const rig = pilot(false, true),
+      m = rig.userData,
+      car = driver(0)
+    car.greetAt = 0
+    let previous
+    for (let i = 0; i < 120; i++) {
+      animatePilot(rig, car, id, 0, i / 60, 1 / 60, true)
+      const hand = m.arms[1].target
+      if (previous) assert(hand.distanceTo(previous) < 0.085)
+      previous = hand.clone()
+      if (i === 36) assert(m.fingers.visible && hand.y > 1.12)
+      assert(m.arms[0].target.y < 0.58)
+    }
+    assert(!m.fingers.visible)
+    for (const { target } of m.arms) {
+      assert(target.y > 0.35 && target.y < 0.58)
+      assert(Math.abs(target.x) > 0.28)
+    }
     animatePilot(rig, car, id, 0, 1.95, 1 / 60, false, 0)
     assert(m.fingers.visible)
     animatePilot(rig, car, id, 0, 4, 1 / 60, false, 0)

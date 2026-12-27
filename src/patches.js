@@ -1,5 +1,5 @@
 import * as T from 'three'
-import { canvas, surface, place } from './parts.js'
+import { canvas, surface, V } from './parts.js'
 
 // The same team patch wraps over both shoulders in one draw. Race LODs
 // omit patchwork that falls below a pixel on the chase camera.
@@ -54,31 +54,23 @@ let badge
 export function shoulderPatches(rig) {
   if (typeof document === 'undefined') return null
   if (!badge) {
+    // A curved disc on the +Y sleeve. Its top faces the shoulder.
     const xyz = [],
       uv = [],
       idx = []
-    for (const side of [-1, 1]) {
-      const first = xyz.length / 3
-      for (let ring = 0; ring <= 4; ring++) {
-        const a = ring * 0.175
-        for (let i = 0; i <= 20; i++) {
-          const t = (i * Math.PI) / 10,
-            x = Math.cos(t),
-            y = Math.sin(t)
-          const across = Math.sin(a) * x,
-            depth = 0.955 * Math.cos(a) - 0.296 * Math.sin(a) * y,
-            vertical = 0.296 * Math.cos(a) + 0.955 * Math.sin(a) * y
-          xyz.push(
-            side * (0.278 + 0.133 * (0.855 * depth + 0.519 * across)),
-            0.144 * vertical,
-            0.135 * (-0.519 * depth + 0.855 * across),
-          )
-          uv.push(0.5 + (side * x * ring) / 8, 0.5 + (y * ring) / 8)
-          if (ring === 0 || i === 0) continue
-          const n = first + ring * 21 + i
-          if (side < 0) idx.push(n - 22, n - 1, n, n, n - 21, n - 22)
-          else idx.push(n - 22, n, n - 1, n, n - 22, n - 21)
-        }
+    for (let ring = 0; ring <= 4; ring++) {
+      for (let i = 0; i <= 20; i++) {
+        const t = (i * Math.PI) / 10,
+          u = (Math.cos(t) * ring) / 4,
+          v = (Math.sin(t) * ring) / 4
+        const a = 0.62 * u,
+          y = 0.072 - 0.073 * v
+        const r = 0.13 - 0.125 * Math.max(0, y - 0.041)
+        xyz.push(r * Math.sin(a), y, -r * Math.cos(a))
+        uv.push(0.5 + 0.5 * u, 0.5 + 0.5 * v)
+        if (ring === 0 || i === 0) continue
+        const n = xyz.length / 3 - 1
+        idx.push(n - 22, n - 1, n, n, n - 21, n - 22)
       }
     }
     badge = new T.BufferGeometry()
@@ -87,7 +79,26 @@ export function shoulderPatches(rig) {
     badge.setIndex(idx)
     badge.computeVertexNormals()
   }
-  const patch = place(rig, badge, teamPatch(0))
-  patch.castShadow = false
+  const patch = new T.InstancedMesh(badge, teamPatch(0), 2)
+  patch.receiveShadow = true
+  patch.frustumCulled = false
+  patch.instanceMatrix.setUsage(T.DynamicDrawUsage)
+  rig.add(patch)
   return patch
+}
+
+const outward = V(),
+  inverse = new T.Quaternion(),
+  patchPose = new T.Matrix4()
+export function fitPatches(patch, arms) {
+  for (let i = 0; i < arms.length; i++) {
+    const { side, upper } = arms[i]
+    // Rotate round the sleeve in arm space to keep the crest on its
+    // outside face even when the elbow goes above the shoulder.
+    outward.set(side, 0.12, -0.83).applyQuaternion(inverse.copy(upper.quaternion).invert())
+    patchPose.makeRotationY(Math.atan2(-outward.x, -outward.z))
+    upper.updateMatrix()
+    patch.setMatrixAt(i, patchPose.premultiply(upper.matrix))
+  }
+  patch.instanceMatrix.needsUpdate = true
 }

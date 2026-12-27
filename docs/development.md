@@ -23,6 +23,7 @@ Guest play works without an account. With no database configured the local serve
 | Startup, menus and input | [main.js](../src/main.js), [ui.js](../src/ui.js), [steering.js](../src/steering.js), [feedback.js](../src/feedback.js) |
 | Weekly rally and kart wraps | [weekly.js](../src/weekly.js), [weekly-client.js](../src/weekly-client.js), [weekly-ui.js](../src/weekly-ui.js), [regalia.js](../src/regalia.js), [API](../api/weekly.js) |
 | Physics, drivers and items | [sim.js](../src/sim.js), [dynamics.js](../src/dynamics.js), [rivals.js](../src/rivals.js), [items.js](../src/items.js) |
+| Suits and podium poses | [suit.js](../src/suit.js), [patches.js](../src/patches.js), [animation.js](../src/animation.js), [expressions.js](../src/expressions.js) |
 | Tracks, models and rendering | [courses.js](../src/courses.js), [track.js](../src/track.js), [characters.js](../src/characters.js), [pipeline.js](../src/pipeline.js) |
 | Progress, training and rivalries | [career.js](../src/career.js), [mastery.js](../src/mastery.js), [school.js](../src/school.js), [duel.js](../src/duel.js) |
 | Ghosts, highlights and exports | [ghost.js](../src/ghost.js), [replay.js](../src/replay.js), [studio.js](../src/studio.js), [clip-encoder.js](../src/clip-encoder.js) |
@@ -41,6 +42,7 @@ These checks run directly in Node.js without a server.
 | Command | Coverage |
 | --- | --- |
 | `npm test` | Physics, progression, save migration, courses, items, animation and replays |
+| `node --test qa/silhouette.test.js` | Suit colors, knee bends and boot contact on the podium, plus seated driver draw counts |
 | `KART_MATRIX=1 npm test` | All standard tests plus eight drivers on every course at every difficulty |
 | `node qa/balance.mjs --level=sport --seeds=3` | Finishing gaps, item use and wins by grid slot. Add `--json` for machine-readable results |
 | `node qa/rival-cups.mjs` | 18 full cups with Rook and Sol, 54 saved cup reloads and a frame check for each replay |
@@ -75,7 +77,7 @@ For other checks, run each script from the repo root with Node.js, for example `
 | --- | --- |
 | First race and menus | `qa/drive.cjs`, `qa/crew.cjs --touch`, `qa/cup.cjs`, `qa/loading.cjs` |
 | Controls and sound | `qa/launch.cjs` for touch, `DESK=1 node qa/launch.cjs` for keyboard, `qa/steering.cjs` for simultaneous inputs |
-| Unlocks and customization | `qa/progression.cjs`, `qa/roster.cjs`, `qa/looks.cjs`, `qa/tour.cjs` for mastery and rewards |
+| Unlocks and customization | `qa/progression.cjs`, `qa/roster.cjs`, `qa/looks.cjs`, `qa/suits.cjs`, `qa/tour.cjs` for mastery and rewards |
 | Weekly rally | `qa/weekly.cjs` checks two reward tiers, previews, equipment, reload and offline fallback. Use a local server with `RACING_DATABASE_URL` unset. |
 | Practice | `qa/school.cjs` for twelve stars and liveries, `qa/powerups.cjs` for items, `qa/practice.cjs` for save isolation |
 | Rivals and highlights | `qa/competition.cjs` for saved cups, rivalry and all nine sectors. Repeat with `REDUCED=1` for reduced motion |
@@ -94,9 +96,11 @@ For account checks, run `node qa/cloud.cjs` after building. It starts a disposab
 - Run `LIVE=1 node qa/tour.cjs` for real-time replay transitions or `COMPARE=1 node qa/tour.cjs` for staged effects.
 - Capture matching karts on two builds with `node qa/karts.cjs before` and `node qa/karts.cjs after`. Keep both sets of frames in `qa/`. Run `node qa/karts.cjs --compare before after` to refresh the [bodywork reference](qa/karts.jpg).
 - For lighting, run `node qa/capture.cjs beforeGP 1440 900 menu,race,turn 1`, then `node qa/capture.cjs newGP 1440 900 menu,race,turn 3` and `node qa/compare.mjs`. Open the generated HTML to compare renders at matching positions.
-- Run `node qa/motion.cjs` for a staged trick and podium. Frames and stereo PCM go to `/tmp/tailwhip-frames`. After changing driver meshes, run `node qa/portraits.cjs` to refresh all 40 portraits, update the portrait version and rebuild.
+- Run `node qa/motion.cjs` for a staged trick and podium. Frames and stereo PCM go to `/tmp/tailwhip-frames`. After changing the head meshes, run `node qa/portraits.cjs` to refresh all 40 portraits, update the portrait version and rebuild.
 
 ## Rendering
+
+Seated drivers share jacket, sleeve and glove geometry. Each driver keeps a separate set of colors. The three podium spots and the Suit tab add flexible trousers and racing shoes. The Garage creates its standing driver on the first visit to Suit and reuses it across the roster. For each frame, the boots follow the floor while the body leans, then the legs bend through the ankles, knees and hips. The game skips these extra parts during a race.
 
 The Three.js WebGL renderer uses a filtered HDR environment, a directional light with shadow mapping, normal and roughness maps, contact shading, exponential fog, an alpine background and instanced track details. Planar reflections approximate the local tangent of the wet track. The shader blends those reflections with the surface using roughness and view angle. Distant scenery uses a panorama and crossed cutout trees. Materials use photographed maps or generated microtexture.
 

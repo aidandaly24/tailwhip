@@ -1,7 +1,7 @@
 import { driverGear, kartGear } from './regalia.js'
 import { impactEffects } from './impacts.js'
 import { crush, crownHit } from './items.js'
-import { animatePilot, podiumScene, batchArms } from './animation.js'
+import { animatePilot, pilot, podiumScene, batchArms } from './animation.js'
 import { fracture, rampHeight, courseId } from './courses.js'
 import { weapons } from './weapons.js'
 import { V, pi } from './parts.js'
@@ -128,6 +128,7 @@ export async function createView(root, settings, progress, stage) {
   const menuCar = driver(0)
   menuCar.d = 23
   menuCar.x = 0
+  let fittingRoom, fittingDriver
   function resize() {
     width = innerWidth
     height = innerHeight
@@ -171,6 +172,7 @@ export async function createView(root, settings, progress, stage) {
     preview = null,
     concealed = false,
     tryLook = null,
+    showSuit = false,
     menuWrap = settings.wrap || 0,
     intro = 1,
     podium = 0,
@@ -194,6 +196,7 @@ export async function createView(root, settings, progress, stage) {
     const c = menu || results ? menuCar : cars[focusIndex] || cars[0]
     const r = results ? road(10) : road(c.d, c.x)
     const masked = menu && concealed
+    const fitting = menu && showSuit && !masked
     const chosen = menu ? (masked ? 0 : (preview ?? settings.character ?? 0)) : c.character
     const aspect = width / height,
       portrait = aspect < 0.95,
@@ -201,6 +204,7 @@ export async function createView(root, settings, progress, stage) {
     const look = masked ? 1 : menu ? (tryLook ?? settings.looks?.[chosen] ?? 0) : 0
     const style = menu
       ? (masked ? 1 << 20 : 0) +
+        (fitting ? 1 << 18 : 0) +
         menuWrap * 33554432 +
         gear * 2097152 +
         65536 * look +
@@ -253,7 +257,28 @@ export async function createView(root, settings, progress, stage) {
     camera.clearViewOffset()
     camera.fov = flyby ? T.MathUtils.lerp(portrait ? 43 : 34, fov, blend) : fov
     camera.aspect = aspect
-    if (menu) {
+    if (fitting) {
+      // Leave room for the garage controls above the ears and below the shoes.
+      const a = -0.39 + angle
+      const top = Math.max(62, height * (portrait ? 0.074 : 0.098))
+      const base = portrait ? 0.46 * height - 32 : 0.87 * height - 37
+      const space = Math.max(0.3, (base - top) / height)
+      const span = (gear >= 6 ? 2.17 : 2.045) / space
+      const dist = Math.max((portrait ? 3.24 : 5.34) / aspect, span / (2 * Math.tan((camera.fov * pi) / 360)))
+      const aim = gear >= 6 ? 1.052 : 0.99
+      camera.position
+        .copy(r.p)
+        .add(V(Math.sin(a) * dist, aim + dist * 0.08, -Math.cos(a) * dist).applyAxisAngle(up, r.yaw))
+      camera.lookAt(r.p.clone().add(V(0, aim, 0)))
+      camera.setViewOffset(
+        width,
+        height,
+        portrait ? 0 : -width * 0.154,
+        (height - top - base) / 2,
+        width,
+        height,
+      )
+    } else if (menu) {
       const a = -0.68 + angle
       const dist = portrait
         ? mode === 'garage'
@@ -386,7 +411,7 @@ export async function createView(root, settings, progress, stage) {
       const { contact, body, avatar, wheelRefs } = g.userData
       const behind = rear ? 166 : film !== null || lens || orbit ? 85 : 12
       const z = car ? mod(car.d - c.d + behind, L) - behind : 0
-      let visible = !!car && z < 170 && (!race || !car.offline)
+      let visible = !fitting && !!car && z < 170 && (!race || !car.offline)
       const pos = visible ? road(car.d, car.x) : null
       const blocked =
         visible &&
@@ -574,6 +599,40 @@ export async function createView(root, settings, progress, stage) {
     lights(race && !flyby && !reduced ? c : null, karts[focusIndex], time, changed)
     wind(time, race && !flyby ? power : 0, race && !reduced ? c.draft || 0 : 0)
     weaponUpdate(race ? cars : [], time)
+    if (fittingRoom) fittingRoom.visible = fitting
+    if (fitting) {
+      if (!fittingRoom) {
+        // Reuse the ceremony rig and existing contact texture. Build only on first visit.
+        fittingRoom = new T.Group()
+        fittingDriver = pilot(false, true)
+        const shade = new T.Mesh(new T.PlaneGeometry(1.34, 1.12), karts[0].userData.shadow.material)
+        shade.rotation.x = -pi / 2
+        shade.position.y = 0.013
+        fittingRoom.add(fittingDriver, shade)
+        scene.add(fittingRoom)
+      }
+      fittingRoom.position.copy(r.p)
+      fittingRoom.rotation.set(r.pitch, r.yaw, 0, 'YXZ')
+      const t = reduced ? 0 : time
+      menuCar.gear = gear
+      animatePilot(
+        fittingDriver,
+        menuCar,
+        chosen,
+        settings.outfit || 0,
+        t,
+        delta,
+        true,
+        -1,
+        0,
+        false,
+        look,
+        false,
+        changed,
+        reduced,
+      )
+      driverGear(fittingDriver, chosen, gear, t, prestige)
+    }
     podiumUpdate(results ? (ranking.length ? ranking : cars) : null, reduced ? 0 : podium, delta)
     track.items.forEach((g, i) => {
       const z = mod(gates[i].d - c.d + (rear ? 145 : 30), L) - (rear ? 145 : 30)

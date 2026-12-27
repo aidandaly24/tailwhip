@@ -1,7 +1,7 @@
 import { driverGear } from './regalia.js'
 import * as T from 'three'
-import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js'
-import { teamPatch, shoulderPatches } from './patches.js'
+import { racingJacket, sleeves, racingLegs, poseLegs } from './suit.js'
+import { teamPatch, shoulderPatches, fitPatches } from './patches.js'
 import { sculpture, facialMaterial } from './characters.js'
 import { passPose, ramp, routine } from './expressions.js'
 import { canReact } from './passes.js'
@@ -52,7 +52,6 @@ function dress(g, id, outfit, look = 0) {
   m.style = outfit
   if (m.patch) {
     m.patch.material = teamPatch(id)
-    m.patch.scale.x = shoulders[id] / 0.278
     m.patch.visible = look !== 1
   }
   m.knuckles.color.set(
@@ -96,6 +95,7 @@ function appendages(root, id) {
     sphere(root, orange, 0, 0.157, 0.257, 0.097, 0.195, 0.103, 12).rotation.x = 0.43
     sphere(root, id === 0 ? silver : skin(0), 0, 0.294, 0.309, 0.073, 0.101, 0.079, 12).rotation.x = 0.32
   } else if (id === 1) {
+    rod(root, m, 0.075, [0, 0, -0.017], [0, 0, 0.201], 10, 0.083)
     for (const s of [-1, 1]) rod(root, m, 0.092, [0, 0, 0.157], [0, s * 0.196, 0.331], 6, 0.009)
   } else if (id === 4) {
     sphere(root, m, 0, 0.085, 0.047, 0.125, 0.098, 0.074, 12)
@@ -142,22 +142,9 @@ function appendages(root, id) {
 }
 function arm(side, fabric, knuckles, low) {
   // Joints bind along +Y. The glove, cuff and thumb share a forearm pivot.
-  const upper = new T.Group(),
-    lower = new T.Group()
-  const rings = low ? 8 : 12,
-    joint = low ? 7 : 10
-  sphere(upper, fabric, 0, 0, 0, 0.129, 0.139, 0.132, rings)
-  rod(upper, fabric, 0.113, [0, 0.034, 0], [0, 0.266, 0], rings, 0.098)
-  sphere(upper, fabric, 0, 0.252, 0, 0.1, 0.094, 0.1, joint)
-  rod(lower, gloves, 0.101, [0, 0, 0], [0, 0.253, 0], rings, 0.082)
-  rod(lower, knuckles, 0.099, [0, 0.093, 0], [0, 0.133, 0], rings, 0.094)
-  rod(lower, knuckles, 0.083, [0, 0.219, 0], [0, 0.249, 0], rings, 0.085)
-  sphere(lower, knuckles, 0, 0.266, 0, 0.092, 0.101, 0.1, rings)
-  sphere(lower, knuckles, -side * 0.059, 0.249, 0.041, 0.043, 0.068, 0.046, joint)
   return {
     side,
-    upper: combine(upper),
-    lower: combine(lower),
+    ...sleeves(side, fabric, gloves, knuckles, low),
     target: V(),
     elbow: V(),
     axis: V(),
@@ -186,51 +173,27 @@ function reach(limb, dx, dy, dz, raise) {
   lower.scale.y = axis.length() / 0.267
   lower.quaternion.setFromUnitVectors(up, axis.normalize())
 }
-function legs(side) {
-  return template('boots' + side, (g) => {
-    rod(g, gloves, 0.122, [side * 0.153, 0.4, 0], [side * 0.18, 0.087, 0], 12, 0.089)
-    rod(g, piping, 0.107, [side * 0.171, 0.236, 0], [side * 0.175, 0.19, 0], 12, 0.101)
-    box(g, gloves, side * 0.18, 0.091, -0.043, 0.217, 0.168, 0.338, 0.073)
-    box(g, piping, side * 0.18, 0.028, -0.043, 0.218, 0.052, 0.345, 0.022)
-  })
-}
 export function pilot(low = false, standing = false) {
   const g = new T.Group()
   const fabric = surface(0xffffff, 0.58, 0.03),
     trim = surface(ink, 0.36, 0.18)
   const faceMotion = V()
   const head = place(g, headGeometry(0, low), facialMaterial(faceMotion))
-  const jacket = new T.Group()
-  jacket.position.set(0, 0.4, 0.02)
-  const panel = (material, x, y, z, w, h, d, radius) =>
-    place(jacket, new RoundedBoxGeometry(w, h, d, low ? 1 : 2, radius), material, x, y, z)
-  sphere(jacket, fabric, 0, 0.282, 0.057, 0.307, 0.325, 0.246, low ? 12 : 24)
-  panel(fabric, 0, 0.349, 0.043, 0.563, 0.28, 0.393, 0.13)
-  for (const s of [-1, 1]) {
-    const seam = panel(trim, s * 0.137, 0.329, -0.163, 0.06, 0.344, 0.031, 0.013)
-    seam.rotation.z = -s * 0.28
-    sphere(jacket, trim, s * 0.269, 0.409, 0.017, 0.107, 0.113, 0.137, 12)
-  }
-  panel(trim, 0, 0.134, 0.055, 0.549, 0.092, 0.402, 0.033)
-  if (!low) {
-    box(jacket, piping, 0.122, 0.364, -0.17, 0.087, 0.052, 0.016, 0.006)
-    box(jacket, trim, 0, 0.279, -0.199, 0.022, 0.341, 0.019, 0.006)
-  }
+  const jacket = racingJacket(fabric, trim, piping, low)
   const band = torus(g, trim, 0, 0.924, 0.052, 0.207, 0.05, 0, pi / 2, low ? 15 : 29)
   const knuckles = surface(0xffffff, 0.54, 0.036)
   const arms = [arm(-1, fabric, knuckles, low), arm(1, fabric, knuckles, low)]
-  g.add(combine(jacket))
-  for (const { side, lower, upper } of arms) g.add(upper, lower)
+  g.add(jacket)
+  for (const { lower, upper } of arms) g.add(upper, lower)
   const shapes = Array.from({ length: 10 }, (_, id) => {
     const part = template('tail' + id, (group) => appendages(group, id))
     part.visible = false
     g.add(part)
     return part
   })
-  const boots = standing ? [legs(-1), legs(1)] : []
+  const stance = standing ? racingLegs(fabric, trim, gloves, piping) : { boots: [] }
   if (standing) {
-    sphere(g, gloves, 0, 0.428, 0.019, 0.272, 0.129, 0.188, 16)
-    g.add(...boots)
+    g.add(stance.pants, ...stance.boots)
   }
   // Only the near driver and ceremony need open gloves. Fold the fingers
   // into the existing fist between waves without any additional race draws.
@@ -241,17 +204,17 @@ export function pilot(low = false, standing = false) {
           const digit = sphere(
             group,
             gloves,
-            j * 0.052,
-            0.096 - Math.abs(j) * 0.013,
+            j * 0.064,
+            0.12 - Math.abs(j) * 0.019,
             0,
-            0.038,
-            0.084,
-            0.052,
+            0.036,
+            0.092,
+            0.042,
             10,
           )
-          digit.rotation.z = -j * 0.21
+          digit.rotation.z = -j * 0.295
         }
-        sphere(group, gloves, -0.086, 0.025, 0, 0.044, 0.071, 0.047, 10).rotation.z = 0.72
+        sphere(group, gloves, -0.104, 0.024, 0.015, 0.043, 0.075, 0.045, 10).rotation.z = 1.03
       })
   if (fingers) {
     fingers.children[0].material = knuckles
@@ -265,7 +228,7 @@ export function pilot(low = false, standing = false) {
     fingers,
     knuckles,
     patch: low ? null : shoulderPatches(g),
-    boots,
+    ...stance,
     head,
     arms,
     jacket,
@@ -510,8 +473,7 @@ export function animatePilot(
   band.position.set(lean * 0.7, 0.917 + nod, 0.049)
   band.rotation.x = pi / 2 - 0.071 * boost
   if (m.patch) {
-    m.patch.visible = look !== 1 && (menu || podium)
-    m.patch.position.set(lean * 0.69, 0.805 + nod, 0.013)
+    m.patch.visible = !far && look !== 1 && (menu || podium)
   }
   attachments.visible = !far
   head.visible = !concealed
@@ -525,7 +487,17 @@ export function animatePilot(
     attachments.visible = false
   }
   if (m.helmet) m.helmet.visible = concealed
-  attachments.position.set((id === 0 || id === 9 ? 0.191 : 0) - lean * 0.31, 0.757 + nod * 0.48, 0.368)
+  const tail = id === 0 || id === 9
+  if (m.standing) {
+    attachments.position.set(
+      tail ? 0.095 : 0,
+      (id === 1 ? 0.568 : tail || id === 5 ? 0.421 : 0.582) + nod * 0.37,
+      0.105,
+    )
+    if (!m.onStage) poseLegs(g, id, 0, 0, time)
+  } else {
+    attachments.position.set((tail ? 0.153 : 0) - lean * 0.31, 0.757 + nod * 0.48, 0.272)
+  }
   attachments.rotation.set(
     0.087 * pulse - 0.12 * speed - 0.22 * boost + kick * 0.31 - trick * 0.32,
     0.16 * tick - lean * 2 + 0.32 * pass * tick + (id === 2 || id === 3 ? 0.18 * Math.sin(phase * 4) : 0),
@@ -583,6 +555,13 @@ export function animatePilot(
         y = 1.118 + 0.087 * tick
         z = -0.141
       }
+    } else if (m.standing && menu) {
+      // Hands clear of the trouser stripes, one elbow bent toward the hip.
+      const hip = s === side
+      x = s * (shoulders[id] + (hip ? 0.066 : 0.122) + 0.011 * pulse)
+      y = (hip ? 0.538 : 0.377) + 0.011 * pulse
+      z = hip ? -0.206 : -0.093 - 0.019 * tick
+      raise = hip ? 0.137 : 0
     } else {
       if (s === side) raise = Math.max(raise, gesture, celebrate)
       const spread = glideDrivers.includes(id)
@@ -645,6 +624,7 @@ export function animatePilot(
     }
     reach(limb, x, y, z, raise)
   }
+  if (m.patch?.visible) fitPatches(m.patch, arms)
 }
 export function podiumScene(scene) {
   const root = new T.Group(),
@@ -686,9 +666,10 @@ export function podiumScene(scene) {
       pi,
     )
     const figure = pilot(false, true)
+    figure.userData.onStage = true
     const medal = new T.Group()
     for (const sign of [-1, 1])
-      rod(medal, gloves, 0.021, [0.161 * sign, 0.912, -0.164], [0, 0.636, -0.237], 7)
+      rod(medal, gloves, 0.021, [0.147 * sign, 0.912, -0.164], [0, 0.636, -0.237], 7)
     rod(medal, lip, 0.093, [0, 0.64, -0.221], [0, 0.64, -0.274], 18)
     torus(medal, lip, 0, 0.64, -0.274, 0.075, 0.009, 0, 0, 18)
     figure.add(combine(medal))
@@ -741,21 +722,14 @@ export function podiumScene(scene) {
       const landing = clamp((launch - 0.81 - i * 0.043) / 0.215, 0, 1)
       const squash = dance.duck * 10 + compress + 0.81 * Math.sin(pi * landing) ** 2
       figure.scale.set(1 + 0.024 * squash, 1 - 0.063 * squash, 1 + 0.024 * squash)
-      for (let j = 0; j < 2; j++) {
-        const leg = figure.userData.boots[j],
-          side = j ? 1 : -1
-        leg.rotation.x = -h * (0.52 + side * 0.29)
-        leg.rotation.z = side * h * 0.231
-        leg.position.set(side * h * 0.062, h * 0.19, h * 0.15)
-      }
-      // Pivot on the low boot during a bank, instead of clipping the podium.
-      const heel = Math.abs(Math.sin(dance.bank)) * 0.25
-      figure.position.set(x + 0.041 * Math.sin(seconds * 3 + i), y + h + heel, 0.06)
+      figure.position.set(x + 0.041 * Math.sin(seconds * 3 + i), y + h, 0.06)
       figure.rotation.set(
         0.021 * Math.sin(seconds * 4 + i),
         i === 0 ? dance.turn + 0.19 * Math.sin(seconds * 2) : Math.sign(x) * 0.14,
         dance.bank + h * 0.22 * Math.sin(5 * seconds + i),
+        'YXZ',
       )
+      poseLegs(figure, id, h, squash, seconds)
       driverGear(figure, id, car.gear || 1, seconds, car.prestige)
     }
     for (let i = 0; i < papers.count; i++) {

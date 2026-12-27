@@ -21,7 +21,7 @@
   <img src="docs/screenshots/grand-prix.jpg" width="23%" alt="Chasing the pack on Alpine GP">
   <img src="docs/screenshots/driving-school.jpg" width="23%" alt="Gold drift exit cue in Driving School">
   <img src="docs/screenshots/replay-studio.jpg" width="23%" alt="Framing a photo in Replay Studio">
-  <img src="docs/screenshots/garage.jpg" width="23%" alt="Ember wearing the Champion livery in the garage">
+  <img src="docs/screenshots/garage.jpg" width="23%" alt="Ember trying on the Team suit in the Garage">
 </p>
 
 **Try a gold exit.** Steer into a bend and hold **Space**, **Drift** on touch or **A** on a gamepad. Ease the steering back toward center. Release when the gauge turns gold, then link the next bend in the opposite direction.
@@ -29,6 +29,8 @@
 [Controls and racing tips](docs/how-to-play.md) · [Cups and unlocks](docs/how-to-play.md#tracks-and-cups) · [Replay Studio](docs/how-to-play.md#replay-studio)
 
 **Land your first trick.** Try Air Trick in [Driving School](https://racing.aidan-daly.com/test-drive?school=1). Release Drift before the ramp, then tap it again just after takeoff. Retry instantly or slow the lesson down.
+
+**Pick a suit.** In [Garage → Suit](docs/how-to-play.md#garage), drag your driver or use the arrows to turn them around. Earn XP to unlock Alpine, Night Ops and Champion.
 
 **Win a new look.** Check [Weekly rally](docs/how-to-play.md#weekly-rally) under Progress → Challenges. Complete your goal for a permanent kart wrap. Help the community reach its target to unlock the foil edition, too.
 
