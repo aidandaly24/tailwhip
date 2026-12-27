@@ -1,12 +1,10 @@
 import { courseId, L, wetness } from './courses.js'
+import { raceEffects } from './race-fx.js'
 
 let ctx,
   master,
   previous = null,
-  boost,
-  hit,
-  land,
-  roll,
+  effects,
   airborne,
   voice,
   fanfare,
@@ -19,12 +17,6 @@ const engines = [
   [0.81, 0.83, 1.2, 0.83, 12], // Rally
   [1.27, 1.36, 0.73, 1.32, 7.4], // Formula
 ]
-let exitBurst = 0,
-  blockBurst = 0,
-  confirmed = 0,
-  charge = 0
-let warningStep = 0,
-  squashLeft = 0
 let enabled = true,
   voiceUntil = 0,
   airLine = 0,
@@ -100,22 +92,6 @@ function light(green) {
   pulse.start(t)
   pulse.stop(t + 0.28)
 }
-// One short sweep per warning stage. Never schedule a sound past a pause.
-function effectSweep(from, to, duration) {
-  if (!enabled || !ctx.createOscillator) return
-  const tone = ctx.createOscillator(),
-    env = ctx.createGain(),
-    t = ctx.currentTime
-  tone.type = 'triangle'
-  tone.frequency.setValueAtTime(from, t)
-  tone.frequency.exponentialRampToValueAtTime(to, t + duration)
-  env.gain.setValueAtTime(0, t)
-  env.gain.linearRampToValueAtTime(0.125, t + 0.007)
-  env.gain.exponentialRampToValueAtTime(0.001, t + duration)
-  tone.connect(env).connect(master)
-  tone.start(t)
-  tone.stop(t + duration)
-}
 function score(name, volume = 0, rate = 1) {
   if (wanted === name && level === volume && tempo === rate && (!name || theme)) return
   if (name !== wanted) {
@@ -157,6 +133,7 @@ export function enable() {
     master = ctx.createGain()
     master.connect(ctx.destination)
     master.gain.value = 0.71
+    effects = raceEffects(ctx, master, shot, fade)
     document.addEventListener('visibilitychange', () => {
       if (document.hidden) ctx.suspend().catch(() => {})
       else if (enabled) ctx.resume().catch(() => {})
@@ -197,29 +174,18 @@ export function drive(c, audible, podium = false, { sound: on, music, voices }, 
   else if (next === 'menu') score('paddock', 0.48)
   else if (next === 'race') score('sprint', count > 0 ? 0.17 : c.lap >= 2 ? 0.46 : 0.4, c.lap >= 2 ? 1.11 : 1)
   else score('')
+  effects(on && next === 'race' ? c : null)
   if (next !== 'race') {
     previous = null
     return
   }
   if (c !== previous) {
     previous = c
-    warningStep = squashLeft = 0
-    charge = c.tier || 0
-    exitBurst = c.exitPerfect || 0
-    blockBurst = c.parry || 0
-    confirmed = c.confirm || 0
-    boost = hit = roll = land = airborne = false
+    airborne = false
     digit = 4
     voiceUntil = 0
     airLine = c.character % 2
   }
-  const step = !c.mark ? 0 : c.mark > 0.95 ? 1 : c.mark > 0.36 ? 2 : 3
-  if (step && step > warningStep) effectSweep(690 + step * 120, 430 + step * 180, 0.115)
-  warningStep = step
-  const flat = c.reaction === 9 ? c.reactionTime : 0
-  if (flat > 0.5 && !squashLeft) effectSweep(330, 64, 0.18)
-  if (squashLeft > 0.44 && flat > 0 && flat <= 0.44) effectSweep(166, 660, 0.21)
-  squashLeft = flat
   const tick = Math.max(0, Math.ceil(count))
   if (tick !== digit && tick <= 3) {
     if (tick || digit === 1) light(tick === 0)
@@ -227,18 +193,6 @@ export function drive(c, audible, podium = false, { sound: on, music, voices }, 
   }
   const [motorPitch, enginePitch, motorVolume, engineVolume, ratio] = engines[c.body] || engines[0]
   const powerslide = c.drift ? Math.min(1, c.drift * 0.44 + 0.1 * c.tier) : 0
-  if (c.tier > charge) effectSweep(410 + c.tier * 165, 1580 + c.tier * 310, 0.082)
-  charge = c.tier || 0
-  if (c.exitPerfect > exitBurst) {
-    const linked = c.chain > 1
-    shot('boost', 0, 1.2, 0.59, linked ? 1.4 : 1.2)
-    if (linked) effectSweep(540, 2800, 0.145)
-  }
-  exitBurst = c.exitPerfect || 0
-  if (c.parry > blockBurst) effectSweep(780, 3140, 0.16)
-  blockBurst = c.parry || 0
-  if (c.confirm > confirmed) effectSweep(c.hitCount > 1 ? 1850 : 1340, 440, 0.088)
-  confirmed = c.confirm || 0
   const v = c.v,
     f = Math.min(1, v / 40),
     gear = Math.floor(v / ratio)
@@ -269,9 +223,6 @@ export function drive(c, audible, podium = false, { sound: on, music, voices }, 
   layer('rain', courseId === 1 ? 0.18 * wetness(c.elapsed || 0) : 0)
   layer('shore', courseId === 2 ? 0.2 : 0)
   layer('arena', 0.16 * near)
-  if (!boost && c.boost && !exitBurst) shot('boost', 0, 1.36, 0.52)
-  if (!hit && c.hit) shot('impact', 0, 0.39, 0.66)
-  if (!roll && c.roll) shot('impact', 1.97, 0.68, 0.42, 1.12)
   // Only the local driver leaving a real ramp. Drift taps use hop, not air.
   if (
     c.air > 0 &&
@@ -289,12 +240,4 @@ export function drive(c, audible, podium = false, { sound: on, music, voices }, 
     voiceUntil = ctx.currentTime + 7
   }
   airborne = !!c.air
-  if (!land && c.landed) {
-    if (c.settle) shot('impact', 0.02, 0.148, 0.116, 0.86)
-    else shot('impact', 0, 0.36, 0.42, 0.73)
-  }
-  boost = !!c.boost
-  hit = !!c.hit
-  roll = !!c.roll
-  land = !!c.landed
 }
