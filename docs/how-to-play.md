@@ -2,7 +2,7 @@
 
 [Play now](https://racing.aidan-daly.com) · [Controls](#controls) · [Drifting](#drifting) · [Cups](#tracks-and-cups) · [Items](#items-and-defense) · [Garage](#garage) · [Multiplayer](#race-friends) · [Replays](#replay-studio) · [Saves](#saves)
 
-New to the track? Open [Driving School](https://racing.aidan-daly.com/test-drive?school=1) for a rolling start on Alpine GP. The coach waits for your first input. Practice a gold exit, link two corners and block a Crownshot. Each drill has three stars, instant retries and a 65% speed option. Your stars last for the session. Practice leaves your records and XP alone.
+New to the track? Open [Driving School](https://racing.aidan-daly.com/test-drive?school=1) for a rolling start on Alpine GP. The coach waits for your first input. Practice a gold exit, link two corners and block a Crownshot. In Air Trick on Coconut Coast, tap Drift to get rolling. Release it before the ramp, then tap again as the kart takes off. Use Space on a keyboard or A on a gamepad. Each drill has three stars, instant retries and a 65% speed option. Your stars last for the session. Practice leaves your records and XP alone.
 
 ## Controls
 

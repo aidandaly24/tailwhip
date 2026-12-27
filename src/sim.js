@@ -251,12 +251,22 @@ export function cpu(c, leader, level = 1, cars = []) {
   }
 }
 
+const jumpGravity = () => (courseId === 4 ? 10.9 : 21.5)
+
+// Use the same time to touchdown for the coach, the HUD and the input check.
+export function trickWindow(c) {
+  if (!c.air || c.trick || c.stun) return 0
+  const gravity = jumpGravity()
+  const remaining = (c.rise + Math.sqrt(c.rise * c.rise + 2 * gravity * c.air)) / gravity
+  return remaining > 0.24 ? remaining : 0
+}
+
 function aerial(c, keys, dt, notify) {
   if (!c.air) return
   c.flight += dt
-  const gravity = courseId === 4 ? 10.9 : 21.5
-  const remaining = (c.rise + Math.sqrt(c.rise * c.rise + 2 * gravity * c.air)) / gravity
-  if (!c.trick && !c.stun && (keys.trick || (keys.drift && !c.heldDrift)) && remaining > 0.24) {
+  const gravity = jumpGravity()
+  const remaining = trickWindow(c)
+  if (remaining && (keys.trick || (keys.drift && !c.heldDrift))) {
     c.trick = 0.001
     c.trickLength = Math.min(remaining, 0.69)
   }
@@ -525,7 +535,6 @@ function events(c, last, elapsed, notify, cars) {
       c.air = 0.6
       c.rise = Math.min(8.6, 2 + c.v * 0.174)
       c.hopPush = c.hopDir = c.hop = c.hopTime = c.trick = c.flight = 0
-      if (c.rise > 6) notify('Trick in the air!')
     }
   if (c.air < 0.86 && !c.shield && !c.giant)
     for (const h of hazards) {

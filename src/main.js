@@ -616,13 +616,15 @@ function start(kind = 'quick', resume = null) {
   }
   if (!trial) ghostRun = null
   pickTrack(
-    bench || practice
-      ? 0
-      : trial && ghostRun
-        ? ghostRun.track
-        : series
-          ? cups[series.id].tracks[series.round]
-          : settings.track,
+    practice
+      ? lessons[resume].track ?? 0
+      : bench
+        ? 0
+        : trial && ghostRun
+          ? ghostRun.track
+          : series
+            ? cups[series.id].tracks[series.round]
+            : settings.track,
   )
   raceJob = challenge(career, trial)
   focusIndex = podium = 0
@@ -1589,8 +1591,8 @@ function unlockAudio() {
 for (const type of ['pointerdown', 'pointerup', 'keydown'])
   addEventListener(type, unlockAudio, { capture: true, once: true })
 function hud() {
-  ui.update(cars, ranking, sim, count, toast, until, raceJob, duel, tape?.timing.live(sim), !!lesson)
-  if (lesson) coach(lesson, cars[0], settings.steering)
+  ui.update(cars, ranking, sim, count, toast, until, raceJob, duel, tape?.timing.live(sim), !!lesson, !!gamepad)
+  if (lesson) coach(lesson, cars[0], settings.steering, !!gamepad)
   updateAudio()
 }
 

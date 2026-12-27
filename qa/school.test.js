@@ -1,6 +1,6 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { driver, advance } from '../src/sim.js'
+import { driver, advance, trickWindow } from '../src/sim.js'
 import { lessonDelta, lessonRun } from '../src/school.js'
 import { selectCourse } from '../src/courses.js'
 selectCourse(0)
@@ -105,5 +105,56 @@ test('the defense drill waits for a swap and distinguishes a perfect block from 
     assert(a.finished)
     assert.equal(a.run.result.stars, stars)
     assert.equal(a.c.stats.parries, Number(stars === 3))
+  }
+})
+
+test('the airborne trick cue expires exactly when the input stops working', () => {
+  selectCourse(2)
+  try {
+    for (const delay of [0.1, 0.52, 0.64, 0.73]) {
+      const c = Object.assign(driver(0), { d: 472.2, x: -3.27, v: 36, trial: true })
+      const tick = (trick = false) => advance(c, { gas: true, steer: 0, trick }, 1 / 120, c.elapsed + 1 / 120)
+      for (let i = 0; i < Math.round(120 * delay); i++) tick()
+      assert(c.air > 0.12)
+      const prompted = !!trickWindow(c)
+      assert.equal(prompted, delay < 0.6)
+      tick(true)
+      assert.equal(!!c.trick, prompted)
+      assert.equal(trickWindow(c), 0)
+      while (c.air) tick()
+      assert.equal(c.stats.tricks, Number(prompted))
+      assert.equal(c.boost, prompted ? 1.24 : 0)
+    }
+  } finally {
+    selectCourse(0)
+  }
+})
+
+test('air trick waits for input and teaches a fresh tap for all drivers', () => {
+  selectCourse(2)
+  try {
+    for (let id = 0; id < 10; id++) {
+      for (const touch of [true, false]) {
+        const a = attempt(3, id, 120, touch)
+        a.step(1)
+        assert.equal(a.run.started, false)
+        a.step(0.06, { drift: true })
+        a.step(1.16)
+        assert(trickWindow(a.c) > 0)
+        a.step(0.05, { drift: true })
+        a.step(1.6)
+        assert.equal(a.c.stats.tricks, 1)
+        assert(a.finished && a.run.result.stars === 3)
+      }
+    }
+    const b = attempt(3)
+    b.step(3, { drift: true })
+    assert.equal(b.run.result.stars, 1)
+    const missed = attempt(3)
+    missed.step(0.04, { drift: true })
+    missed.step(4, { steer: 1 })
+    assert.equal(missed.run.result.stars, 0)
+  } finally {
+    selectCourse(0)
   }
 })

@@ -1,5 +1,6 @@
 import { btn, panel, icon, touch, steeringChoices } from './ui.js'
 import { lessons } from './school.js'
+import { trickWindow } from './sim.js'
 
 function stars(n) {
   return (
@@ -30,9 +31,9 @@ export function schoolMenu(best, slow, s) {
       '</div>' +
       paceToggle(slow) +
       (touch ? steeringChoices(s) : '') +
-      '<p>Rolling starts on Alpine GP. Stars last for this session. Your races and records stay untouched.</p>' +
+      '<p>Rolling starts on Alpine GP and Coconut Coast. Stars last for this session. Your races and records stay untouched.</p>' +
       btn('races', 'Back to races', 'left'),
-    'Practice · ' + best.reduce((a, b) => a + b, 0) + ' / 9 stars',
+    'Practice · ' + best.reduce((a, b) => a + b, 0) + ' / ' + lessons.length * 3 + ' stars',
   )
 }
 export function paceToggle(slow) {
@@ -48,11 +49,19 @@ export function paceToggle(slow) {
 }
 export function coachPanel(run, slow) {
   return `<aside id="coach" class="${run.block ? 'defense' : ''}">
-    <small>0${run.id + 1} / 03 &nbsp; ${run.task.name}${slow ? ' · 65%' : ''}</small>
+    <small>0${run.id + 1} / 0${lessons.length} &nbsp; ${run.task.name}${slow ? ' · 65%' : ''}</small>
     <strong></strong><span></span></aside>
     <button id="retry-lesson" aria-label="Retry" data-action="restart">${icon('retry')}</button>`
 }
-export function coach(run, c, steering) {
+function jumpCue(run, c, button) {
+  if (!run.started) return 'Tap ' + button + ' to roll'
+  if (c.trick) return 'Flip!'
+  if (c.air && !trickWindow(c)) return 'Too late'
+  if (c.heldDrift) return 'Release ' + button
+  return c.air ? 'Tap ' + button + ' now!' : 'Wait for takeoff'
+}
+
+export function coach(run, c, steering, gamepad = false) {
   const el = document.getElementById('coach')
   if (!el) return
   const left = run.link && run.clean
@@ -61,32 +70,28 @@ export function coach(run, c, steering) {
   const button = touch ? 'Drift' : 'Space'
   const turn = (stick ? 'Steer ' : 'Hold ') + direction + ' + ' + button
   const done = run.result
-  const title = done
-    ? done.title
-    : run.block
-      ? run.started
-        ? 'Crownshot'
-        : touch
-          ? 'Tap the small shield'
-          : 'X · Swap to shield'
-      : c.exitWindow
-        ? 'Release ' + button + '!'
-        : c.drift
-          ? 'Hold the turn'
-          : turn
-  const detail =
-    run.started || done
-      ? ''
-      : run.block
-        ? 'Use the shield when the warning turns blue.'
-        : (stick ? 'Start on the left side of the screen. ' : '') +
-          (run.link ? 'Release on gold, then switch left.' : 'Release on gold for a clean exit.')
+  const jumpKey = gamepad ? 'A' : button
+  let title, detail = ''
+  if (done) title = done.title
+  else if (run.jump) {
+    title = jumpCue(run, c, jumpKey)
+    if (!run.started) detail = 'Tap ' + jumpKey + ' again in the air to flip and boost on landing.'
+  } else if (run.block) {
+    title = run.started ? 'Crownshot' : touch ? 'Tap the small shield' : 'X · Swap to shield'
+    if (!run.started) detail = 'Use the shield when the warning turns blue.'
+  } else {
+    title = c.exitWindow ? 'Release ' + button + '!' : c.drift ? 'Hold the turn' : turn
+    if (!run.started)
+      detail =
+        (stick ? 'Start on the left side of the screen. ' : '') +
+        (run.link ? 'Release on gold, then switch left.' : 'Release on gold for a clean exit.')
+  }
   const heading = el.children[1],
     hint = el.children[2]
   if (heading.textContent !== title) heading.textContent = title
   if (hint.textContent !== detail) hint.textContent = detail
   el.classList.toggle('running', run.started)
-  el.classList.toggle('gold', !!c.exitWindow || done?.stars === 3)
+  el.classList.toggle('gold', !!c.exitWindow || done?.stars === 3 || (run.jump && !!trickWindow(c)))
   el.hidden = !!(run.block && run.started && c.mark)
 }
 export function lessonResult(run, slow, attempts, best) {

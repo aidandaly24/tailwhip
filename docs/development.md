@@ -75,7 +75,7 @@ For other checks, run each script from the repo root with Node.js, for example `
 | First race and menus | `qa/drive.cjs`, `qa/crew.cjs --touch`, `qa/cup.cjs`, `qa/loading.cjs` |
 | Controls and sound | `qa/launch.cjs` for touch, `DESK=1 node qa/launch.cjs` for keyboard, `qa/steering.cjs` for simultaneous inputs |
 | Unlocks and customization | `qa/progression.cjs`, `qa/roster.cjs`, `qa/looks.cjs`, `qa/tour.cjs` for mastery and rewards |
-| Practice | `qa/school.cjs` for nine stars and liveries, `qa/powerups.cjs` for items, `qa/practice.cjs` for save isolation |
+| Practice | `qa/school.cjs` for twelve stars and liveries, `qa/powerups.cjs` for items, `qa/practice.cjs` for save isolation |
 | Rivals and highlights | `qa/competition.cjs` for saved cups, rivalry and all nine sectors. Repeat with `REDUCED=1` for reduced motion |
 | Replay Studio | `qa/studio.cjs` for cameras, cancellation and photo and video downloads. Set `CAPTURE_DIR` to an existing folder to keep exports |
 | Shared races | `qa/pair.cjs` with two clients, `--bots` for spectators or `--club` for a club rematch. `qa/season.cjs` covers clubs and ghosts. Set `PORTABLE=1` for device-only links |

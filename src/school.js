@@ -1,11 +1,19 @@
 import { deck, deflect, markLeader } from './items.js'
 
-// Rolling starts on the actual Alpine circuit. Lessons supply throttle only.
+// Rolling starts on the actual circuits. Lessons supply throttle only.
 // Every hop, line correction, release and block uses the normal race physics.
 export const lessons = [
   { name: 'Golden exit', goal: 'Charge a violet drift and release on gold.', d: 705, x: -2, v: 34 },
   { name: 'Switchback', goal: 'Link a right drift into a left drift.', d: 110, x: -0.5, v: 34 },
   { name: 'Perfect block', goal: 'Swap to a shield and stop a Crownshot.', d: 2, x: 0, v: 26 },
+  {
+    name: 'Air trick',
+    goal: 'Flip off the Coconut Coast ramp for a landing boost.',
+    track: 2,
+    d: 435,
+    x: -0.58,
+    v: 33,
+  },
 ]
 
 // The coach can only show one cue per painted frame. During a stall,
@@ -19,6 +27,7 @@ export function lessonRun(id, car) {
   const task = lessons[id]
   const block = id === 2
   const link = id === 1
+  const jump = id === 3
   Object.assign(car, { d: task.d, x: task.x, v: task.v, trial: true })
   if (block) {
     car.item = 'nitro'
@@ -29,11 +38,13 @@ export function lessonRun(id, car) {
   let opened = 0,
     previous = 0,
     sliding = false,
+    tookOff = false,
     finishAt = 0
   const run = {
     id,
     block,
     link,
+    jump,
     task,
     started: false,
     result: null,
@@ -41,7 +52,8 @@ export function lessonRun(id, car) {
     timing: 0,
     begin(input) {
       if (!run.started) {
-        if (block ? !input.swap : !(input.steer > 0.25 && input.drift)) return false
+        const start = block ? input.swap : jump ? input.drift : input.steer > 0.25 && input.drift
+        if (!start) return false
         run.started = true
         if (block) markLeader(car, 1.6, 0)
       }
@@ -55,6 +67,17 @@ export function lessonRun(id, car) {
       const finish = (stars, title, advice) => {
         run.result = { stars, title, advice, speed: Math.round(car.v * 3.6) }
         finishAt = t + (stars === 3 ? 0.48 : 0.24)
+      }
+      if (jump) {
+        if (car.air) tookOff = true
+        if (car.stats.tricks) {
+          finish(3, 'Trick landing!', 'That flip gave you a boost. Land three tricks in one race to unlock Rook.')
+        } else if (tookOff && !car.air) {
+          finish(1, 'Almost!', 'Let go before takeoff. Tap again as soon as the wheels leave the ramp.')
+        } else if (t > 3 || car.d > 513 || car.rail) {
+          finish(0, 'Missed the ramp', 'Leave the steering centered and let the kart roll onto the arrows.')
+        }
+        return false
       }
       if (block) {
         if (car.mark) return false

@@ -18,7 +18,7 @@ import {
   unlocked,
 } from './career.js'
 import { courses, courseId } from './courses.js'
-import { handling, driftBands } from './sim.js'
+import { handling, driftBands, trickWindow } from './sim.js'
 import { approach } from './dynamics.js'
 import { launchCue } from './start.js'
 import { crew, nextDriver } from './career.js'
@@ -301,6 +301,7 @@ export function controls(s) {
         ['Accelerate', 'Auto'],
         ['Steer', modes[s.steering]],
         ['Slide in a turn', 'Drift'],
+        ['Trick after takeoff', 'Tap Drift'],
         ['Slow down', 'Brake'],
         ['Use item', 'Tap item'],
         ['Swap items', 'Tap reserve'],
@@ -313,6 +314,7 @@ export function controls(s) {
         ['Brake', 'S / ↓'],
         ['Steer', 'A D / ← →'],
         ['Drift', 'Space'],
+        ['Trick after takeoff', 'Tap Space'],
         ['Use item', 'Shift / E'],
         ['Swap items', 'X'],
         ['Aim behind', 'Q'],
@@ -324,7 +326,7 @@ export function controls(s) {
     btn('school', 'Driving school', 'flag', true) +
       steeringChoices(s) +
       bindings.map(([name, key]) => '<div class="row">' + name + '<kbd>' + key + '</kbd></div>').join('') +
-      '<p>Double boxes fill both slots. Tap the smaller item or press X to swap. Raise a shield or hold a defensive item in the final 0.32 seconds before impact to earn a Perfect Block boost.</p><p>Gamepad · RT accelerates, LT brakes, A drifts, B fires, X aims back, Y looks behind and LB swaps items.</p><p>Carry a drift through a bend and release when the bar turns gold for a clean exit. Link another clean exit in the opposite direction within 2.65 seconds for a longer boost.</p><p>Time your revs for a boost off the line.</p><p>Aim Seeker, Zap, Frost or Ricochet behind you. Oil and mines drop behind automatically. Hold Tail guard to block and release to fire.</p><p>Crownshot hunts the leader. Use a shield or tap Drift just as the gold bar runs out to hop over the hit.</p><p>Look for yellow AIR signs beside the track. Tap drift while steering to hop sideways over traps. Hold Drift to slide. Steer into the turn to tighten your line or steer out to widen it. Release on blue, orange or violet for a boost. Tap drift again in the air to trick. Follow close behind a kart for a slipstream. Follow the green arrows to take a shortcut.</p><details><summary>All ' +
+      '<p>Double boxes fill both slots. Tap the smaller item or press X to swap. Raise a shield or hold a defensive item in the final 0.32 seconds before impact to earn a Perfect Block boost.</p><p>Gamepad · RT accelerates, LT brakes, A drifts or tricks in the air, B fires, X aims back, Y looks behind and LB swaps items.</p><p>Carry a drift through a bend and release when the bar turns gold for a clean exit. Link another clean exit in the opposite direction within 2.65 seconds for a longer boost.</p><p>Time your revs for a boost off the line.</p><p>Aim Seeker, Zap, Frost or Ricochet behind you. Oil and mines drop behind automatically. Hold Tail guard to block and release to fire.</p><p>Crownshot hunts the leader. Use a shield or tap Drift just as the gold bar runs out to hop over the hit.</p><p>Look for yellow AIR signs beside the track. Tap drift while steering to hop sideways over traps. Hold Drift to slide. Steer into the turn to tighten your line or steer out to widen it. Release on blue, orange or violet for a boost. Tap drift again in the air to trick. Follow close behind a kart for a slipstream. Follow the green arrows to take a shortcut.</p><details><summary>All ' +
       reel.length +
       ' power-ups</summary>' +
       reel
@@ -609,6 +611,7 @@ export function update(
   duel = null,
   pace = null,
   lesson = false,
+  gamepad = false,
 ) {
   if (!$('place')) return
   const c = cars[0],
@@ -661,7 +664,10 @@ export function update(
             : victim?.reaction === 9
               ? 'Flattened!'
               : 'Direct hit!'
-    } else if (c.air > 0.12 && !c.trick) message = touch ? 'Tap drift to trick' : 'Space to trick'
+    } else if (trickWindow(c)) {
+      const key = gamepad ? 'A' : touch ? 'Drift' : 'Space'
+      message = c.heldDrift ? 'Release ' + key : 'Tap ' + key + ' to trick'
+    }
   }
   $('msg').classList.toggle('parry', !!c.parry && !c.blocked)
   writeText($('msg'), message)
