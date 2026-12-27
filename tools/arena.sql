@@ -22,7 +22,7 @@ CREATE TABLE IF NOT EXISTS public.tailwhip_reports (
   info jsonb NOT NULL,
   PRIMARY KEY(race,reporter,subject)
 );
-REVOKE ALL ON public.tailwhip_arena, public.tailwhip_ratings, public.tailwhip_reports FROM PUBLIC;
+REVOKE ALL ON public.tailwhip_arena, public.tailwhip_ratings, public.tailwhip_reports FROM PUBLIC, racing_app;
 GRANT SELECT,INSERT,UPDATE,DELETE ON public.tailwhip_arena TO racing_app;
 GRANT SELECT,INSERT,UPDATE ON public.tailwhip_ratings TO racing_app;
 GRANT INSERT ON public.tailwhip_reports TO racing_app;
