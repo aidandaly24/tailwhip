@@ -53,9 +53,12 @@ test('eyes lead a rival, widen on a loss, cheer on a pass and recover from an im
     show(9, 4)
     assert(m.faceMotion.x > 0.85 && m.head.rotation.y < -0.7, name)
     c.glance = 0
+    c.passAt = -frame / 60
+    c.passSide = 1
     show(17, 5)
     assert(m.faceMotion.y > 0.8 && m.head.rotation.y < -0.7, name)
-    show(56, 5)
+    show(86, 5)
+    c.passAt = frame / 60
     show(16, 4)
     assert(m.cheer > 0.8 && m.arms.some((a) => a.target.y > 1.02), name)
     c.stun = 0.5

@@ -428,7 +428,7 @@ export async function createView(root, settings, progress, stage) {
       const far = race && z > (mobile && settings.quality !== 'high' ? 19 : 30) && car !== c
       const place = menu ? 0 : ranking.indexOf(car) + 1
       let gaze = 0
-      if (race && !far && !reduced && !car.stun && !car.air) {
+      if (race && !far && !reduced && !car.stun && !car.air && !car.done) {
         let urgency = 0
         for (const other of cars) {
           const gap = car.d - other.d
@@ -436,6 +436,7 @@ export async function createView(root, settings, progress, stage) {
           if (
             other !== car &&
             !other.offline &&
+            !other.done &&
             gap > 0.4 &&
             gap < (rival ? 11 : 8) &&
             other.v > car.v + (rival ? 0.5 : 1.5) &&

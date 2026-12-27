@@ -3,7 +3,8 @@ import * as T from 'three'
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js'
 import { teamPatch, shoulderPatches } from './patches.js'
 import { sculpture, facialMaterial } from './characters.js'
-import { routine } from './expressions.js'
+import { passPose, ramp, routine } from './expressions.js'
+import { canReact } from './passes.js'
 import { deck, canBlock, gestureDuration } from './items.js'
 import { V, pi, sphere, rod, torus, box, place, combine, surface, lettering, canvas } from './parts.js'
 import { clamp, ease, road, mod } from './sim.js'
@@ -260,6 +261,7 @@ export function pilot(low = false, standing = false) {
   g.userData = {
     faceMotion,
     dance: { left: V(), right: V() },
+    exchange: { hand: V() },
     fingers,
     knuckles,
     patch: low ? null : shoulderPatches(g),
@@ -278,7 +280,6 @@ export function pilot(low = false, standing = false) {
     nod: 0,
     deflect: 0,
     blink: 0,
-    lastPlace: 0,
   }
   return g
 }
@@ -339,6 +340,14 @@ function mysteryHelmet() {
   }
   return combine(root)
 }
+function openGlove(f, s, x, y, z, amount, yaw, roll) {
+  if (!f || amount <= 0.38) return
+  f.visible = true
+  f.position.set(x, y, z)
+  f.rotation.set(-0.13, yaw, roll, 'YXZ')
+  const scale = ramp((amount - 0.38) / 0.62)
+  f.scale.set(-s * scale, scale, scale)
+}
 export function animatePilot(
   g,
   car,
@@ -348,7 +357,7 @@ export function animatePilot(
   dt,
   menu,
   stand = -1,
-  place = 0,
+  _place = 0,
   far = false,
   look = car.look || 0,
   concealed = false,
@@ -364,11 +373,10 @@ export function animatePilot(
     time - m.poseTime > 0.45 ||
     m.stand !== stand
   ) {
-    m.lastPlace = place
     m.nod = m.deflect = m.lean = m.joy = 0
     m.menu = menu
     m.stand = stand
-    m.shock = m.recoil = m.pass = m.surprise = m.caught = m.cheer = m.cue = m.rival = m.gaze = 0
+    m.recoil = m.gaze = 0
     m.faceMotion.set(0, 0, 0)
   }
   // Snap the dampers to the sampled pose on a camera cut or paused seek.
@@ -377,8 +385,8 @@ export function animatePilot(
   dress(g, id, outfit, look)
   const { arms, head, jacket, band, attachments } = m
   const podium = stand >= 0
-  const { dance, faceMotion } = m
-  routine(dance, id, time, stand === 0 && car.gear >= 4)
+  const { dance, faceMotion, exchange } = m
+  routine(dance, id, time, !reduced && stand === 0 && car.gear >= 4, m.standing && !reduced ? stand : -1)
   const racing = !menu && !podium
   const wave = waveKeys[id],
     side = wave % 2 ? 1 : -1
@@ -388,7 +396,7 @@ export function animatePilot(
   const impact = !racing ? 0 : car.stun > 0 ? 1 : clamp((car.hit || 0) * 3, 0, 0.71)
   const kick = (m.recoil = ease(m.recoil, impact, impact > m.recoil ? 32 : 11, dt))
   const flight = racing ? clamp((car.air || 0) * 1.16, 0, 1) * (1 - kick) : 0
-  const glance = racing ? car.glance || 0 : 0
+  const glance = racing && !reduced ? car.glance || 0 : 0
   const phase = time * (2.78 + 0.061 * id) + id * 1.831
   const pulse = Math.sin(phase)
   const tick = Math.sin(phase * 2.62)
@@ -397,31 +405,6 @@ export function animatePilot(
   const blink = blinkCycle > 2.23 && blinkCycle < 2.41 ? Math.sin(((blinkCycle - 2.23) * pi) / 0.18) ** 2 : 0
   const boost = podium ? 0 : car.boost > 0 ? 0.92 : 0
   const h = avatarHeights[id]
-  // Remember which side the approaching kart was on. Glance persists
-  // past the instant the rival leaves the rear quarter.
-  if (Math.abs(glance) > 0.14) {
-    m.rival = Math.sign(glance)
-    m.rivalAt = time
-  } else if (time - m.rivalAt > 0.45) m.rival = 0
-  if (racing && place && m.lastPlace && speed > 0.3 && !impact && m.cue <= 0) {
-    if (place > m.lastPlace) {
-      m.surprise = 0.81
-      m.cue = 0.47
-      m.caught = m.rival || side
-    }
-    if (place < m.lastPlace) {
-      m.pass = 0.79
-      m.cue = 0.47
-    }
-  }
-  if (impact) m.surprise = m.pass = 0
-  const surprise = (m.shock = ease(m.shock || 0, m.surprise > 0.28 ? 1 : 0, m.surprise > 0.28 ? 13 : 9, dt))
-  const pass = (m.cheer = ease(m.cheer, m.pass > 0.24 ? 1 : 0, 12, dt))
-  m.surprise = Math.max(0, m.surprise - dt)
-  m.pass = Math.max(0, m.pass - dt)
-  m.cue = Math.max(0, m.cue - dt)
-  const punch = pass * (0.77 + 0.23 * Math.sin(m.pass * 12))
-  m.lastPlace = place
   // Use simulation clocks so a scrubbed throw has the same wind-up, release
   // and follow-through as the original, even if its target is long gone.
   const free = racing && !reduced && !impact && !car.air
@@ -435,14 +418,20 @@ export function animatePilot(
   const shoot =
     item === 'missile' || item === 'bolt' || item === 'hook' || item === 'freeze' || item === 'bounce'
   const celebrate = Math.max(block, link)
+  const otherSide = car.passSide || 0
+  const stamp = car.passStart ?? Math.abs(car.passAt || 0)
+  const age = time - stamp
+  const won = car.passAt > 0
+  // Prioritize controlling the kart, throws and counters. Ease both hands
+  // back to the rim as a corner tightens, without waiting for a drift.
+  const showPass = free && otherSide && !far && stamp > 0 && age < 1.18 && canReact(car)
+  passPose(exchange, id, age, won, showPass ? 1 - ramp((Math.abs(steering) - 0.22) / 0.52) : 0)
+  const pass = (m.cheer = won ? exchange.weight : 0)
+  const surprise = dance.shock || (won ? 0 : exchange.weight)
   m.lean = ease(m.lean, steering * (car.drift ? 0.168 : 0.104), 10, dt)
   // Two sweeps on selection. On the rostrum, give the winner time to
   // land and recover first. Stagger the other drivers' greetings.
   const hello = menu ? time - (car.greetAt ?? -10) : podium ? mod(time + 5.9 - 1.48 - stand * 1.45, 5.9) : -1
-  const ramp = (t) => {
-    const v = clamp(t, 0, 1)
-    return v * v * (3 - 2 * v)
-  }
   const greet =
     !dance.weight && hello > 0 && hello < 1.46 ? ramp(hello / 0.3) * ramp((1.46 - hello) / 0.36) : 0
   const sweep = Math.sin((hello - 0.22) * (12.2 + (id % 3) * 0.86))
@@ -450,7 +439,7 @@ export function animatePilot(
   m.joy = ease(
     m.joy,
     podium
-      ? 0.96
+      ? 0.96 * (1 - dance.shock)
       : surprise > 0.1
         ? 0
         : Math.max(greet, gesture, pass, trick, flight * 0.6, boost, celebrate) * (1 - kick),
@@ -467,22 +456,22 @@ export function animatePilot(
   const lean = podium
     ? 0.035 * tick
     : m.lean +
-      side * (pass * 0.059 + trick * 0.068 + kick * 0.051 + rear * 0.084 - celebrate * 0.056) -
-      m.caught * surprise * 0.07
+      side * (trick * 0.068 + kick * 0.051 + rear * 0.084 - celebrate * 0.056) +
+      otherSide * (pass * 0.049 - surprise * 0.07)
   const nod = bob + (h - 1) * 0.61 + flight * 0.046 + surprise * 0.041 + pass * 0.03 - kick * 0.062
   head.position.set(lean, 1.209 + nod, 0.042 + 0.057 * boost - kick * 0.054)
-  const gaze = podium
+  const aim = podium
     ? 0.19 * Math.sin(phase * 0.63) + (stand === 1 ? -0.18 : stand === 2 ? 0.18 : 0)
     : menu
       ? 0.423 + 0.094 * Math.sin(phase * 0.55) + greet * 0.18
       : clamp(
           -steering * 0.45 +
-            side * (gesture * 0.36 - rear * 1.69 + pass * 0.87 + trick * 0.47 - celebrate * 1.1) +
-            glance * 0.96 * (1 - rear) +
-            surprise * 0.84 * m.caught,
+            side * (gesture * 0.36 - rear * 1.69 + trick * 0.47 - celebrate * 1.1) +
+            glance * 0.96 * (1 - rear),
           -1.21,
           1.21,
         )
+  const gaze = aim + (-otherSide * exchange.turn - aim) * exchange.weight
   const tracking = (m.gaze = ease(m.gaze, gaze, 14, dt))
   head.rotation.set(
     (menu ? -0.041 : 0) + m.nod + 0.023 * pulse + 0.051 * trick + (podium ? 0.043 * tick : 0),
@@ -501,7 +490,7 @@ export function animatePilot(
       ? side * ramp((hello - 0.42) / 0.09) * ramp((0.72 - hello) / 0.12)
       : celebrate && winkDrivers.includes(id)
         ? -side * ramp((celebrate - 0.64) / 0.3)
-        : dance.wink
+        : dance.wink || otherSide * exchange.wink
   const focus = racing ? -gaze : menu ? 0.42 * Math.sin(phase * 0.74) + 0.38 * greet : -gaze - dance.turn
   faceMotion.x = ease(faceMotion.x, clamp(focus, -1, 1), 20, dt)
   faceMotion.y = clamp(surprise + 0.43 * kick + 0.2 * flight, 0, 1) * (1 - eyes * 0.8)
@@ -513,8 +502,8 @@ export function animatePilot(
     0.091 * tick +
     0.051 * Math.sin(phase * 4.12) +
     (podium ? 0.26 * pulse : 0)
-  head.rotation.x += surprise * 0.2 + dance.tilt
-  head.rotation.z += 0.13 * trick * side - 0.13 * surprise * m.caught + 0.18 * kick * side
+  head.rotation.x += exchange.weight * exchange.tilt + dance.tilt
+  head.rotation.z += side * (0.13 * trick + 0.18 * kick) + otherSide * exchange.weight * exchange.roll
   jacket.rotation.z = -lean * 1.35
   jacket.rotation.y = racing ? tracking * (0.19 + rear * 0.24 + celebrate * 0.14) : 0
   jacket.position.y = 0.4 + (nod - (h - 1) * 0.61) * 0.6
@@ -595,7 +584,7 @@ export function animatePilot(
         z = -0.141
       }
     } else {
-      if (s === side) raise = Math.max(raise, gesture, punch, celebrate)
+      if (s === side) raise = Math.max(raise, gesture, celebrate)
       const spread = glideDrivers.includes(id)
       const flair = trick * (spread ? 0.25 + 0.12 * tick : side === s ? 0.08 : -0.19)
       x += (s * (0.646 + (spread ? 0.116 * trick : 0)) - x) * raise
@@ -625,6 +614,15 @@ export function animatePilot(
           z += (0.018 + 0.11 * beat - z) * celebrate
         }
       }
+      if (s === otherSide && exchange.lift) {
+        const { hand, lift } = exchange
+        // Swing out around the muzzle on the way up and back down.
+        x += (s * (hand.x + 0.39 * (1 - lift)) - x) * lift
+        y += (hand.y - y) * lift
+        z += (hand.z - z) * lift
+        raise = lift
+        openGlove(m.fingers, s, x, y, z, exchange.open * lift, -s * 2, -s * (0.2 + 0.39 * Math.sin(age * 14)))
+      }
       // A hard hit flings both gloves out before they return to the wheel.
       const brace = kick * (car.reaction === 9 ? 0.18 : 0.65)
       x += (s * 0.513 - x) * brace
@@ -643,14 +641,7 @@ export function animatePilot(
       x += (s * (0.619 + 0.099 * sweep) - x) * greet
       y += (1.203 + 0.055 * Math.cos((hello - 0.22) * 12) - y) * greet
       z += (-0.247 - z) * greet
-      if (m.fingers && greet > 0.38) {
-        const f = m.fingers
-        f.visible = true
-        f.position.set(x, y, z)
-        f.rotation.set(-0.13, menu ? 0.41 : 0, -s * (0.15 + 0.54 * sweep), 'YXZ')
-        const scale = ramp((greet - 0.38) / 0.62)
-        f.scale.set(-s * scale, scale, scale)
-      }
+      openGlove(m.fingers, s, x, y, z, greet, menu ? 0.41 : 0, -s * (0.15 + 0.54 * sweep))
     }
     reach(limb, x, y, z, raise)
   }

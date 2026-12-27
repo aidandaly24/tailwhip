@@ -1,5 +1,6 @@
 import { crush, deflect, dodge } from './items.js'
 import { crew } from './career.js'
+import { passTracker } from './passes.js'
 import { L, order } from './sim.js'
 
 // Fixed memory, no video encoding on the race thread. Keep the last four
@@ -69,6 +70,10 @@ const keys = [
   'exitWindow',
   'exitTier',
   'driftExit',
+  'passAt',
+  'passSide',
+  'passStart',
+  'passBy',
 ]
 const smooth = keys.indexOf('reaction'),
   countdowns = keys.indexOf('gestureTime')
@@ -93,6 +98,7 @@ export function finishReel(cars) {
     clash = 0,
     parries = 0
   const me = cars[0]
+  const passes = passTracker(cars)
   function save(category, info, span) {
     if (size < 10) return
     const dest = saved[category] || { data: new Float32Array(data.length), times: new Float64Array(cap) }
@@ -113,6 +119,10 @@ export function finishReel(cars) {
   }
   function captureMoments() {
     const s = me.stats
+    if (me.passAt > 0 && me.passStart === last) {
+      if (me.rival === me.passBy) nominate('battle', 'Rival pass', 7)
+      else nominate('battle', 'Overtake', 2)
+    }
     if (s.clean > clean) {
       if (me.chain > 1) nominate('skill', 'Switchback ×' + me.chain, 12 + me.chain)
       else nominate('skill', 'Clean exit', 8 + me.v / 50)
@@ -151,9 +161,12 @@ export function finishReel(cars) {
     }
   }
   function record(t) {
-    if (finished || (t < last + 1 / hz - 0.000001 && !me.done && (saved.finish || !cars.some((c) => c.done))))
-      return
+    if (t < last + 1 / hz - 0.000001) {
+      if (finished || (!me.done && (saved.finish || !cars.some((c) => c.done)))) return
+    }
     last = t
+    passes(t) // Keep animating the field for online spectators after our finish.
+    if (finished) return
     times[write] = t
     let off = write * stride
     for (const c of cars) for (const key of keys) data[off++] = c[key] || 0
