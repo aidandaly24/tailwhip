@@ -23,7 +23,9 @@ function keepsRally(next, prev) {
 // Progress is a partial order. XP alone cannot replace a faster time,
 // a secret driver, an unclaimed weekly reward, or a different unfinished cup.
 function covers(a, b) {
-  const p = a.career, q = b.career
+  const p = a.career,
+    q = b.career
+  if ((p.tour || 0) < (q.tour || 0) || !hasBits(p.badges || 0, q.badges || 0)) return false
   if (p.xp < q.xp || p.races < q.races || (q.aerial && !p.aerial)) return false
   if ((p.cupPass || 0) < (q.cupPass || 0) || !hasBits(p.hiddenGear, q.hiddenGear)) return false
   if (!atLeast(p.stars, q.stars) || !atLeast(p.cups, q.cups) || !atLeast(p.mastery, q.mastery)) return false
@@ -35,14 +37,16 @@ function covers(a, b) {
     if (q[key].n && (p[key].id < q[key].id || (p[key].id === q[key].id && p[key].n < q[key].n))) return false
   }
   if (!b.active) return true
-  const x = a.active, y = b.active
+  const x = a.active,
+    y = b.active
   if (!x || x.id !== y.id || x.character !== y.character || x.level !== y.level) return false
   if (x.round === y.round) return JSON.stringify(x) === JSON.stringify(y)
   return x.round > y.round && p.races - q.races >= x.round - y.round && atLeast(x.totals, y.totals)
 }
 
 export function saveChoice(local, remote) {
-  const a = decodeSave(local), b = decodeSave(remote)
+  const a = decodeSave(local),
+    b = decodeSave(remote)
   // If only the selected driver, paint or equipment differs, prefer the
   // account on sign-in or on a stale write. New selections still save normally.
   if (covers(b, a)) return 'account'

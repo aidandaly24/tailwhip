@@ -2,7 +2,7 @@
 
 [Play now](https://www.playtailwhip.com) · [Controls](#controls) · [Drifting](#drifting) · [Cups](#tracks-and-cups) · [Items](#items-and-defense) · [Garage](#garage) · [Weekly rally](#weekly-rally) · [Multiplayer](#race-friends) · [Replays](#replay-studio) · [Saves](#saves)
 
-New to the track? Open [Driving School](https://www.playtailwhip.com/test-drive?school=1) for a rolling start on Alpine GP. The coach waits for your first input. Practice a gold exit, link two corners and block a Crownshot. In Air Trick on Coconut Coast, tap Drift to get rolling. Release it before the ramp, then tap again as the kart takes off. Use Space on a keyboard or A on a gamepad. Each drill has three stars, instant retries and a 65% speed option. Your stars last for the session. Practice leaves your records and XP alone.
+New to the track? Open [Driving School](https://www.playtailwhip.com/test-drive?school=1) for a rolling start on Alpine GP. The coach waits for your first input. Practice a gold exit, link two corners, block a Crownshot, flick a Tailwhip and fuse Fire Trail. In Air Trick on Coconut Coast, tap Drift to get rolling. Release it before the ramp, then tap again as the kart takes off. Use Space on a keyboard or A on a gamepad. Each drill has three stars, instant retries and a 65% speed option. Your stars last for the session. Practice leaves your records and XP alone.
 
 ## Controls
 
@@ -17,6 +17,9 @@ New to the track? Open [Driving School](https://www.playtailwhip.com/test-drive?
 | Trick after takeoff | Space | Drift | A |
 | Use or hold an item | E or Shift | Large item | B |
 | Swap two ready items | X | Smaller item | LB |
+| Fuse a matching pair | F | Fuse | RB |
+| Bank points in Risk It | B | Bank | D-pad up |
+| Fire both powers in Double Trouble | V | Duo | D-pad up |
 | Throw backward | Q | Swipe down on the item | X |
 | Look behind | Hold R | Hold the mirror under Pause | Hold Y |
 | Pause solo or open the online menu | Esc | Pause icon | — |
@@ -32,9 +35,19 @@ New to the track? Open [Driving School](https://www.playtailwhip.com/test-drive?
 
 Time your revs during the countdown for a launch boost. Once moving, follow close behind another kart to catch its slipstream. Orange strips give a boost, green arrows point out shortcuts and AIR signs mark jumps off the main line. Tap Drift in the air to trick.
 
+### Tailwhip and racing lines
+
+Drifting right? When the gauge turns gold, flick hard left and release Drift together. On a keyboard, switch from D to A as you release Space. On touch, slide onto the other arrow before lifting your drift finger. Aim for a quick flick. Holding opposite steering for more than a quarter of a second gives you a normal correction instead. A charged flick outside the gold window costs speed.
+
+A well-timed Tailwhip gives an extra kick and can shove a nearby rival or deflect a shot. Follow the glowing strip another driver paints after a clean exit for roughly half a second to earn a boost. Avoid orange Fire Trails. In solo Time Trial and competitive races the flick still works for speed, with no contact or shared trails.
+
+## Story
+
+**The Runaway Trophy** is a five-chapter chase. Finish each race to open the next scene. The two drivers in each scene change with the chapter. You can race the featured driver in Story before you unlock them elsewhere. Tap a line to advance, pause to read or skip straight to the race. On the second lap the little trophy leads you toward a track switch. Complete the extra objective for a star. Replay a chapter to collect missed stars. Chapters and stars travel with your career save.
+
 ## Tracks and cups
 
-Start on Alpine GP. Finish a course in Quick Race, Time Trial or Grand Prix to open the next one. Any finishing position counts. In Grand Prix, finish in the top three **overall** to unlock the next cup. Easy, Sport and Pro all count.
+Start on Alpine GP. Finish a course in Quick Race, Time Trial or Grand Prix to open the next one. Any finishing position counts. In Grand Prix, finish in the top three **overall** to unlock the next cup. All five difficulty levels count. Rookie leaves room for mistakes. Sport is the next step. Try Turbo when you can win on Sport. Pro and Elite take faster lines and use more of their defensive options.
 
 | Cup | Round 1 | Round 2 | Round 3 | Round 4 |
 | --- | --- | --- | --- | --- |
@@ -52,7 +65,7 @@ Start on Alpine GP. Finish a course in Quick Race, Time Trial or Grand Prix to o
 
 ## Items and defense
 
-Drive through a question mark to spin for an item. Your position affects the odds. Double pickups can fill both slots. The smaller icon shows what comes next. Swap to get a defense ready without spending your attack.
+Drive through a spinning gold tail to pick up an item. Your position affects the odds. Double pickups can fill both slots. The smaller icon shows what comes next. Swap to get a defense ready without spending your attack.
 
 - **Throw backward** with Seeker, Zap, Ricochet or Frost. A mine or oil slick always drops behind you.
 - **Guard your tail.** Hold a mine, oil slick or Tail guard behind the kart. Release to deploy it. Spend or release a held defense before swapping again.
@@ -62,6 +75,25 @@ Drive through a question mark to spin for an item. Your position affects the odd
 The 16 shared powers are Nitro, Shield, Pulse, Zap, Comet, Seeker, Oil slick, Mine, Grapple, Giant, Magnet, Portal, Tail guard, Frost, Ricochet and Crownshot. Each driver also has a signature power. Ember can burn a pursuer with Foxfire. Zippy can take flight with Wingbeat.
 
 In [Test Drive](https://www.playtailwhip.com/test-drive), start a solo race, pause and select **Try a power-up**. Pick an item or send yourself a Crownshot to practice. Test Drive leaves your career untouched.
+
+### Fusion
+
+When the two slots hold a compatible pair, a Fuse button shows what they make. Either order works. Use both items at once or keep them for separate plays.
+
+| Pair | Power | What happens |
+| --- | --- | --- |
+| Nitro + Oil slick | Fire Trail | Boost and burn the road behind you. |
+| Shield + Seeker | Counterstrike | Absorb an attack and send a Seeker back. |
+| Grapple + Nitro | Slingshot | Hook the next racer and surge past. |
+| Frost + Mine | Glacier | Leave a patch of ice. |
+| Portal + Ricochet | Wormhole | Launch a disc 23 metres ahead. |
+| Magnet + Shield | Vortex | Catch projectiles for speed. |
+| Giant + Nitro | Stampede | Charge at full size with heavier steering. |
+| Pulse + Frost | Blizzard | Freeze nearby drivers. |
+
+### Track switches
+
+Look for the cyan switch and the distance cue. Drive through, flick a Tailwhip or hit it with a forward shot to change the track for five seconds. On Alpine GP, try the left pass after the avalanche. On Coconut Coast, use Grapple while the helicopter is overhead. On Lantern Pass, hit the noodle shop window at speed. On Midnight Reef, stay near the middle to surf the manta’s wake. Switches stay off in Time Trial and competitive races.
 
 ## Garage
 
@@ -116,11 +148,28 @@ Open your driver profile for recent competitive races, head-to-head records and 
 3. Vote on any circuit, including tracks still locked in solo play. The host breaks ties and can fill empty seats with CPUs.
 4. After finishing, follow another kart, check **This race** or open **Championship** for four-race standings. The host can start a rematch or reopen voting.
 
-Friend races award XP and driver progress. **Progress → Friends** keeps up to 48 shared races in this browser.
+Classic friend races award XP and driver progress. A head-to-head records your finishing gap to the millisecond. Reverse your last loss against the featured rival to earn 35 XP. **Progress → Friends** keeps up to 48 shared races in this browser, plus rivalry records, a seven-day recap and your strongest crash highlight. These local history entries stay on this device. Your club standings are separate.
 
 For a regular group, open **Race friends → Race clubs**. Share the club link once so friends can join the open room, host another race or check standings later. Anyone with the link can see racing names and times. Keep it in the group.
 
 Standings count wins, points and course records from the last 200 club races with at least two human finishers. Sign in before racing and open the same club link to keep your entry across devices. Guests have separate entries in each browser.
+
+## Party races
+
+Open **Party** on the home screen and pick **Play with CPU** or **Host a party**. In a private room the host can also change the rules between races. Party results are for fun and leave XP, best times, ranked standings and championships alone. Keep the host’s tab active. Its simulation runs the party.
+
+| Mode | Win condition |
+| --- | --- |
+| Hot Potato | Pass the core with a bump before it blows. Finish first. |
+| Bounty Hunt | Earn three points per tag plus points for finish position. Follow the marked target. |
+| Chaos Director | Race through a rule change every 12 seconds. Guests can spectate and vote. If nobody spectates, drivers vote instead. |
+| Relay Rush | Get one kart through two laps. Hand off at every half lap. |
+| King of the Corner | Own the most bends after two laps. A fast, clean drift can steal a corner. |
+| Risk It | Chain skills up to ×8 and bank before you crash. Unbanked points disappear on impact. |
+| Photo Finish | Cover the most distance in 30 seconds. |
+| Double Trouble | Share two item slots. Use Duo for both signatures. The second teammate to finish sets the team time. |
+
+Team modes pair players in lobby order and fill missing partners with CPUs.
 
 ## Time trials and ghosts
 
@@ -143,7 +192,9 @@ Select a highlight on the results screen. A tight finish can trigger a slow-moti
 | P | Open Replay Studio |
 | Esc | Return |
 
-Tap the camera or press **P**, drag to orbit and zoom, then save a PNG. Browsers with compatible WebCodecs encoders can also export a silent 24 fps MP4 or WebM. Keep the tab visible during export. The game renders the clip locally with the race interface hidden. Save or share your favorites before leaving results.
+Use the **Share** icon to create a challenge link. Anyone with the link can see your racing name and a six-second replay of up to four karts. Choose **Get revenge** to race your recorded line in real time with auto throttle. Only the segment counts. It has no XP or leaderboard entry. The short link expires after 60 days.
+
+Tap the camera or press **P**, drag to orbit and zoom, then save a PNG. Browsers with compatible WebCodecs encoders can also export a silent 24 fps MP4 or WebM. Choose **Clip** for the current frame or **9:16** for a vertical crop. Keep the tab visible during export. The game renders the clip locally with the race interface hidden. Save or share your favorites before leaving results.
 
 ## Saves
 

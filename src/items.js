@@ -1,3 +1,5 @@
+import { hitSupport, tow } from './switches.js'
+import { fusion, partners, recipes } from './fusion.js'
 import { L, limits, gates } from './courses.js'
 
 export const items = {
@@ -175,7 +177,9 @@ export function pickup(c, cars, gate, random = Math.random) {
     const spare = (
       isolated ? ['nitro', 'shield', 'portal', 'comet'] : ['nitro', 'shield', 'guard', 'bounce', 'mine']
     ).filter((k) => k !== c.pending && !(launch[c.pending] && launch[k]) && (k !== 'shield' || !c.shield))
-    c.pendingReserve = spare[Math.floor(random() * spare.length)]
+    const possible = partners[c.pending]
+    const bin = possible && !isolated && random() < 0.36 ? possible : spare
+    c.pendingReserve = bin[Math.floor(random() * bin.length)]
   }
   c.chaseMisses = isolated && !crownBusy(cars) ? (c.chaseMisses || 0) + 1 : 0
   if (signature) c.signatureCool = 17
@@ -252,8 +256,28 @@ function countdown(c, dt, cars) {
     origin.notice = 'Crownshot hit!'
   }
 }
-export function strike(c, effect) {
+export function strike(c, effect, source) {
   if (c.done || c.immune > 0) return false
+  const projectile = effect === 3 || (effect === 8 && !!source)
+  if ((projectile && (c.whip || c.vortex)) || (c.counter && c.shield)) {
+    const capture = c.vortex && projectile
+    const returnFire = !capture && c.counter
+    if (returnFire) c.counter = c.shield = 0
+    react(c, deflect)
+    c.stats.saves++
+    c.parry = 0.72
+    c.parryWindow = 0
+    c.boost = Math.max(c.boost, capture ? 1.35 : 0.78)
+    c.notice = capture ? 'Captured!' : returnFire ? 'Return fire!' : 'Whip save!'
+    // Only the defending peer may spawn a return shot. Holding an active
+    // projectile preserves it and queues the retaliation behind it.
+    if (returnFire) {
+      c.returnTo = source ? bit(source) : 0
+      c.returnDelay = 3.6
+      c.returnRear = !!source && physicalGap(source.d, c.d) < 0
+    }
+    return false
+  }
   if (c.shield || c.giant || c.guard) {
     const timed = c.parryWindow > 0 && (c.guard || c.shield) && !c.giant && !c.comet
     c.parryWindow = 0
@@ -316,7 +340,11 @@ function attack(c, targets, effect) {
   c.mask = 0
   for (const t of targets) {
     c.mask |= bit(t)
-    if (t.local === false ? !t.shield && !t.giant && !t.immune && !t.guard : strike(t, effect)) {
+    if (
+      t.local === false
+        ? !t.shield && !t.giant && !t.immune && !t.guard && !t.whip && !t.vortex
+        : strike(t, effect, c)
+    ) {
       scoreHit(c, t)
     }
   }
@@ -371,7 +399,10 @@ function projectile(c, dt, cars, notify) {
       c.shotVX = limit((target.x - c.shotX) * 2.8, -9, 9)
     else c.shotVX = 0
   }
+  const previousD = c.shotD
   c.shotD += c.shotV * dt
+  hitSupport(c, previousD, notify)
+  if (!c.shot) return
   // The relay accepts coordinates back to −100 m. Wrap a long rear shot
   // from the starting grid onto the equivalent position on the circuit.
   if (c.shotD < -99) c.shotD += L
@@ -406,6 +437,12 @@ function projectile(c, dt, cars, notify) {
     const gap = physicalGap(o.d, c.shotD)
     // The trailing model is a real hitbox; it absorbs a pursuing shot
     // even before the projectile reaches the kart's rear axle.
+    if (o.vortex && !trap && Math.abs(gap) < 6 && Math.abs(c.shotX - o.x) < 4.4) {
+      attack(c, [o], type === 1 ? 3 : 8)
+      c.shot = 0
+      notify('Captured!')
+      return
+    }
     const trailing = o.guard && !trap && c.shotV > 0 && Math.abs(gap - 2.28) < 1.1
     // Opposing traffic can cross the whole hitbox in a single 30 Hz step.
     const crossed = c.shotV < 0 && gap > 0 && gap <= (o.v - c.shotV) * dt
@@ -484,6 +521,9 @@ function previewLock(c, cars, rear) {
     c.lockSlot = candidate.slot ?? candidate.i
     c.lockRear = !!(back || chaser || (steal && physicalGap(candidate.d, c.d) < 0))
   }
+}
+export function teamSignature(c, enemies) {
+  signature(c, signatures[c.character], enemies.filter(live))
 }
 function signature(c, key, others) {
   const id = signatures.indexOf(key)
@@ -625,7 +665,8 @@ function cast(c, item, cars, notify, rear) {
     c.warp = 28
     c.boost = Math.max(c.boost, 0.84)
   } else if (item === 'hook') {
-    if (nearest && nearest.d - c.d < 125) {
+    if (tow(c)) message = 'Helicopter tow!'
+    else if (nearest && nearest.d - c.d < 125) {
       c.tether = bit(nearest)
       c.pull = 2.65
     } else empty = true
@@ -673,6 +714,65 @@ function cast(c, item, cars, notify, rear) {
   refill(c)
   notify(message)
 }
+function combine(c, id, cars, notify) {
+  const targets = cars.filter((o) => o !== c && live(o))
+  const target = nearestInDirection(c, targets, 1, true)
+  c.fusionID = id
+  c.fusionTime = 1.16
+  c.stats.uses += 2
+  c.stats.fusions++
+  gesture(c, c.item, false)
+  c.item = c.reserve = null
+  refill(c)
+  switch (id) {
+    case 1:
+      c.boost = Math.max(c.boost, 2.3)
+      c.fireTime = 1.9
+      break
+    case 2:
+      c.shield = c.counter = 5.5
+      break
+    case 3:
+      c.boost = Math.max(c.boost, 1.12)
+      if (target && target.d - c.d < 145) {
+        c.tether = bit(target)
+        c.pull = 2.65
+        c.catapult = true
+      } else c.boost = Math.max(c.boost, 2.4)
+      break
+    case 4:
+      c.iceD = c.d - 2.65
+      c.iceX = c.x
+      c.glacier = 6
+      break
+    case 5:
+      fire(c, 'bounce', null)
+      c.shotD = c.d + 23
+      c.shotX = limit(c.x, ...limits(c.shotD))
+      c.gateD = c.shotD
+      c.gateX = c.shotX
+      break
+    case 6:
+      c.vortex = 4.2
+      c.shield = Math.max(c.shield, 4.2)
+      break
+    case 7:
+      c.giant = c.stampede = 3.65
+      c.boost = Math.max(c.boost, 3.65)
+      c.v = Math.min(49, c.v + 11)
+      break
+    case 8:
+      c.wave = 0.58
+      attack(
+        c,
+        targets.filter((o) => Math.abs(physicalGap(o.d, c.d)) < 38),
+        7,
+      )
+      break
+  }
+  notify(recipes[id - 1][2] + '!')
+}
+
 export function powerTick(c, keys, dt, cars, notify) {
   for (const k of [
     'shield',
@@ -695,6 +795,13 @@ export function powerTick(c, keys, dt, cars, notify) {
     'confirm',
     'parryWindow',
     'parry',
+    'fusionTime',
+    'fireTime',
+    'counter',
+    'stampede',
+    'glacier',
+    'vortex',
+    'returnDelay',
   ])
     if (c[k]) c[k] = Math.max(0, c[k] - dt)
   if (!c.reactionTime) c.reaction = 0
@@ -711,6 +818,25 @@ export function powerTick(c, keys, dt, cars, notify) {
       c.incomingRearShot = speed < 0
     }
   }
+  if (!c.shield) c.counter = 0
+  if (c.returnDelay && !c.shot && !c.guard) {
+    const returnTarget = cars.find((o) => bit(o) === c.returnTo && live(o))
+    fire(c, 'missile', returnTarget, c.returnRear)
+    c.returnDelay = 0
+  }
+  if (!c.trial && c.air + c.hop < 0.18)
+    for (const o of cars) {
+      if (
+        o === c ||
+        !o.glacier ||
+        o.offline ||
+        Math.abs(physicalGap(c.d, o.iceD)) > 5.4 ||
+        Math.abs(c.x - o.iceX) > 3.5 ||
+        c.iced
+      )
+        continue
+      if (strike(c, 7) && o.local !== false) scoreHit(o, c)
+    }
   if (c.tether) {
     const target = cars.find((o) => bit(o) === c.tether && live(o))
     if (!target || target.d - c.d < 3 || !c.pull || c.stun) c.tether = 0
@@ -720,7 +846,19 @@ export function powerTick(c, keys, dt, cars, notify) {
       c.boost = Math.max(c.boost, 0.6)
     }
   }
+  if (c.catapult && !c.tether) {
+    c.catapult = false
+    if (!c.stun) {
+      c.v = Math.min(49, c.v + 8)
+      c.boost = Math.max(c.boost, 1.8)
+      notify('Launched!')
+    }
+  }
   projectile(c, dt, cars, notify)
+  const id = keys.fuse && !c.heldFuse ? fusion(c) : 0
+  c.heldFuse = !!keys.fuse
+  if (id && !(id === 5 && c.shot)) combine(c, id, cars, notify)
+  else if (id === 5 && !keys.ai) notify('Disc already in flight')
   const swap = keys.swap && !c.heldSwap && canSwap(c)
   c.heldSwap = !!keys.swap
   if (swap) {

@@ -158,3 +158,30 @@ test('air trick waits for input and teaches a fresh tap for all drivers', () => 
     selectCourse(0)
   }
 })
+
+test('a real countersteer on the golden exit beats the Tailwhip lesson, a regular exit earns two', () => {
+  selectCourse(0)
+  for (let id = 0; id < 10; id++)
+    for (const touch of [false, true]) {
+      const a = attempt(4, id, 120, touch)
+      a.step(1.55, right)
+      a.step(1 / 120, { steer: -1 })
+      a.step(0.6)
+      assert.equal(a.run.result.stars, 3)
+      assert.equal(a.c.stats.whips, 1)
+      assert(a.finished)
+    }
+  const b = attempt(4)
+  b.step(1.55, right)
+  b.step(0.7)
+  assert.equal(b.run.result.stars, 2)
+  const c = attempt(5)
+  c.step(1)
+  assert(!c.run.started)
+  c.step(1 / 120, { fuse: true })
+  c.step(1.3)
+  assert(c.finished)
+  assert.equal(c.run.result.stars, 3)
+  assert.equal(c.c.stats.fusions, 1)
+  assert(!c.c.item && !c.c.reserve)
+})

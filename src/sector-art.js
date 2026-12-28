@@ -1,3 +1,4 @@
+import { switchSite } from './switches.js'
 import * as T from 'three'
 import { pi, box, sphere, place, rod, torus, surface, combine } from './parts.js'
 import { L, road, courses } from './courses.js'
@@ -343,6 +344,121 @@ function current({ id, root, surfaceLeaf, steel, glow, beam, ice, chrome, compac
   }
 }
 
+export function switchArt(parent, id, label) {
+  const s = switchSite(id)
+  const root = group(parent)
+  const r = road(s.d, s.x, 0.068)
+  root.position.copy(r.p)
+  root.rotation.set(r.pitch, r.yaw, 0, 'YXZ')
+  const pad = group(root),
+    neon = lit(0x28fff0, 1.22),
+    dark = surface(0x151934, 0.36, 0.36)
+  const active = lit(0xffad22, 1.37)
+  const motif = s.cafe ? lit(0xf5303a, 0.37) : neon
+  const sign = label(s.label, '#f7f5de', s.cafe ? '#d1270d' : '#0f1931')
+  box(pad, dark, 0, 0.018, 0, 2.95, 0.082, 3.13, 0.035)
+  for (const side of [-1, 1]) {
+    box(pad, neon, 1.42 * side, 0.066, 0, 0.086, 0.076, 3.09)
+    for (let n = 0; n < 3; n++)
+      box(pad, neon, side * 0.56, 0.074, n * 0.95 - 0.9, 1.21, 0.068, 0.21, 0, 0, -side * 0.44)
+  }
+  const width = s.cafe ? 5.95 : 3.24
+  box(pad, sign, 0, 3.4, 0, width, 0.79, 0.16)
+  box(pad, motif, 0, 3.87, 0, width + 0.07, 0.15, 0.3)
+  if (s.cafe) {
+    for (let j = -6; j <= 6; j++)
+      box(pad, j % 2 ? motif : active, j * 0.47, 4.15, -1.21, 0.49, 0.12, 3.45, 0, -0.16)
+    for (const side of [-1, 1]) {
+      box(pad, dark, 2.92 * side, 1.62, 0, 0.24, 3.35, 0.22)
+      sphere(pad, motif, 2.55 * side, 2.37, 0, 0.29, 0.46, 0.29, 10)
+    }
+  }
+  combine(pad)
+  const windowPane = s.cafe
+    ? box(
+        root,
+        surface(0x8dfbff, 0.11, 0.24, { transparent: true, opacity: 0.38 }),
+        0,
+        1.49,
+        0,
+        5.57,
+        2.98,
+        0.08,
+      )
+    : null
+  const target = group(root, 0, 1.35)
+  for (const rad of [0.57, 0.34]) place(target, new T.TorusGeometry(rad, 0.078, 6, 22), neon)
+  place(target, new T.OctahedronGeometry(0.24), active)
+  combine(target)
+  const bits = flecks(root, neon, 20)
+  const heli = group(root),
+    rotor = group(heli, 0, 0.94)
+  const cable = place(heli, new T.CylinderGeometry(0.034, 0.034, 1, 6), neon)
+  if (s.heli) {
+    sphere(heli, active, 0, 0, 0, 1.31, 1.04, 2.1, 16)
+    sphere(heli, dark, 0, 0.2, -0.78, 1.34, 0.87, 1.45, 14)
+    rod(heli, active, 0.47, [0, 0.07, 0.45], [0, 0.38, 4.27], 9, 0.14)
+    box(heli, motif, 0, 0.72, 4.1, 0.16, 1.45, 0.68)
+    for (const side of [-1, 1]) {
+      rod(heli, dark, 0.091, [side * 0.91, -1.13, 1.29], [side * 0.91, -1.13, -1.37], 8)
+      rod(heli, dark, 0.09, [0, 0, 0], [side * 0.9, -1.15, 0], 7)
+    }
+    box(rotor, dark, 0, 0.16, 0, 7.84, 0.058, 0.19)
+    box(rotor, dark, 0, 0.16, 0, 0.19, 0.058, 7.84)
+    cable.userData.keep = true
+    combine(heli)
+    combine(rotor)
+  }
+  const path = group(parent)
+  if (id === 8) {
+    const r = road(s.end, 0, 0.095)
+    path.position.copy(r.p)
+    path.rotation.set(r.pitch, r.yaw, 0, 'YXZ')
+    for (let n = 0; n < 9; n++)
+      for (const side of [-1, 1])
+        box(path, neon, side * 1.29, 0.01, n * 2.48 - 2, 2.79, 0.055, 0.21, 0, 0, -side * 0.36)
+    combine(path)
+  }
+  return (time, c, reduced) => {
+    const z = c ? ((c.d % L) + L) % L : 0
+    root.visible = !!c && !c.trial && !c.competitive && z > s.d - 135 && z < s.end + 55
+    path.visible = root.visible && id === 8 && !!c.openTime
+    if (!root.visible) return
+    const active = c.openTime || 0
+    pad.visible = s.cafe || !active
+    if (windowPane) windowPane.visible = !active
+    target.visible = !active
+    target.rotation.y = reduced ? 0 : 0.37 * sin(time * 4)
+    target.position.y = 1.28 + (reduced ? 0 : 0.17 * sin(time * 3))
+    const phase = Math.min(1, (5 - active) * 1.93)
+    bits(!reduced && phase < 1, 0, (k, i) => {
+      k.position.set(
+        sin(i * 3.2) * phase * 3.51,
+        1.2 + sin(i * 4) * phase + sin(pi * phase) * 1.7,
+        -phase * (4 + (i % 7)),
+      )
+      k.scale.setScalar(0.19 * (1 - phase))
+    })
+    heli.visible = s.heli
+    if (!s.heli) return
+    const d = c.heliPull ? c.d + 14 : s.end + 12 * sin(time * 0.72)
+    const targetRoad = road(d, 3.9 * sin(time * 1.23), 7.84 + sin(time * 1.8))
+    root.updateWorldMatrix(true, false)
+    const offset = root.worldToLocal(targetRoad.p)
+    heli.position.copy(offset)
+    heli.rotation.y = targetRoad.yaw - r.yaw
+    rotor.rotation.y = time * (reduced ? 2 : 27)
+    cable.visible = !!c.heliPull
+    if (cable.visible) {
+      heli.updateWorldMatrix(true, false)
+      const a = heli.worldToLocal(road(c.d, c.x, 1 + c.air).p)
+      cable.position.copy(a).multiplyScalar(0.5)
+      cable.scale.y = a.length()
+      cable.quaternion.setFromUnitVectors(new T.Vector3(0, 1, 0), a.normalize())
+    }
+  }
+}
+
 export function sectorArt(parent, id, compact, label) {
   const site = sites[id],
     anchor = road(site.d),
@@ -373,14 +489,27 @@ export function sectorArt(parent, id, compact, label) {
     { 0: mountain, 1: drawbridge, 5: rupture, 7: locks, 8: manta, 11: rupture }[id] || current
   )(style)
   const reduced = typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion:reduce)').matches
-  return (time, camera, hidden, d) => {
-    const lap = lapOf(d, L)
+  return (time, camera, hidden, d, switched = 0) => {
+    let lap = lapOf(d, L)
     const ahead = site.d + lap * L - d
     root.visible =
       !hidden && ahead < 156 && ahead > -72 && camera.position.distanceToSquared(anchor.p) < 165 ** 2
     if (!root.visible) return
+    if (switched) {
+      if (site.cut || site.launch) lap = 2
+      if (site.gap || site.press || site.reef) lap = 0
+    }
     const state = sectorState(id, lap, time)
-    const open = lap ? (reduced ? 1 : 1 - ease(ahead, site.cut ? 57 : 39, site.cut ? 116 : 88)) : 0
+    const open =
+      switched && lap && (site.launch || site.cut)
+        ? reduced
+          ? 1
+          : Math.min(1, (5 - switched) * 3)
+        : lap
+          ? reduced
+            ? 1
+            : 1 - ease(ahead, site.cut ? 57 : 39, site.cut ? 116 : 88)
+          : 0
     roadCue.visible = state.active
     roadCue.position.x = state.lane
     roadCue.position.z = site.gap || site.launch ? 8.18 : 0

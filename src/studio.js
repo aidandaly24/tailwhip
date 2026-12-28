@@ -63,7 +63,10 @@ export function replayStudio(clip, layer, view, back) {
       '<div class="shot-tools">' +
       tool('camera', 'Switch camera', filmAngles[clip.angle]) +
       tool('photo', 'Save photo', icon('camera') + ' Photo') +
-      (canRecord ? tool('clip', 'Save silent clip', icon('movie') + ' Clip') : '') +
+      (canRecord
+        ? tool('clip', 'Save silent clip', icon('movie') + ' Clip') +
+          tool('vertical', 'Save vertical highlight', '9:16')
+        : '') +
       '</div></footer></section>'
     get('[role="status"]').textContent = message || 'Drag to orbit'
     get('input').oninput = (e) => {
@@ -150,7 +153,7 @@ export function replayStudio(clip, layer, view, back) {
       '</div><progress max="1" value="0"></progress></footer></section>'
     frame()
   }
-  async function record() {
+  async function record(vertical = false) {
     if (!canRecord) return
     start = clip.progress
     phase = 'loading'
@@ -160,7 +163,7 @@ export function replayStudio(clip, layer, view, back) {
     try {
       const { createEncoder } = await import('/clip-encoder.js')
       if (id !== serial) return
-      const encoder = await createEncoder(canvas, fps)
+      const encoder = await createEncoder(canvas, fps, vertical)
       if (id !== serial) return encoder.cancel()
       clearTimeout(timer)
       video = { encoder, index: 0, count: Math.round(clip.duration * fps), pending: false }
@@ -216,7 +219,7 @@ export function replayStudio(clip, layer, view, back) {
       phase = 'photo'
       busy('Saving frame')
     }
-    if (k === 'clip') record()
+    if (k === 'clip' || k === 'vertical') record(k === 'vertical')
   }
   function keydown(e) {
     if (e.code === 'Escape') {

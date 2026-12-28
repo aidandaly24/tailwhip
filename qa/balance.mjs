@@ -1,4 +1,4 @@
-// node qa/balance.mjs [--level=sport|easy|pro] [--seeds=3] [--json]
+// node qa/balance.mjs [--level=rookie|sport|turbo|pro|elite] [--seeds=3] [--json]
 // Run the same 120 Hz simulation as a solo race, using AI for the player's
 // controls too. Compare controls by seat and character separately. Seat 0
 // starts sixth, so its seat number is not its starting grid position.
@@ -14,10 +14,12 @@ const { values } = parseArgs({
     json: { type: 'boolean' },
   },
 })
-const level = ['easy', 'sport', 'pro'].indexOf(values.level)
+const level = ['rookie', 'sport', 'pro', 'turbo', 'elite'].indexOf(
+  values.level === 'easy' ? 'rookie' : values.level,
+)
 const seeds = Number(values.seeds)
 if (level < 0 || !Number.isSafeInteger(seeds) || seeds < 1)
-  throw new Error('Choose easy, sport or pro and at least one integer seed.')
+  throw new Error('Choose rookie, sport, turbo, pro or elite and at least one integer seed.')
 const grid = [5, 1, 2, 3, 4, 0, 6, 7]
 const seconds = 330
 function race(track, seed) {

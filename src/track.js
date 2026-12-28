@@ -1,7 +1,7 @@
 import { pennant } from './banners.js'
 import { doubleGate } from './items.js'
 import { roadsideBatch, roadSurface } from './visibility.js'
-import { sectorArt } from './sector-art.js'
+import { sectorArt, switchArt } from './sector-art.js'
 import { sites, lapOf, gapLength, gapSide, gapInset } from './sector-plan.js'
 import { gridLane } from './start.js'
 import * as T from 'three'
@@ -699,6 +699,7 @@ function build(scene, prev) {
     grass,
   })
   const sector = sectorArt(scene, id, compact, label)
+  const panel = switchArt(scene, id, label)
   const weather = atmosphere(scene, compact)
   combine(world)
   const batches = []
@@ -713,33 +714,56 @@ function build(scene, prev) {
       mesh.frustumCulled = false
       mesh.instanceMatrix.setUsage(T.DynamicDrawUsage)
       if (mesh.instanceColor) mesh.instanceColor.setUsage(T.DynamicDrawUsage)
-      const range = geo.userData.range || mat.userData.range || (mat === tree ? 315 : mat === rock ? 155 : 135)
+      const range =
+        geo.userData.range || mat.userData.range || (mat === tree ? 315 : mat === rock ? 155 : 135)
       batches.push(roadsideBatch(mesh, poses, colors, compact && range < 230 ? range * 0.84 : range, submit))
     }
   }
-  // Iridescent octagonal tokens with a luminous inset question mark.
-  const core = surface(0x311065, 0.18, 0.48, { emissive: 0x5212ca, emissiveIntensity: 0.46 })
-  const rim = surface(0xc7fbff, 0.22, 0.5, { emissive: 0x16d9ff, emissiveIntensity: 2.8 })
-  const mark = surface(0xffffff, 0.2, 0.2, { emissive: 0xffec93, emissiveIntensity: 2.7 })
-  const violet = surface(0xd992ff, 0.33, 0.26, { emissive: 0xff1ac1, emissiveIntensity: 1.9 })
+  // A two-sided brush, polished to a warm edge. The inset tip is raised
+  // on each face so the pickup has a clear silhouette even seen in reverse.
+  const core = surface(0xff7b10, 0.23, 0.61, { emissive: 0xf33c06, emissiveIntensity: 0.32 })
+  const rim = surface(0xffce32, 0.24, 0.52, { emissive: 0xff910e, emissiveIntensity: 1.28 })
+  const mark = surface(0xfff9cf, 0.2, 0.22, { emissive: 0xffe9ad, emissiveIntensity: 1.75 })
   const token = new T.Group()
-  place(token, new T.CylinderGeometry(0.721, 0.721, 0.235, 8), core, 0, 0, 0, pi / 2, 0, pi / 8)
+  const tail = new T.Shape()
+  tail.moveTo(-0.52, -0.52)
+  tail.bezierCurveTo(-0.4, -0.2, -0.49, 0.1, -0.21, 0.33)
+  tail.bezierCurveTo(0.02, 0.52, 0.32, 0.35, 0.49, 0.61)
+  tail.bezierCurveTo(0.61, 0.17, 0.53, -0.31, 0.18, -0.45)
+  tail.bezierCurveTo(-0.09, -0.57, -0.27, -0.38, -0.52, -0.52)
+  const tip = new T.Shape()
+  tip.moveTo(-0.07, 0.435)
+  tip.bezierCurveTo(0.14, 0.485, 0.36, 0.429, 0.49, 0.61)
+  tip.bezierCurveTo(0.57, 0.37, 0.584, 0.164, 0.51, -0.044)
+  tip.lineTo(0.33, 0.13)
+  tip.lineTo(0.25, 0.025)
+  tip.lineTo(0.16, 0.25)
+  tip.lineTo(0.04, 0.195)
+  tip.lineTo(-0.07, 0.435)
+  const brush = (shape, depth, bevel) =>
+    new T.ExtrudeGeometry(shape, {
+      depth,
+      bevelThickness: bevel,
+      bevelSize: bevel,
+      bevelSegments: 2,
+      curveSegments: 7,
+    })
+  place(token, brush(tail, 0.16, 0.045), core, 0, 0, -0.08)
   for (const side of [-1, 1]) {
-    place(token, new T.TorusGeometry(0.692, 0.05, 8, 8), side > 0 ? rim : violet, 0, 0, 0.106 * side)
+    place(token, brush(tip, 0.015, 0.009), mark, 0, 0, side * 0.134 - 0.0075)
+    place(
+      token,
+      new T.TorusGeometry(0.744, 0.036, 6, 34, Math.PI * 1.63),
+      rim,
+      0,
+      0,
+      0.055 * side,
+      0,
+      0,
+      -0.51,
+    )
   }
-  const arc = new T.CatmullRomCurve3(
-    [
-      [-0.218, 0.157],
-      [-0.139, 0.303],
-      [0.085, 0.326],
-      [0.206, 0.235],
-      [0.18, 0.096],
-      [0.015, -0.02],
-      [0.01, -0.118],
-    ].map(([x, y]) => V(x, y, 0.171)),
-  )
-  place(token, new T.TubeGeometry(arc, 22, 0.074, 8), mark)
-  place(token, new T.SphereGeometry(0.091, 12, 8), mark, 0.01, -0.297, 0.172)
+  place(token, new T.OctahedronGeometry(0.115), mark, 0.754, 0, 0)
   combine(token)
   // All gates share four instanced parts. The view animates light-weight transforms.
   const doubles = gates.map((g) => doubleGate(g))
@@ -802,7 +826,9 @@ function build(scene, prev) {
     const eye = cam.position
     cam.getWorldDirection(dir)
     if (shadows)
-      cameraBounds.setFromProjectionMatrix(projection.multiplyMatrices(cam.projectionMatrix, cam.matrixWorldInverse))
+      cameraBounds.setFromProjectionMatrix(
+        projection.multiplyMatrices(cam.projectionMatrix, cam.matrixWorldInverse),
+      )
     reflected = mirror
     const view = mirror ? combined : shadows && cameraBounds
     // Cull whole roadside props, retaining a near margin for shadows and mirrors.
@@ -817,13 +843,15 @@ function build(scene, prev) {
     for (const batch of batches) batch(eye, dir, threshold, view, shadows)
   }
   let previousDrop = -1
-  function update(time, camera, hidden = false, distance = 0, reduced = false) {
+  function update(time, camera, hidden = false, distance = 0, reduced = false, focus = null) {
     fabric.update(time, reduced)
-    sector(time, camera, hidden, distance)
+    panel(time, hidden ? null : focus, reduced)
+    const switched = hidden ? 0 : focus?.openTime || 0
+    sector(time, camera, hidden, distance, switched)
     if (breach) {
       const lap = lapOf(distance, L)
       const ahead = breach.d + lap * L - distance
-      const drop = hidden || !lap ? 0 : 1 - T.MathUtils.smoothstep(ahead, 39, 88)
+      const drop = hidden || switched || !lap ? 0 : 1 - T.MathUtils.smoothstep(ahead, 39, 88)
       const key = lap + drop * 0.5
       if (previousDrop !== key) {
         const attr = pavement.geometry.attributes.position

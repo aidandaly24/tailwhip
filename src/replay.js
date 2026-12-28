@@ -1,3 +1,4 @@
+import { recipes } from './fusion.js'
 import { crush, deflect, dodge } from './items.js'
 import { crew } from './career.js'
 import { passTracker } from './passes.js'
@@ -74,6 +75,29 @@ const keys = [
   'passSide',
   'passStart',
   'passBy',
+  'whip',
+  'whipDir',
+  'whiff',
+  'paint',
+  'surfCharge',
+  'surfFlash',
+  'fireTime',
+  'fusionID',
+  'fusionTime',
+  'glacier',
+  'iceD',
+  'iceX',
+  'vortex',
+  'stampede',
+  'gateD',
+  'gateX',
+  'switchType',
+  'switchTime',
+  'openTime',
+  'heliPull',
+  'emote',
+  'emoteTime',
+  'lookSide',
 ]
 const smooth = keys.indexOf('reaction'),
   countdowns = keys.indexOf('gestureTime')
@@ -90,6 +114,13 @@ export function finishReel(cars) {
     write = 0,
     last = -1,
     finished = false
+  let overtake = 0,
+    impact = false,
+    previousSpeed = 0
+  let whips = 0,
+    fusions = 0,
+    surfs = 0,
+    saves = 0
   let slides = 0,
     clean = 0,
     tricks = 0,
@@ -119,9 +150,22 @@ export function finishReel(cars) {
   }
   function captureMoments() {
     const s = me.stats
+    const crash = !!(me.stun || me.rail || (me.hit > 0.12 && !me.landed))
+    if (crash && !impact && previousSpeed > 13)
+      nominate(
+        'crash',
+        'Crash reel',
+        Math.round(10 * (previousSpeed + Math.max(0, previousSpeed - me.v) * 2 + (me.stun ? 10 : 0))),
+      )
+    previousSpeed = me.v
+    impact = crash
     if (me.passAt > 0 && me.passStart === last) {
       if (me.rival === me.passBy) nominate('battle', 'Rival pass', 7)
       else nominate('battle', 'Overtake', 2)
+    }
+    if (me.rivalPass > overtake) {
+      overtake = me.rivalPass
+      nominate('battle', 'Head to head', 22)
     }
     if (s.clean > clean) {
       if (me.chain > 1) nominate('skill', 'Switchback ×' + me.chain, 12 + me.chain)
@@ -145,6 +189,14 @@ export function finishReel(cars) {
       else if (target) nominate('battle', 'Direct hit', 4)
       else if (victim) nominate('battle', 'Long shot', 3, me.lastVictim)
     }
+    if (s.whips > whips) nominate('skill', 'Tailwhip' + (me.chain > 1 ? ' ×' + me.chain : ''), 18 + me.chain)
+    if (s.surfs > surfs) nominate('skill', 'Line boost', 11)
+    if (s.saves > saves) nominate('battle', me.whip ? 'Whip save' : 'Return to sender', 21)
+    if (s.fusions > fusions) nominate('battle', recipes[me.fusionID - 1]?.[2] || 'Fusion', 13)
+    whips = s.whips
+    fusions = s.fusions
+    surfs = s.surfs
+    saves = s.saves
     slides = s.slides
     clean = s.clean
     tricks = s.tricks
@@ -152,7 +204,7 @@ export function finishReel(cars) {
     parries = s.parries
     reaction = me.reaction
     clash = me.clash
-    for (const category of ['battle', 'skill']) {
+    for (const category of ['battle', 'skill', 'crash']) {
       const moment = pending[category]
       if (moment && (last >= moment.stamp + 1.12 || me.done)) {
         save(category, moment, 2.86)
@@ -205,7 +257,7 @@ export function finishReel(cars) {
   function highlights() {
     const primary = saved.finish?.photo || !saved.personal ? saved.finish : saved.personal
     const extra = primary === saved.finish ? saved.personal : null
-    return [primary, saved.skill, saved.battle, extra]
+    return [primary, saved.skill, saved.battle, extra, saved.crash]
       .filter(Boolean)
       .map(({ category, title, stamp, photo }) => ({ category, title, stamp, photo: !!photo }))
   }
@@ -217,6 +269,8 @@ export function finishReel(cars) {
     const copy = cars.map((c) => ({
       ...c,
       stats: { ...c.stats },
+      line: [],
+      lineClock: 0,
       strikes: c.strikes?.slice(),
       times: [...c.times],
     }))
@@ -229,7 +283,14 @@ export function finishReel(cars) {
     for (let i = 0; i < size; i++) {
       if (times[i] >= start) lateral += data[i * stride + focus * keys.length + keys.indexOf('x')]
     }
+    const phaseFor = (u) => (finish ? 1 - (1 - u) ** 1.68 : u + 0.089 * Math.sin(2 * Math.PI * u))
+    const fire = keys.indexOf('fireTime'),
+      paint = keys.indexOf('paint'),
+      air = keys.indexOf('air'),
+      stun = keys.indexOf('stun')
     return {
+      phase: phaseFor,
+      score: shot.score,
       side: lateral > 0 ? -1 : 1,
       photo: !!shot.photo,
       gap: shot.gap,
@@ -249,7 +310,7 @@ export function finishReel(cars) {
         const u = (this.progress = Math.max(0, Math.min(1, fraction)))
         this.elapsed = u * duration
         // Slow through the contact or apex, then follow the recovery.
-        const phase = finish ? 1 - (1 - u) ** 1.68 : u + 0.089 * Math.sin(2 * Math.PI * u)
+        const phase = phaseFor(u)
         this.time = start + (end - start) * phase
         let i = size - 1
         while (i > 0 && times[i] > this.time) i--
@@ -259,6 +320,22 @@ export function finishReel(cars) {
         let a0 = i * stride,
           b0 = b * stride
         for (const car of copy) {
+          // A seek (including backwards) rebuilds the visible trace from
+          // saved points, never from the live race's final state.
+          car.line.length = 0
+          car.lineClock = this.time
+          for (let j = Math.max(0, i - 53); j <= i; j++) {
+            const base = j * stride + car.i * keys.length
+            const hot = data[base + fire] > 0
+            if (
+              (!hot && !data[base + paint]) ||
+              data[base + air] > 0.45 ||
+              data[base + stun] ||
+              data[base + 3] < 6
+            )
+              continue
+            car.line.push({ d: data[base], x: data[base + 1], t: times[j], hot })
+          }
           for (let k = 0; k < keys.length; k++) {
             const a = data[a0++],
               next = data[b0++]

@@ -111,36 +111,39 @@ playtest(async ({ page, tap, step, snap, collect }) => {
     await tap('film-cancel')
     assert.equal(await page.evaluate(() => qa.replay.progress), 0.712)
     const resolution = await page.evaluate(() => qa.view.renderer.domElement.width)
-    await tap('film-clip')
-    await page.waitForFunction(
-      (width) => {
-        if (!document.querySelector('.studio progress')) return true
-        qa.render(1 / 24)
-        if (qa.view.renderer.domElement.width !== width)
-          throw Error('Studio changed resolution during export')
-        return false
-      },
-      resolution,
-      { timeout: 360000 },
-    )
-    assert.equal(
-      await page
-        .locator('.studio [role="status"]')
-        .innerText()
-        .then((t) => t.includes('unavailable')),
-      false,
-    )
-    await page.waitForFunction(() => document.querySelector('.studio video')?.readyState >= 2)
-    assert((await contrast('.studio video')) > 60)
-    const status = await page
-      .locator('.studio video')
-      .evaluate((v) => [v.videoWidth, v.videoHeight, v.duration])
-    console.log('Video preview', status)
-    assert(status[0] > 0 && status[1] > 0)
-    assert(Math.abs(status[2] - (await page.evaluate(() => qa.replay.duration))) < 0.055)
-    assert.equal(await encoderRequests(), 1)
-    await checkDownload()
-    await tap('film-edit')
+    for (const kind of ['clip', 'vertical']) {
+      await tap('film-' + kind)
+      await page.waitForFunction(
+        (width) => {
+          if (!document.querySelector('.studio progress')) return true
+          qa.render(1 / 24)
+          if (qa.view.renderer.domElement.width !== width)
+            throw Error('Studio changed resolution during export')
+          return false
+        },
+        resolution,
+        { timeout: 360000 },
+      )
+      assert.equal(
+        await page
+          .locator('.studio [role="status"]')
+          .innerText()
+          .then((t) => t.includes('unavailable')),
+        false,
+      )
+      await page.waitForFunction(() => document.querySelector('.studio video')?.readyState >= 2)
+      assert((await contrast('.studio video')) > 60)
+      const status = await page
+        .locator('.studio video')
+        .evaluate((v) => [v.videoWidth, v.videoHeight, v.duration])
+      console.log('Video preview', kind, status)
+      if (kind === 'vertical') assert.equal(status[0] * 16, status[1] * 9)
+      assert(status[0] > 0 && status[1] > 0)
+      assert(Math.abs(status[2] - (await page.evaluate(() => qa.replay.duration))) < 0.055)
+      assert.equal(await encoderRequests(), 1)
+      await checkDownload()
+      await tap('film-edit')
+    }
   }
   await page.setViewportSize({ width: 320, height: 568 })
   await page.evaluate(() => qa.view.resize())

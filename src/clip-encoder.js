@@ -9,11 +9,16 @@ import {
   WebMOutputFormat,
 } from 'mediabunny'
 
-export async function createEncoder(canvas, frameRate) {
+export async function createEncoder(canvas, frameRate, vertical = false) {
   const scale = Math.min(1, 1440 / Math.max(canvas.width, canvas.height))
   const surface = document.createElement('canvas')
   surface.width = Math.max(2, Math.floor((canvas.width * scale) / 2) * 2)
   surface.height = Math.max(2, Math.floor((canvas.height * scale) / 2) * 2)
+  if (vertical) {
+    const factor = Math.min(45, Math.max(20, Math.floor(Math.min(canvas.height / 32, canvas.width / 18))))
+    surface.width = factor * 18
+    surface.height = factor * 32
+  }
   const context = surface.getContext('2d', { alpha: false })
   const { width, height } = surface
   const quality = QUALITY_HIGH
@@ -34,7 +39,22 @@ export async function createEncoder(canvas, frameRate) {
   await output.start()
   return {
     add(i) {
-      context.drawImage(canvas, 0, 0, width, height)
+      if (vertical) {
+        const scale = Math.min(canvas.width / width, canvas.height / height)
+        const w = width * scale,
+          h = height * scale
+        context.drawImage(
+          canvas,
+          (canvas.width - w) * 0.5,
+          (canvas.height - h) * 0.5,
+          w,
+          h,
+          0,
+          0,
+          width,
+          height,
+        )
+      } else context.drawImage(canvas, 0, 0, width, height)
       return source.add(i / frameRate, 1 / frameRate)
     },
     async finish() {

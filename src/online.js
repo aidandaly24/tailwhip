@@ -1,4 +1,7 @@
-import { pack } from './packet.js'
+import { partyGrid, games } from './party-rules.js'
+import { adoptParty, exportParty, remotePad } from './party.js'
+import { board } from './switches.js'
+import { pack, unpackExtra } from './packet.js'
 import { wrapKit } from './weekly.js'
 import { standings, roomOrder } from './scores.js'
 import { courses } from './courses.js'
@@ -145,7 +148,7 @@ export function onlineUI(room, phase, cars, extra = '', nickname = '', boardTab 
         p.name +
         (p.slot === room.slot ? ' (you)' : '') +
         ' · ' +
-        crew[p.character].name +
+        (room.game === 3 && p.director ? 'Director' : crew[p.character].name) +
         '<span>' +
         (score.find((s) => s.seat === p.seat)?.points || 0) +
         ' pts</span></div>',
@@ -154,6 +157,24 @@ export function onlineUI(room, phase, cars, extra = '', nickname = '', boardTab 
   return panel(
     'Race friends',
     linkUi(room) +
+      (!room.club
+        ? '<div class="rule-pick">' +
+          (host
+            ? '<button type="button" data-action="rule-prev" aria-label="Previous mode">‹</button>'
+            : '') +
+          '<span>' +
+          games[room.game || 0][0] +
+          '</span>' +
+          (host ? '<button type="button" data-action="rule-next" aria-label="Next mode">›</button>' : '') +
+          '</div><div class="rule-text">' +
+          games[room.game || 0][1] +
+          '</div>' +
+          (room.game === 3 && !host
+            ? '<button class="lobby-fill" data-action="director">' +
+              (room.director ? '✓ Director · Switch to racing' : 'Watch and vote instead') +
+              '</button>'
+            : '')
+        : '') +
       '<div class="slot-grid">' +
       list +
       '</div><h3>Vote for a track</h3><div class="votes">' +
@@ -174,13 +195,16 @@ export function onlineUI(room, phase, cars, extra = '', nickname = '', boardTab 
       btn('home', 'Leave room', 'left'),
     room.members.length +
       ' / 8 friends · ' +
-      (completed === 4 ? 'New championship' : 'Round ' + (completed + 1) + '/4'),
+      (room.game ? 'Party room' : completed === 4 ? 'New championship' : 'Round ' + (completed + 1) + '/4'),
   )
 }
 export class Online {
   constructor(join, color, events, character = 0, opts = {}) {
     this.room = join || uid()
     this.url = location.origin + location.pathname + '?room=' + this.room
+    this.game = opts.game || 0
+    this.alias = opts.alias
+    this.director = false
     this.club = opts.club
     this.member = opts.member
     if (this.club) this.url += '&club=' + this.club
@@ -228,6 +252,11 @@ export class Online {
   }
   now() {
     return Date.now() + this.offset
+  }
+  shareState() {
+    return this.party
+      ? { pad: this.partyPad, world: exportParty(this.party) }
+      : { state: this.packet(), bots: this.bots() }
   }
   packet() {
     const c = this.cars[0]
@@ -281,6 +310,12 @@ export class Online {
     }
   }
   receive(p) {
+    if (this.party) {
+      if (p.party?.world && !p.slot) adoptParty(this.party, p.party.world, p.seen)
+      if (p.party?.pad && (!p.party.at || this.now() - p.party.at < 1600))
+        remotePad(this.party, p.slot, p.party.pad, p.seen)
+      return
+    }
     if (!p.state) return
     const c = this.cars.find((k) => k.slot === p.slot)
     if (
@@ -301,7 +336,7 @@ export class Online {
           if (k.local && mask & (1 << k.slot)) {
             if (effect === crownHit)
               markLeader(k, Math.min(1.6, remaining - Math.max(0, this.now() - p.seen) / 1000), 1 << p.slot)
-            else strike(k, effect)
+            else strike(k, effect, c)
           }
         c.mask = mask
         c.effect = effect
@@ -323,6 +358,7 @@ export class Online {
     if (c.done) c.d = p.state[0]
   }
   move(dt) {
+    if (this.party?.primary) return
     const now = this.now()
     for (const c of this.cars) {
       if (c.local) continue
@@ -334,10 +370,12 @@ export class Online {
       const age = Math.max(0, (now - c.sample.seen) / 1000)
       c.offline = age > 6 && !done
       const target = d + (done ? 0 : v * Math.min(age, 0.36))
-      c.d = Math.abs(c.d - target) > 10 ? target : ease(c.d + v * dt, target, 11, dt)
+      c.d =
+        done || this.party?.ended || Math.abs(c.d - target) > 10 ? target : ease(c.d + v * dt, target, 11, dt)
       c.x = ease(c.x, x, 16, dt)
       c.yaw = ease(c.yaw, yaw, 16, dt)
       c.v = v
+      unpackExtra(c, c.sample.state, age, dt, this.cars, this.competitive)
       netFields.forEach((k, i) => {
         c[k] = c.sample.state[14 + i] || 0
       })
@@ -368,10 +406,13 @@ export class Online {
       c.boost = boost
       c.steer = steer
     }
+    for (const c of this.cars) if (!c.local) c.openTime = board(c, this.cars)
     resolveClashes(this.cars)
   }
   buildGrid(r) {
-    const grid = [...r.grid].sort((a, b) => (b.slot === this.slot) - (a.slot === this.slot))
+    const line = partyGrid(r.grid, this.game)
+    const mine = (k) => k.slot === this.slot || k.copilot?.slot === this.slot
+    const grid = [...line].sort((a, b) => Number(mine(b)) - Number(mine(a)))
     this.cars = grid.map(({ slot, color, character = 0, kit = [], bot = false, seat, name }, i) => {
       const p = driver(i, color, 0)
       Object.assign(p, {
@@ -390,7 +431,9 @@ export class Online {
         wrap: kit[7] || 0,
       })
       p.character = character
-      const gridIndex = r.grid.findIndex((g) => g.slot === slot)
+      p.alias = grid[i].alias || null
+      if (this.game) p.pilots = [grid[i], grid[i].copilot].filter(Boolean)
+      const gridIndex = (p.gridNo = line.findIndex((g) => g.slot === slot))
       const width = grid.length <= 3 ? grid.length : 2
       p.x = ((gridIndex % width) - (width - 1) * 0.5) * 2.97
       p.d = -5 - 3.65 * Math.floor(gridIndex / width)
@@ -424,8 +467,10 @@ export class Online {
           vote: this.vote,
           name: this.name,
           fill: this.fill,
-          bots: this.bots(),
-          state: this.packet(),
+          game: this.game,
+          alias: this.alias,
+          director: this.director,
+          ...this.shareState(),
         }),
       })
       if (!res.ok) throw Error('retry')
@@ -469,21 +514,31 @@ export class Online {
         this.listen()
         this.broadcast = setInterval(() => {
           if (this.epoch && this.live && this.socket.readyState === 1 && this.socket.bufferedAmount < 16384)
-            this.socket.send(JSON.stringify({ epoch: this.epoch, state: this.packet(), bots: this.bots() }))
+            this.socket.send(JSON.stringify({ epoch: this.epoch, ...this.shareState() }))
         }, 50)
       }
       const stamp = () =>
-        this.members.map((p) => [p.seat, p.vote, p.color].join()).join() + '-' + this.fill + '-' + this.course
+        this.members.map((p) => [p.seat, p.vote, p.color, p.director].join()).join() +
+        '-' +
+        this.fill +
+        '-' +
+        this.course +
+        '-' +
+        this.game
       const old = stamp()
       this.log = r.log || []
       this.course = r.course
       if (this.slot !== 0) this.fill = r.fill
+      if (this.slot !== 0 || r.epoch || this.club) this.game = r.game || 0
+      if (this.game !== 3) this.director = false
       this.members = r.members
       const refresh = this.retrying || old !== stamp()
       this.retrying = false
       this.fails = 0
       if (this.epoch !== r.epoch) {
         this.epoch = r.epoch
+        this.party = null
+        this.partyPad = null
         this.recent.clear()
         if (!r.epoch) {
           this.cars = []
@@ -516,12 +571,25 @@ export class Online {
       if (!this.stopped) {
         const fast =
           this.live &&
+          (!this.party || this.party.primary || Date.now() - (this.recent.get(0) || 0) < 1000) &&
           this.cars
             .slice(1)
             .filter((c) => !c.bot)
             .every((p) => Date.now() - (this.recent.get(p.slot) || 0) < 1000)
         const delay =
-          this.misses > 0 ? 250 : this.next ? 0 : this.retrying ? 1350 : !this.epoch ? 850 : fast ? 950 : 125
+          this.misses > 0
+            ? 250
+            : this.next
+              ? 0
+              : this.retrying
+                ? 1350
+                : !this.epoch
+                  ? 850
+                  : fast
+                    ? 950
+                    : this.party
+                      ? 78
+                      : 125
         this.timer = setTimeout(() => this.pump(), delay)
       }
     }

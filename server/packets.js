@@ -2,7 +2,7 @@ import { wrapKit } from '../src/weekly.js'
 import { trackOrder } from '../src/career.js'
 const slots = [0, 1, 2, 3, 4, 5, 6, 7]
 function clean(a) {
-  if (!Array.isArray(a) || ![7, 14, 30, 36, 48, 52].includes(a.length) || !a.every(Number.isFinite))
+  if (!Array.isArray(a) || ![7, 14, 30, 36, 48, 52, 68].includes(a.length) || !a.every(Number.isFinite))
     return null
   const [d, x, v, yaw, boost, done, steer] = a
   if (
@@ -44,7 +44,8 @@ function clean(a) {
     const max = [
       16, 1, 2, 12, 10, 3, 7, 10000, 18, 255, 12, 12, 5, 12, 12, 26, 12, 2.2, 1.61, 14, 2.2, 255,
       // Reserve, trailer, signature, impact, peer cancellation and aim.
-      26, 5, 10, 1.17, 0.48, 10000, 18, 255, 65535, 65535, 0.46, 255, 1000, 1000, 1000, 1000,
+      26, 5, 10, 1.17, 0.48, 10000, 18, 255, 65535, 65535, 0.46, 255, 1000, 1000, 1000, 1000, 420, 2, 1280, 8,
+      1160, 1900, 6000, 680000, 3600, 4200, 3650, 9000, 12, 4000, 15, 640,
     ]
     if (a.length >= 36 && ![a[29], a[30], a[35]].every(Number.isInteger)) return null
     if (

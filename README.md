@@ -8,11 +8,13 @@
   <a href="https://www.playtailwhip.com/test-drive">Test Drive</a>
 </p>
 
-**Tailwhip is a 3D kart racer for the browser.** Chain drifts through 12 circuits, from the snowbanks of Alpine GP to the collapsing roads of Volcano Run. Pick one of 10 drivers and race with a keyboard, touchscreen or gamepad. You can play as a guest. Each driver has a distinct voice, a way to celebrate a pass and a victory routine.
+**Tailwhip is a 3D kart racer for the browser.** Snap your tail to deflect a shot, follow a rival’s glowing drift line or set it on fire. Race across 12 circuits, from the snowbanks of Alpine GP to the collapsing roads of Volcano Run. Pick one of 10 drivers and race with a keyboard, touchscreen or gamepad. You can play as a guest. Each driver has a distinct voice, a way to celebrate a pass and a victory routine.
 
 ## Pick your race
 
-- **Quick Race** — Take on seven CPU drivers in a three-lap sprint.
+- **Story** — Chase a motorized trophy through five chapters. The whole cast takes turns behind the wheel. Earn a star for each optional objective.
+- **Party** — Tag a rival in Bounty Hunt, share the wheel in Relay Rush or let your friends vote on the next disaster in Chaos Director. [All eight modes](docs/how-to-play.md#party-races) work with CPU drivers and in private rooms.
+- **Quick Race** — Take on seven CPU drivers. Choose Rookie, Sport, Turbo, Pro or Elite. Turbo bridges the gap between Sport and Pro.
 - **Grand Prix** — Chase the podium across four races. Pass a rival late and they may guard the inside line next time.
 - **Time Trial** — Find the sector costing you time, then send a friend your ghost to beat.
 - **Quick Play** — Join a public grid as a guest, vote on a track and warm up while the grid fills. Watch an ongoing race to join the next round.
@@ -27,11 +29,17 @@
   <img src="docs/screenshots/garage.jpg" width="23%" alt="Ember trying on the Team suit in the Garage">
 </p>
 
+**Land a Tailwhip.** Hold a drift around a bend. When the gauge turns gold, flick hard in the opposite direction as you release Drift. Time it right to kick the kart sideways, nudge another driver and swat away a shot. Miss the window and you lose speed. Practice in [Driving School](https://www.playtailwhip.com/test-drive?school=1).
+
 **Try a gold exit.** Steer into a bend and hold **Space**, **Drift** on touch or **A** on a gamepad. Ease the steering back toward center. Release when the gauge turns gold, then link the next bend in the opposite direction.
 
 [Controls and racing tips](docs/how-to-play.md) · [Cups and unlocks](docs/how-to-play.md#tracks-and-cups) · [Replay Studio](docs/how-to-play.md#replay-studio)
 
 **Land your first trick.** Try Air Trick in [Driving School](https://www.playtailwhip.com/test-drive?school=1). Release Drift before the ramp, then tap it again as you leave the ramp. A tap up to 90 ms early still counts. Retry instantly or slow the lesson down.
+
+**Fuse two items.** Put Nitro and Oil in your pockets. Press **F**, tap **Fuse** or use **RB** to burn a trail across the road. Find all [eight recipes](docs/how-to-play.md#fusion) in Test Drive.
+
+**Send a rematch.** Open a highlight, hit Share and send the link. Your friend gets a six-second replay and a chance to beat your line on the same stretch of track. In Replay Studio, choose **9:16** for vertical video.
 
 **Bank a Style combo.** Link drift exits, tricks, slipstreams and parries less than 3.5 seconds apart to build a multiplier up to ×5. Drive clean until the timer runs out or cross the finish line to bank the points. A crash costs you the active combo. Style is separate from XP and Ranked points.
 

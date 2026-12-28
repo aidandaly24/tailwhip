@@ -1,3 +1,4 @@
+import { cleanMoment } from '../src/moment-data.js'
 import { sharedTables } from '../src/social-config.js'
 import { neon } from '@neondatabase/serverless'
 import { createHash, randomBytes } from 'node:crypto'
@@ -147,7 +148,7 @@ export default async function paddock(req, res) {
     return send(400)
   }
   const { op, id, member, run } = body || {}
-  const key = source + ':' + op
+  const key = source + ':' + (op === 'momentShare' ? 'share' : op)
   const bucket = budgets.get(key) || { t: 0 }
   if (Date.now() > bucket.t) {
     bucket.t = Date.now() + 60000
@@ -155,7 +156,7 @@ export default async function paddock(req, res) {
   }
   if (budgets.size > 6000) budgets.clear()
   budgets.set(key, bucket)
-  if (++bucket.n > (op === 'share' || op === 'create' ? 6 : 90)) return send(429)
+  if (++bucket.n > (op === 'share' || op === 'momentShare' || op === 'create' ? 6 : 90)) return send(429)
   try {
     if (op === 'create') {
       const title = name(body.name, 26)
@@ -165,9 +166,12 @@ export default async function paddock(req, res) {
       else clubs.set(hash(code), { name: title, races: new Map() })
       return send(200, { id: code })
     }
-    if (op === 'share' && goodGhost(run)) {
+    const moment = op === 'momentShare' ? cleanMoment(run) : null
+    if (moment || (op === 'share' && goodGhost(run))) {
       const { character, color, look, track, time, data } = run
-      const clip = { character, color, look, track, time, data, name: name(body.name) || 'Challenger' }
+      const clip = moment
+        ? { moment }
+        : { character, color, look, track, time, data, name: name(body.name) || 'Challenger' }
       const code = uid()
       if (db) {
         await db`INSERT INTO tailwhip_ghosts (id,run) VALUES (${hash(code)},${JSON.stringify(clip)}::jsonb)`
@@ -176,11 +180,12 @@ export default async function paddock(req, res) {
       return send(200, { id: code })
     }
     if (!validId(id)) return send(400)
-    if (op === 'ghost') {
+    if (op === 'ghost' || op === 'moment') {
       const run = db
         ? (await db`SELECT run FROM tailwhip_ghosts WHERE id=${hash(id)} AND expires_at>now()`)[0]?.run
         : ghosts.get(hash(id))
-      return run ? send(200, run) : send(404)
+      if (op === 'moment') return run?.moment ? send(200, run.moment) : send(404)
+      return run && !run.moment ? send(200, run) : send(404)
     }
     if (op === 'club' && validId(member)) {
       const group = await fetchClub(id, member)

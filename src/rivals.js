@@ -1,3 +1,4 @@
+import { difficulty } from './difficulty.js'
 import { L, courseId, shortcuts, ramps, pads } from './courses.js'
 import { canBlock, canSwap } from './items.js'
 
@@ -26,7 +27,8 @@ function choose(c, key) {
   x = Math.imul(x ^ (x >>> 15), 0x846ca68b)
   return ((x ^ (x >>> 16)) >>> 0) / 4294967296
 }
-function route(c, style, level, pos, line) {
+function route(c, style, tier, pos, line) {
+  const level = tier.skill
   const pad = pads.find((p) => ahead(p.d, c) < 40)
   if (pad && choose(c, 1 + Math.trunc(pad.d)) < 0.36 + 0.2 * level + 0.33 * style.block) line = pad.x
   const jump = ramps.find((r) => ahead(r.d, c) < (r.side ? 54 : 33))
@@ -42,7 +44,7 @@ function route(c, style, level, pos, line) {
     const sector = c.lap * shortcuts.length + i
     if (c.cutSector !== sector) {
       const risk = style.cut + (1 - style.cut) * style.block * (c.boost || c.shield ? 0.72 : 0.18)
-      c.takeCut = choose(c, i + 10) <= risk * [0.38, 0.93, 1.42][level]
+      c.takeCut = choose(c, i + 10) <= risk * tier.cut
       c.cutSector = sector
     }
     if (!c.takeCut) continue
@@ -53,7 +55,9 @@ function route(c, style, level, pos, line) {
   return line
 }
 
-export function tactics(c, cars, level, preview, corner) {
+export function tactics(c, cars, id, preview, corner) {
+  const tier = difficulty(id)
+  const level = tier.skill
   const style = profiles[c.character] || profiles[0]
   const pos = ((c.d % L) + L) % L
   const phase = (pos / L) * Math.PI * 2
@@ -154,11 +158,11 @@ export function tactics(c, cars, level, preview, corner) {
   const sector = Math.floor(pos / 130)
   const age = pos - sector * 130
   let mistake = 0
-  if (age > 48 && age < 94 && choose(c, sector + 50) < [0.43, 0.22, 0.07][level]) {
+  if (age > 48 && age < 94 && choose(c, sector + 50) < tier.error) {
     mistake = sin((Math.PI * (age - 48)) / 46)
     line -= mistake * (1.95 * apex + sin(phase * 7 - angle))
   }
-  line = route(c, style, level, pos, line)
+  line = route(c, style, tier, pos, line)
   const held = c.guard || c.trail
   const urgent = (c.incoming > 0 && c.incoming < 0.57) || (c.mark > 0 && c.mark < 0.61)
   const swap =
@@ -220,7 +224,7 @@ export function tactics(c, cars, level, preview, corner) {
     !held &&
     !defensive &&
     level > 0 &&
-    choose(c, 78 + c.attackSeq) < (level === 2 ? 0.47 : 0.17)
+    choose(c, 78 + c.attackSeq) < tier.dodge
   const evade =
     (crownDodge || (c.incoming > 0.235 && c.incoming < 0.375 && !defensive && !held)) &&
     !c.heldDrift &&

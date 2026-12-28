@@ -48,7 +48,7 @@ export function paceToggle(slow) {
   )
 }
 export function coachPanel(run, slow) {
-  return `<aside id="coach" class="${run.block ? 'defense' : ''}">
+  return `<aside id="coach" class="${run.block || run.mix ? 'defense' : ''}">
     <small>0${run.id + 1} / 0${lessons.length} &nbsp; ${run.task.name}${slow ? ' · 65%' : ''}</small>
     <strong></strong><span></span></aside>
     <button id="retry-lesson" aria-label="Retry" data-action="restart">${icon('retry')}</button>`
@@ -71,9 +71,18 @@ export function coach(run, c, steering, gamepad = false) {
   const turn = (stick ? 'Steer ' : 'Hold ') + direction + ' + ' + button
   const done = run.result
   const jumpKey = gamepad ? 'A' : button
-  let title, detail = ''
+  let title,
+    detail = ''
   if (done) title = done.title
-  else if (run.jump) {
+  else if (run.mix) {
+    title = gamepad ? 'RB · Fuse' : touch ? 'Tap Fuse' : 'F · Fuse'
+    detail = 'Use both items together. The same two items work in either order.'
+  } else if (run.whip) {
+    const turn = gamepad ? 'Right + A' : touch ? 'Right + Drift' : 'D + Space'
+    const release = gamepad ? 'Left · release A' : touch ? 'Left · release Drift' : 'A · release Space'
+    title = c.exitWindow ? release : c.drift ? 'Keep turning right' : turn
+    detail = !run.started ? 'On gold, flick hard left and release the drift.' : ''
+  } else if (run.jump) {
     title = jumpCue(run, c, jumpKey)
     if (!run.started) detail = 'Tap ' + jumpKey + ' again in the air to flip and boost on landing.'
   } else if (run.block) {

@@ -1,3 +1,6 @@
+import { board, runSwitch } from './switches.js'
+import { snap, trace, surf } from './lines.js'
+import { difficulty } from './difficulty.js'
 import { sectorStep, sectorLine } from './dynamics.js'
 import { tactics } from './rivals.js'
 import { gridLane } from './start.js'
@@ -167,7 +170,18 @@ export function driver(i, color = i, grid = i) {
     attackSeq: 0,
     incoming: 0,
     pull: 0,
+    whip: 0,
+    whipDir: 0,
+    counterAge: 0,
+    paint: 0,
+    surfCharge: 0,
     stats: {
+      switches: 0,
+      whips: 0,
+      taps: 0,
+      surfs: 0,
+      fusions: 0,
+      saves: 0,
       uses: 0,
       slides: 0,
       pads: 0,
@@ -211,6 +225,7 @@ export function cpu(c, leader, level = 1, cars = []) {
   const gap = clamp(((active ? progress / active : leader) - c.d) / 62, -1, 1)
   const preview = bend(c.d + c.v * 0.29, 16),
     corner = bend(c.d + c.v * 0.65, 24)
+  const tier = difficulty(level)
   const tacticsNow = tactics(c, cars, level, preview, corner)
   const { style, mistake, evade, use, rear, drift, swap } = tacticsNow
   let line = tacticsNow.line
@@ -225,14 +240,14 @@ export function cpu(c, leader, level = 1, cars = []) {
   const turnIn = Math.min(1, Math.abs(corner) * 48)
   const pace = (setup.speed - 3) * (1 - turnIn) + (setup.grip - 3) * turnIn
   const desired =
-    ([28.4, 34.65, 40.8][level] + pace * 0.14) *
-      (1 - Math.min(0.32, Math.abs(corner) * (5.23 - aggression * 0.36))) +
+    (tier.pace + pace * 0.14) * (1 - Math.min(0.32, Math.abs(corner) * (5.23 - aggression * 0.36))) +
     gap * 1.97 -
-    mistake * (4.5 - level)
+    mistake * (4.5 - tier.skill)
   // Spend a boost on a straight. The regular braking point takes over as
   // the bend tightens, even for a driver who likes braking late.
   const runout = c.boost
-    ? (0.51 + level * 2.3 + style.jump * 1.2 + style.block * 1.47) * Math.max(0, 1 - 25 * Math.abs(corner))
+    ? (0.51 + tier.skill * 2.3 + style.jump * 1.2 + style.block * 1.47) *
+      Math.max(0, 1 - 25 * Math.abs(corner))
     : 0
   line = sectorLine(c, line)
   const turn = clamp((line - c.x) * 0.237 - c.heading * 1.25 - c.slide * 0.019 + preview * c.v * 0.59, -1, 1)
@@ -246,6 +261,11 @@ export function cpu(c, leader, level = 1, cars = []) {
     rear,
     swap,
     drift: evade || drift,
+    snap:
+      difficulty(level).skill >= 1.5 &&
+      Math.abs(c.x) < 4 &&
+      (difficulty(level).skill > 2 || Math.abs(turn) < 0.43),
+    fuse: difficulty(level).skill >= 1 && use && !rear,
     trick:
       c.flight > 0.21 - 0.11 * style.jump && (style.jump > 0.7 || level > 0 || (c.lap + courseId) % 2 === 0),
   }
@@ -287,7 +307,8 @@ function aerial(c, keys, dt, notify) {
 }
 export const driftBands = [0.38, 0.89, 1.48]
 const smooth = (t) => t * t * (3 - 2 * t)
-function drifting(c, keys, dt, notify) {
+function drifting(c, keys, dt, notify, cars) {
+  if (keys.drift) c.counterAge = -c.driftDir * keys.steer >= 0.64 ? c.counterAge + dt : 0
   if (c.chain && (!c.chainTime || c.stun || c.comet || c.rail || c.wallLoad || c.hit || c.iced))
     c.chainTime = c.chain = 0
   const pressed = keys.drift && !c.heldDrift
@@ -414,15 +435,17 @@ function drifting(c, keys, dt, notify) {
           c.gestureTime = gestureDuration
         }
       }
+      const move = snap(c, keys, clean, cars)
       notify(
-        linked
-          ? `Switchback ×${c.chain}!`
-          : clean
-            ? 'Clean exit!'
-            : ['', 'Drift boost', 'Super drift', 'Perfect drift!'][c.tier],
+        move ||
+          (linked
+            ? `Switchback ×${c.chain}!`
+            : clean
+              ? 'Clean exit!'
+              : ['', 'Drift boost', 'Super drift', 'Perfect drift!'][c.tier]),
       )
     }
-    c.exitWindow = c.driftAge = c.drift = c.tier = c.driftDir = 0
+    c.counterAge = c.exitWindow = c.driftAge = c.drift = c.tier = c.driftDir = 0
   }
   return drifting
 }
@@ -451,7 +474,7 @@ function slipstream(c, cars, dt, notify) {
   }
 }
 function barrier(c, steer, dt, notify) {
-  const [lo, hi] = limits(c.d)
+  const [lo, hi] = limits(c.d, c.openTime)
   const side = c.x <= lo ? -1 : c.x >= hi ? 1 : 0
   const protectedCar = c.shield || c.giant
   if (c.rail) {
@@ -516,6 +539,7 @@ function barrier(c, steer, dt, notify) {
 function events(c, last, elapsed, notify, cars) {
   const distance = c.d - last
   if (distance <= 0) return
+  runSwitch(c, last, notify)
   sectorStep(c, last, elapsed, notify, strike)
   if (!c.trial && !c.roll && !c.reserve) {
     for (const g of gates) {
@@ -577,9 +601,18 @@ export function advance(c, keys, dt, elapsed, notify = silent, cars = [c]) {
     'driftExit',
     'exitPerfect',
     'exitWindow',
+    'switchTime',
+    'heliPull',
     'chainTime',
+    'whip',
+    'whiff',
+    'whipCool',
+    'paint',
+    'surfCool',
+    'surfFlash',
   ])
     if (c[k]) c[k] = Math.max(0, c[k] - dt)
+  c.openTime = board(c, cars)
   powerTick(c, keys, dt, cars, notify)
   aerial(c, keys, dt, notify)
   const steer = c.stun ? 0 : clamp(keys.steer || 0, -1, 1)
@@ -597,7 +630,9 @@ export function advance(c, keys, dt, elapsed, notify = silent, cars = [c]) {
       : 22 + 14 * fine
   c.steer = ease(c.steer, input, wheelRate, dt)
   const hopping = c.hopDir && c.hopTime
-  const sliding = drifting(c, keys, dt, notify)
+  const sliding = drifting(c, keys, dt, notify, cars)
+  trace(c, dt)
+  surf(c, cars, dt, notify, strike, scoreHit)
   slipstream(c, cars, dt, notify)
 
   // Heading is relative to the circuit tangent. Changing road curvature rotates
@@ -621,11 +656,11 @@ export function advance(c, keys, dt, elapsed, notify = silent, cars = [c]) {
           ? motor - 7 * (speed / topSpeed) ** 2
           : -5
   if (!c.boost) acc -= drag + (speed > topSpeed ? 17 : 0)
-  const [lo, hi] = limits(c.d)
+  const [lo, hi] = limits(c.d, c.openTime)
   if ((c.x < lo + 0.19 || c.x > hi - 0.19) && !c.shield) acc -= Math.min(9, speed * 0.55)
   c.v = clamp(speed + acc * dt, 0, c.boost ? 49 : Math.max(topSpeed, speed - dt * 9))
   const steeringRate =
-    (sliding ? 1.55 : 1.29) *
+    (c.stampede ? 0.84 : sliding ? 1.55 : 1.29) *
     (1 + (specSheet.grip - 3) * 0.036) *
     Math.min(1, c.v * 0.5) *
     (1 + 1.6 * Math.max(0, 1 - c.v / 20))
@@ -730,8 +765,8 @@ export function advance(c, keys, dt, elapsed, notify = silent, cars = [c]) {
     c.times.push(time - c.lastLap)
     c.lastLap = time
     c.lap = lap
-    if (lap === laps) c.done = time
-    else notify(lap === laps - 1 ? 'Final lap' : 'Lap ' + (lap + 1))
+    if (lap === (c.raceLaps || laps)) c.done = time
+    else notify(lap === (c.raceLaps || laps) - 1 ? 'Final lap' : 'Lap ' + (lap + 1))
   }
 }
 

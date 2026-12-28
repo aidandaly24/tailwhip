@@ -1,3 +1,7 @@
+import { rivalryIntro } from './grudge.js'
+import { nextSwitch } from './switches.js'
+import { recipes, fusion } from './fusion.js'
+import { difficulty, rivals, recordTabs } from './difficulty.js'
 import { masteryCard, standing } from './mastery.js'
 import { modes } from './steering.js'
 import { styleFor, comboSeconds } from './style.js'
@@ -161,6 +165,10 @@ export function menu(s, p, preview, saved, fresh = [], sync = 'Sign in') {
     <nav class="grid-choices">
       <button data-action="races" class="start-solo">${pennant}<strong>Solo race</strong></button>
       <button data-action="${p.testDrive ? 'friends' : 'pit'}" class="start-pack">${helmets}<strong>${p.testDrive ? 'Race friends' : 'Multiplayer'}</strong></button>
+      <div class="start-features">
+        <button data-action="story" style="${coursePhoto(0)}"><span>Story</span><small>${p.tour === 5 ? 'All chapters' : p.tour ? 'Chapter ' + (p.tour + 1) : 'Chapter 1'}</small>${face([1, 4, 6, 2, 7][p.tour || 0] ?? 1)}</button>
+        <button data-action="party" style="${coursePhoto(1)}"><span>Party</span><small>8 modes</small>${face(4)}</button>
+      </div>
     </nav>
     <nav class="dock"><button data-action="races-cup">${champion}Grand Prix</button>
       <button data-action="garage">${icon('wrench')}Garage</button>
@@ -259,6 +267,32 @@ export function steeringChoices(s) {
     '</p></div>'
   )
 }
+function recipeList(interactive) {
+  return recipes
+    .map(([a, b, name, hint], i) => {
+      const tag = interactive ? 'button' : 'div'
+      return (
+        '<' +
+        tag +
+        (interactive ? ' data-action="practice-fuse-' + i + '"' : '') +
+        '>' +
+        icon(a) +
+        icon(b) +
+        '<span><b>' +
+        name +
+        '</b> · ' +
+        items[a][0] +
+        ' + ' +
+        items[b][0] +
+        '<small>' +
+        hint +
+        '</small></span></' +
+        tag +
+        '>'
+      )
+    })
+    .join('')
+}
 export function itemPractice(canDodge, id = 0) {
   const grid = reel
     .map(
@@ -277,6 +311,9 @@ export function itemPractice(canDodge, id = 0) {
     '<div class="item-practice">' +
       grid +
       '</div>' +
+      '<details class="mixlist"><summary>Try a fusion · 8 recipes</summary>' +
+      recipeList(true) +
+      '</details>' +
       '<button class="special-power" data-action="practice-' +
       signatures[id] +
       '">' +
@@ -329,7 +366,9 @@ export function controls(s) {
     btn('school', 'Driving school', 'flag', true) +
       steeringChoices(s) +
       bindings.map(([name, key]) => '<div class="row">' + name + '<kbd>' + key + '</kbd></div>').join('') +
-      '<p>Double boxes fill both slots. Tap the smaller item or press X to swap. Raise a shield or hold a defensive item in the final 0.32 seconds before impact to earn a Perfect Block boost.</p><p>Gamepad · RT accelerates, LT brakes, A drifts or tricks in the air, B fires, X aims back, Y looks behind and LB swaps items.</p><p>Carry a drift through a bend and release when the bar turns gold for a clean exit. Link another clean exit in the opposite direction within 2.65 seconds for a longer boost.</p><p>Style · Link drift boosts, tricks, slipstreams and perfect blocks within 3.5 seconds for up to ×5. Drive clean until the bar empties to bank your points. A crash breaks your combo. Style only scores this race.</p><p>Time your revs for a boost off the line.</p><p>Aim Seeker, Zap, Frost or Ricochet behind you. Oil and mines drop behind automatically. Hold Tail guard to block and release to fire.</p><p>Crownshot hunts the leader. Use a shield or tap Drift just as the gold bar runs out to hop over the hit.</p><p>Look for yellow AIR signs beside the track. Tap drift while steering to hop sideways over traps. Hold Drift to slide. Steer into the turn to tighten your line or steer out to widen it. Release on blue, orange or violet for a boost. Tap drift again in the air to trick. Follow close behind a kart for a slipstream. Follow the green arrows to take a shortcut.</p><details><summary>All ' +
+      '<p><b>Tailwhip</b> · Hold a drift through a bend. When the bar turns gold, flick hard the other way as you release Drift. A perfect snap gives you speed, swats incoming shots and nudges karts on the outside. Mistime the flick and you lose speed. Follow another racer’s glowing line for a boost. Avoid fire!</p><details class="mixlist"><summary>Fuse two powers · 8 recipes</summary><p>Tap Fuse or press F or RB to spend both items. Practice any pair in Test Drive.</p>' +
+      recipeList(false) +
+      '</details><p>Double cores fill both slots. Tap the smaller item or press X to swap. Raise a shield or hold a defensive item in the final 0.32 seconds before impact to earn a Perfect Block boost.</p><p>Gamepad · RT accelerates, LT brakes, A drifts or tricks in the air, B fires, X aims back, Y looks behind and LB swaps items.</p><p>Carry a drift through a bend and release when the bar turns gold for a clean exit. Link another clean exit in the opposite direction within 2.65 seconds for a longer boost.</p><p>Style · Link drift boosts, tricks, slipstreams and perfect blocks within 3.5 seconds for up to ×5. Drive clean until the bar empties to bank your points. A crash breaks your combo. Style only scores this race.</p><p>Time your revs for a boost off the line.</p><p>Aim Seeker, Zap, Frost or Ricochet behind you. Oil and mines drop behind automatically. Hold Tail guard to block and release to fire.</p><p>Crownshot hunts the leader. Use a shield or tap Drift just as the gold bar runs out to hop over the hit.</p><p>Look for yellow AIR signs beside the track. Tap drift while steering to hop sideways over traps. Hold Drift to slide. Steer into the turn to tighten your line or steer out to widen it. Release on blue, orange or violet for a boost. Tap drift again in the air to trick. Follow close behind a kart for a slipstream. Follow the green arrows to take a shortcut. Hit a cyan switch with your kart, Tailwhip or a projectile for five seconds of control. Open Alpine’s pass, raise the Neon drawbridge, divert lava, stall the press, or surf the manta’s wake. Use Grapple near the helicopter on Coconut Coast. Burst through the noodle shop window at speed on Lantern Pass.</p><details><summary>All ' +
       reel.length +
       ' power-ups</summary>' +
       reel
@@ -394,7 +433,12 @@ export function prefs(s, testDrive = false) {
       (touch ? row('sensitivity', 'Drag & stick', ['Soft', 'Std', 'Quick'], [0.8, 1, 1.25]) : '') +
       row('driftAssist', 'Drift assist', ['Off', 'On'], [false, true]) +
       row('haptics', 'Vibration', ['Off', 'On'], [false, true]) +
-      row('level', 'Rivals', ['Easy', 'Sport', 'Pro']) +
+      row(
+        'level',
+        'Rivals',
+        rivals.map((r) => r.name),
+        rivals.map((r) => r.id),
+      ) +
       row('quality', 'Graphics', ['Auto', 'Fast', 'High'], ['auto', 'fast', 'high']) +
       row('cam', 'Camera', ['Chase', 'Close']) +
       (s.quality === 'fast' || (s.quality === 'auto' && touch)
@@ -402,6 +446,7 @@ export function prefs(s, testDrive = false) {
         : row('blur', 'Motion blur', ['Off', 'On'], [false, true])) +
       row('sound', 'All sound', ['Off', 'On'], [false, true]) +
       row('music', 'Music', ['Off', 'On'], [false, true]) +
+      row('banter', 'Driver banter', ['Off', 'On'], [false, true]) +
       row('voices', 'Driver voices', ['Off', 'On'], [false, true]) +
       '<p>' +
       {
@@ -423,6 +468,7 @@ export function prefs(s, testDrive = false) {
 }
 function rivalIntro(duel) {
   if (!duel) return ''
+  if (duel.human) return rivalryIntro(duel, face)
   if (!duel.previous)
     return '<div class="versus intro-versus"><small>Grand Prix</small><strong>Find your rival</strong></div>'
   const id = duel.opponent.character
@@ -465,7 +511,7 @@ export function racing(trial, online, s, duel = null) {
     '</button><canvas id="map" width="460" height="480"></canvas><div class="speed"><b id="speed"></b> <span class="unit">KM/H</span><div class="bar" id="bar"><i></i></div></div><div class="nitro" id="nitro">' +
     '<i id="item-icon"></i><div><strong id="item-name"></strong><small id="item-hint"></small></div><kbd>SHIFT / E</kbd></div><div class="challenge" id="challenge"></div><div id="reel" hidden></div><div id="crown-alert" hidden>' +
     icon('crown') +
-    '<span id="crown-name"></span><i></i></div><button id="pocket" type="button" data-key="KeyX" hidden></button><div id="target" hidden></div><div id="msg" class="message"></div><div class="tip" id="tip">W / ↑ &nbsp; Accelerate &nbsp; · &nbsp; A D / ← → &nbsp; Steer &nbsp; · &nbsp; Space &nbsp; Drift</div>' +
+    '<span id="crown-name"></span><i></i></div><button id="fuse" type="button" data-key="KeyF" hidden></button><button id="pocket" type="button" data-key="KeyX" hidden></button><div id="target" hidden></div><div id="say" hidden></div><div id="msg" class="message"></div><div class="tip" id="tip">W / ↑ &nbsp; Accelerate &nbsp; · &nbsp; A D / ← → &nbsp; Steer &nbsp; · &nbsp; Space &nbsp; Drift</div>' +
     (duel ? '<div id="rival-marker" hidden></div>' : '') +
     (trial
       ? ''
@@ -628,7 +674,7 @@ export function update(
   const c = cars[0],
     place = ranking.indexOf(c) + 1
   document.querySelector('.hud').classList.toggle('cinematic', count > 3)
-  const large = !lesson && (count > 0 || sim < 0.68)
+  const large = !lesson && (count > 0 || (!c.lineChallenge && sim < 0.68))
   const hud = document.querySelector('.hud')
   hud.classList.toggle('on-grid', count > 0)
   const launch = $('launch')
@@ -641,11 +687,17 @@ export function update(
     writeText($('rev-prompt'), launchCue(c, count))
     $('tach').firstChild.style.transform = 'scaleX(' + (0.07 + 0.93 * c.rev).toFixed(3) + ')'
   }
-  const guide = !large && !lesson && !c.mark ? approach(c, sim) : null
+  const routeClear = !large && !lesson && !c.mark
+  const sector = routeClear ? approach(c, sim) : null
+  const trigger = routeClear ? nextSwitch(c) : null
+  // Give a hazard priority over an optional switch until a lane is safe.
+  const guide = c.openTime && trigger ? trigger : sector || trigger
   let message = !large && until > sim && toast !== guide?.label ? toast : ''
   if (!large) {
     if (c.blocked) message = c.rail > 0 ? 'Steer left' : 'Steer right'
+    else if (c.parry && c.stats.saves && toast?.match(/save|Captured|Return fire/)) message = toast
     else if (c.parry) message = 'Perfect block!'
+    else if (c.whip) message = c.chain > 1 ? 'Tailwhip ×' + c.chain + '!' : 'Tailwhip!'
     else if (c.incoming > Math.max(c.shield, c.guard, c.giant, c.immune)) {
       const defend = !c.stun && !c.heldUse && canBlock(c.item)
       message =
@@ -684,7 +736,7 @@ export function update(
   writeText($('msg'), message)
   const tier = $('driftHud')
   tier.classList.toggle('sweet', c.exitWindow > 0)
-  tier.hidden = large || !(c.drift || c.draft > 0.08 || c.guard || c.iced || c.chainTime > 0)
+  tier.hidden = large || !(c.surfCharge || c.drift || c.draft > 0.08 || c.guard || c.iced || c.chainTime > 0)
   if (!tier.hidden)
     writeText(
       $('driftName'),
@@ -698,11 +750,15 @@ export function update(
             : 'Frozen'
           : c.drift
             ? c.exitWindow > 0
-              ? 'Release now!'
+              ? c.driftDir > 0
+                ? '← Flick + release'
+                : 'Flick + release →'
               : ['Drift', 'Release · Boost', 'Release · Super', 'Release · Perfect'][c.tier]
             : c.chainTime > 0
               ? (c.chain > 1 ? '×' + c.chain + ' · ' : '') + (c.linkDir > 0 ? '‹ Link left' : 'Link right ›')
-              : 'Slipstream ' + Math.round(c.draft * 100) + '%',
+              : c.surfCharge
+                ? 'Line boost ' + Math.floor(100 * c.surfCharge) + '%'
+                : 'Slipstream ' + Math.round(c.draft * 100) + '%',
     )
   if (!tier.hidden) {
     const meter = $('driftBands')
@@ -738,11 +794,12 @@ export function update(
   const keyRank = place + c.lap * 10
   if (position._key !== keyRank) {
     position._key = keyRank
-    position.innerHTML =
-      (c.trial && !c.competitive ? 'TT' : place + ' <small>/ ' + cars.length + '</small>') +
-      '<span>LAP ' +
-      Math.min(c.lap + 1, 3) +
-      ' / 3</span>'
+    position.innerHTML = c.lineChallenge
+      ? 'VS<span>LINE</span>'
+      : (c.trial && !c.competitive ? 'TT' : place + ' <small>/ ' + cars.length + '</small>') +
+        (c.partyId === 7
+          ? '<span>SPRINT</span>'
+          : '<span>LAP ' + Math.min(c.lap + 1, c.raceLaps || 3) + ' / ' + (c.raceLaps || 3) + '</span>')
   }
   writeText($('speed'), Math.round(c.v * 3.6))
   $('bar').classList.toggle('boost', c.boost > 0)
@@ -781,6 +838,11 @@ export function update(
     )
   }
   pocket.hidden = large || !held
+  const mix = fusion(c)
+  const fuse = $('fuse')
+  fuse.hidden = large || !mix
+  if (!fuse.hidden)
+    writeText(fuse, (gamepad ? 'RB · Fuse' : touch ? 'Fuse' : 'F · Fuse') + ' · ' + recipes[mix - 1][2])
   const rolling = !!c.roll && !c.item && !c.guardItem
   const active = c.guardItem || c.item
   const key = rolling ? reel[Math.floor((duration - c.roll) * 12) % reel.length] : active || 'mystery'
@@ -827,7 +889,7 @@ export function update(
         .join('')
     }
     slot.dataset.state = next
-    const [name, color, help] = items[key] || ['Item', '#e6f2fc', 'Collect a ? token']
+    const [name, color, help] = items[key] || ['Item', '#e6f2fc', 'Collect a gold tail']
     for (const el of [slot, fire]) {
       el.classList.toggle('charged', !!active)
       el.classList.toggle('rolling', !!rolling)
@@ -875,12 +937,14 @@ export function update(
             's' +
             (gap == null ? '' : '  /  ' + signedGap(gap))
           : safeName(pace.label) + '  ·  ' + signedGap(gap) + 's'
-        : newRival
-          ? 'Rival · Beat ' + crew[duel.opponent.character].name + '  +25 XP'
-          : (current === job.target ? '✓ ' : '') +
-            job.title +
-            '  ·  ' +
-            (current === job.target ? '+50 XP' : current + '/' + job.target),
+        : duel?.human
+          ? duel.label()
+          : newRival
+            ? 'Rival · Beat ' + crew[duel.opponent.character].name + '  +25 XP'
+            : (current === job.target ? '✓ ' : '') +
+              job.title +
+              '  ·  ' +
+              (current === job.target ? '+50 XP' : current + '/' + job.target),
   )
   const trackMap = $('map')
   if (trackMap._t == null || Math.abs(sim - trackMap._t) >= 0.05) {
@@ -917,7 +981,7 @@ export function rivalMarker(duel, view, player) {
   const point = gap < 40 && !racer.done && !player.mark && view.projectRacer(racer)
   marker.hidden = !point
   if (!point) return
-  const name = crew[racer.character].name
+  const name = duel.human ? safeName(racer.name) : crew[racer.character].name
   writeText(marker, name)
   marker.style.transform = 'translate3d(' + point.x + 'px,' + point.y + 'px,0) translate(-50%,-100%)'
 }
@@ -925,7 +989,7 @@ export function rivalMarker(duel, view, player) {
 function tabs(group, choices, selected) {
   return (
     '<div class="tabs">' +
-    Object.entries(choices)
+    (Array.isArray(choices) ? choices : Object.entries(choices))
       .map(
         ([k, title]) =>
           '<button data-action="' +
@@ -973,7 +1037,7 @@ export function races(s, p, type, selected, active, page = 0) {
     .map((id) => {
       const k = courses[id],
         open = trackOpen(p, id)
-      const best = p.records[id][trial ? 3 : s.level]
+      const best = p.records[id][trial ? 3 : difficulty(s.level).column]
       return `<button class="route" ${cups[page].tracks.includes(id) ? '' : 'hidden'} data-action="track-${id}" style="${coursePhoto(id)}" aria-pressed="${s.track === id}" ${open ? '' : 'disabled'}>
     ${!open ? '<i class="padlock">' + icon('lock') + '</i>' : !p.testDrive && id !== 0 && !p.records[id].some(Boolean) ? '<em class="new-route">New</em>' : ''}
     <b>${k.name}</b><small>${open ? (best ? clock(best) + ' · ' : '') + (k.length / 1000).toFixed(2) + ' km' : trackGoal(id)}</small></button>`
@@ -1004,8 +1068,23 @@ export function races(s, p, type, selected, active, page = 0) {
           ? '<p>Three laps. Ghosts last until you reload.</p>'
           : '<p>Three laps. No rivals or pickups. Beat your best time to save a new ghost on this device.</p>'
         : '<div class="difficulty"><span>Rivals</span>' +
-          tabs('set-level', { 0: 'Easy', 1: 'Sport', 2: 'Pro' }, String(s.level)) +
-          '</div>') +
+          tabs(
+            'set-level',
+            rivals.map((r) => [String(r.id), r.name]),
+            String(s.level),
+          ) +
+          '</div>' +
+          (p.races >= 3
+            ? '<div class="pace-note">' +
+              (s.level === 3
+                ? 'Turbo · Recommended for returning racers'
+                : s.level === 2
+                  ? 'Pro · Tight lines and fast counters'
+                  : s.level === 4
+                    ? 'Elite · Maximum pace and precision'
+                    : 'Ready for a challenge? Try Turbo.') +
+              '</div>'
+            : '')) +
       (cup && active
         ? btn('continue', 'Resume ' + cups[active.id].name + ' · ' + (active.round + 1) + '/4', 'play', true)
         : '') +
@@ -1023,6 +1102,11 @@ export function races(s, p, type, selected, active, page = 0) {
             'flag',
             !cup || !active,
           )) +
+      '<nav class="solo-extra"><button data-action="story">' +
+      icon('play') +
+      ' Story mode</button><button data-action="party">' +
+      icon('flag') +
+      ' Party races</button></nav>' +
       '<div class="solo-links"><button class="textbtn" data-action="school">Driving school</button><button class="textbtn" data-action="home">Back to menu</button></div>',
     p.testDrive
       ? 'All unlocked · Saves off'
@@ -1088,9 +1172,9 @@ export function stats(s, p, tab, history, status, active) {
           : '<h3>' +
             k.name +
             '</h3><div class="records">' +
-            ['Easy', 'Sport', 'Pro', 'Trial']
+            recordTabs
               .map(
-                (name, i) =>
+                ({ name, column: i }) =>
                   '<span>' +
                   name +
                   '<b>' +
@@ -1429,6 +1513,7 @@ export function screening(clip, list) {
     <div class="film-title"><small>REPLAY &nbsp; ${index + 1}/${list.length} &nbsp; · &nbsp; ${clock(clip.stamp)}</small>
       <b>${clip.title}</b></div>
     <div class="film-actions">
+      <button data-action="film-link" aria-label="Share replay challenge" title="Share this racing line">${icon('share')}</button>
       <button data-action="film-studio" aria-label="Open replay studio" title="Frame a photo or save the clip">${icon('camera')}</button>
       <button data-action="film-stop">Skip ›</button>
     </div>

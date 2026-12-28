@@ -1,5 +1,7 @@
 import assert from 'node:assert/strict'
 import { randomBytes } from 'node:crypto'
+import { finishReel } from '../src/replay.js'
+import { freezeMoment, cinematic } from '../src/moments.js'
 import { recording } from '../src/ghost.js'
 import { driver } from '../src/sim.js'
 const id = () => randomBytes(16).toString('hex')
@@ -84,3 +86,21 @@ assert.equal(recording(0, c, null, rival).frame(3.55).d, 106.5)
 run.data[22][0] = 1e9
 await post({ op: 'share', run }, 'paddock', 400)
 console.log('Ghost link, interpolation and validation passed.')
+
+const film = finishReel([c])
+c.done = 0
+c.v = 28
+for (let i = 0; i <= 80; i++) {
+  c.d = (28 * i) / 20
+  if (i === 80) c.done = 4
+  film.record(i / 20)
+}
+const movie = freezeMoment(film.clip(), 0, 'Blue')
+const moment = (await post({ op: 'momentShare', run: movie })).id
+const clip = await post({ op: 'moment', id: moment })
+assert.equal(cinematic(clip).m.name, 'Blue')
+await post({ op: 'moment', id: code }, 'paddock', 404)
+await post({ op: 'ghost', id: moment }, 'paddock', 404)
+movie.frames[4][0][2] = 1e9
+await post({ op: 'momentShare', run: movie }, 'paddock', 400)
+console.log('Replay link, type separation and bounded data passed.')

@@ -75,7 +75,7 @@ function round(series) {
 const original = Math.random
 try {
   for (const driver of crew.filter((k) => k.secret)) {
-    for (let level = 0; level < 3; level++) {
+    for (let level = 0; level < 5; level++) {
       for (const [id, cup] of cups.entries()) {
         let seed = driver.id * 100 + level * 10 + id
         Math.random = () => (seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0) / 4294967296
@@ -89,7 +89,7 @@ try {
           stats.reloads++
         }
         assert.equal(series.round, cup.tracks.length)
-        console.log(driver.name, cup.name, ['Easy', 'Sport', 'Pro'][level], 'passed')
+        console.log(driver.name, cup.name, ['Rookie', 'Sport', 'Pro', 'Turbo', 'Elite'][level], 'passed')
       }
     }
   }

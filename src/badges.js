@@ -217,8 +217,12 @@ const art = {
     gleam(49, 23, 0.8) +
     gleam(22, 33, 0.52),
   mystery:
-    path('M6 20Q7 5 30 5 54 5 54 22 54 32 39 37L37 43H23V34Q24 29 35 25 42 17 31 17 23 17 23 23Z', cream, 3) +
-    o(30, 53, 7, '#ffce35', 3),
+    o(32, 32, 28, '#182947', 3) +
+    o(32, 32, 25, '#ffc346') +
+    o(32, 32, 21, '#183056') +
+    path('M12 51Q20 46 18 37C16 16 39 22 48 10Q57 44 31 46Q20 45 12 51Z', '#ff8312', 2) +
+    path('M25 24Q41 22 48 10Q51 19 48 30L40 26L38 31L33 25L30 28Z', cream) +
+    gleam(53, 16, 0.64),
 }
 export const decals = Object.fromEntries(
   Object.entries(art).map(([id, shape]) => [

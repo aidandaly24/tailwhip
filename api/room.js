@@ -1,3 +1,5 @@
+import { partyEnvelope } from '../server/party.js'
+import { partyId, pairGrid } from '../src/party-rules.js'
 import { clean, cleanBots, pick, kit, vote } from '../server/packets.js'
 import { wrapKit } from '../src/weekly.js'
 import { validId, openClub, closeClub, clubRound } from './paddock.js'
@@ -38,6 +40,9 @@ async function commit(room, prior, me, control) {
     prev?.token === me.token &&
     !me.left &&
     prev.vote === me.vote &&
+    prev.director === me.director &&
+    !me.party &&
+    !prev.party &&
     prev.kit?.[7] === me.kit?.[7] &&
     prev.epoch === me.epoch &&
     now() - prev.seen < 9000 &&
@@ -101,6 +106,9 @@ function present(v, withCar = true) {
     kit: v.kit,
     vote: v.vote,
     name: v.name,
+    ...(v.director ? { director: true } : {}),
+    ...(v.alias ? { alias: v.alias } : {}),
+    ...(withCar && v.party ? { party: v.party } : {}),
     seen: v.seen,
     state: withCar ? v.state : null,
   }
@@ -156,6 +164,10 @@ async function handle(msg) {
       if (records.some((p) => active(p) && p !== me && p.member === me.member))
         return fail('You already have a seat in this club race.')
     }
+    // Opaque aliases identify a rematch without exposing seat credentials.
+    // Club identifiers are scoped so records never join two clubs together.
+    if (valid(msg.alias))
+      me.alias = digest('rival:' + (host.club || 'private') + ':' + msg.alias).slice(0, 24)
     me.character = pick(msg.character, 9)
     me.vote = pick(msg.vote)
     me.seat = String(now()) + '-' + me.slot
@@ -166,6 +178,17 @@ async function handle(msg) {
         .trim()
         .slice(0, 14) || (me.slot ? 'Player ' + (me.slot + 1) : 'Host')
   }
+  if (
+    !control.epoch &&
+    !host.club &&
+    !me.slot &&
+    msg.game !== undefined &&
+    partyId(msg.game) !== (control.game || 0)
+  ) {
+    control.game = partyId(msg.game)
+    control.rev = Math.max(control.rev + 1, now())
+  }
+  if (!control.epoch) me.director = !!(control.game === 3 && me.slot && msg.director)
   if (!control.epoch && Number.isInteger(msg.vote)) me.vote = pick(msg.vote)
   if (me.slot === 0 && !control.epoch && typeof msg.fill === 'boolean' && msg.fill !== control.fill) {
     control.fill = msg.fill
@@ -200,19 +223,20 @@ async function handle(msg) {
       if (Array.isArray(msg.bots)) me.bots = cleanBots(msg.bots).filter((b) => b.slot > 0)
     }
     if (host.club) await clubRound(host.club, control, records, true)
-    finalize(control, records)
+    if (!control.game) finalize(control, records)
     control.epoch = 0
     control.grid = []
     control.rev = Math.max(now(), control.rev + 1)
   }
   if (!me.slot && (op === 'start' || rematch) && !control.epoch) {
-    const grid = records.filter((p) => p === me || active(p)).map((p) => present(p, false))
+    let grid = records.filter((p) => p === me || active(p)).map((p) => present(p, false))
     if (!rematch && Array.isArray(msg.expected) && msg.expected.some((s) => !grid.some((p) => p.slot === s)))
       return { stale: true }
     if (grid.length < 2) return fail('Wait for another driver.')
+    if (control.game !== 3) for (const k of grid) delete k.director
     if (control.log.length >= 4) control.log = []
     control.course = rematch ? control.course : vote(grid)
-    if (control.fill) {
+    if (control.fill || (control.game === 3 && grid.filter((p) => !p.director).length < 2)) {
       for (const slot of slots) {
         if (grid.some((k) => k.slot === slot)) continue
         const id = slots.find((i) => !grid.some((k) => k.character === i)) ?? slot
@@ -227,6 +251,7 @@ async function handle(msg) {
         })
       }
     }
+    grid = pairGrid(grid, control.game, slots)
     const used = new Set()
     for (const seat of grid) {
       if (used.has(seat.color)) seat.color = slots.find((c) => !used.has(c))
@@ -238,12 +263,18 @@ async function handle(msg) {
   }
   me.seen = now()
   me.left = op === 'leave'
-  if (control.epoch && msg.epoch === control.epoch) {
+  if (control.game && control.epoch && msg.epoch === control.epoch) {
+    const input = partyEnvelope(msg, me.slot)
+    me.party = { ...input, at: now() }
+    me.state = null
+    me.bots = []
+  } else if (control.epoch && msg.epoch === control.epoch) {
     const next = clean(msg.state)
     if (next && (!me.state || me.epoch !== control.epoch || !me.state[5])) me.state = next
     if (!me.slot) if (Array.isArray(msg.bots)) me.bots = cleanBots(msg.bots).filter((b) => b.slot > 0)
   } else if (me.epoch !== control.epoch || !control.epoch) {
     me.state = null
+    me.party = null
     me.bots = []
   }
   me.epoch = control.epoch
@@ -272,6 +303,7 @@ async function handle(msg) {
     bots: control.epoch && records[0]?.epoch === control.epoch ? records[0]?.bots || [] : [],
     course: control.epoch ? control.course : vote(members),
     fill: control.fill,
+    game: control.game || 0,
     log: control.log,
   }
 }
@@ -351,7 +383,17 @@ wss.on('connection', (socket, req) => {
         socket.send('{"ready":true}')
         return
       }
-      if (now() - last < 33 || !clean(m.state) || !Number.isFinite(m.epoch)) return
+      if (now() - last < 33 || !Number.isFinite(m.epoch)) return
+      if (m.pad || m.world) {
+        const { pad, world } = partyEnvelope(m, user.slot)
+        if (!pad && !world) return
+        last = now()
+        const update = JSON.stringify({ slot: user.slot, epoch: m.epoch, party: { pad, world }, seen: last })
+        for (const peer of group)
+          if (peer !== socket && peer.readyState === 1 && peer.bufferedAmount < 16384) peer.send(update)
+        return
+      }
+      if (!clean(m.state)) return
       last = now()
       const update = JSON.stringify({
         slot: user.slot,

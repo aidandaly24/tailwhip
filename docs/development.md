@@ -22,11 +22,14 @@ Guest play works without an account. With no database configured the local serve
 | --- | --- |
 | Startup, menus and input | [main.js](../src/main.js), [ui.js](../src/ui.js), [steering.js](../src/steering.js), [feedback.js](../src/feedback.js) |
 | Weekly rally and kart wraps | [weekly.js](../src/weekly.js), [weekly-client.js](../src/weekly-client.js), [weekly-ui.js](../src/weekly-ui.js), [regalia.js](../src/regalia.js), [API](../api/weekly.js) |
+| Story and driver reactions | [story.js](../src/story.js), [trophy.js](../src/trophy.js), [banter.js](../src/banter.js), [grudge.js](../src/grudge.js) |
+| Party play | [party.js](../src/party.js), [shared rules](../src/party-rules.js), [packet validation](../server/party.js) |
+| Moves and switches | [lines.js](../src/lines.js), [fusion.js](../src/fusion.js), [switches.js](../src/switches.js), [flair.js](../src/flair.js) |
 | Physics, drivers and items | [sim.js](../src/sim.js), [dynamics.js](../src/dynamics.js), [rivals.js](../src/rivals.js), [items.js](../src/items.js) |
 | Suits and podium poses | [suit.js](../src/suit.js), [patches.js](../src/patches.js), [animation.js](../src/animation.js), [expressions.js](../src/expressions.js) |
 | Tracks, models and rendering | [courses.js](../src/courses.js), [track.js](../src/track.js), [characters.js](../src/characters.js), [pipeline.js](../src/pipeline.js) |
 | Progress, training and rivalries | [career.js](../src/career.js), [mastery.js](../src/mastery.js), [school.js](../src/school.js), [duel.js](../src/duel.js) |
-| Ghosts, highlights and exports | [ghost.js](../src/ghost.js), [replay.js](../src/replay.js), [studio.js](../src/studio.js), [clip-encoder.js](../src/clip-encoder.js) |
+| Ghosts, highlights and exports | [ghost.js](../src/ghost.js), [moments.js](../src/moments.js), [replay data](../src/moment-data.js), [replay.js](../src/replay.js), [studio.js](../src/studio.js), [clip-encoder.js](../src/clip-encoder.js) |
 | Browser networking | [online.js](../src/online.js), [social.js](../src/social.js), [sync.js](../src/sync.js) |
 | Public lobbies, ranked and Daily Cup | [Hub](../src/arena-ui.js), [client](../src/arena-client.js), [rules](../src/league.js), [API](../api/arena.js), [matchmaking and verification](../server/arena.js), [storage](../server/arena-store.js) |
 | Rooms, clubs and accounts | [room.js](../api/room.js), [paddock.js](../api/paddock.js), [save.js](../api/save.js) |
@@ -98,6 +101,14 @@ For account checks, run `node qa/cloud.cjs` after building. It starts a disposab
 - Capture matching karts on two builds with `node qa/karts.cjs before` and `node qa/karts.cjs after`. Keep both sets of frames in `qa/`. Run `node qa/karts.cjs --compare before after` to refresh the [bodywork reference](qa/karts.jpg).
 - For lighting, run `node qa/capture.cjs beforeGP 1440 900 menu,race,turn 1`, then `node qa/capture.cjs newGP 1440 900 menu,race,turn 3` and `node qa/compare.mjs`. Open the generated HTML to compare renders at matching positions.
 - Run `node qa/motion.cjs` for a staged trick and podium. Frames and stereo PCM go to `/tmp/tailwhip-frames`. After changing the head meshes, run `node qa/portraits.cjs` to refresh all 40 portraits, update the portrait version and rebuild.
+
+### Compatibility and multiplayer
+
+- Difficulty IDs and record columns are stable save keys. Use [difficulty.js](../src/difficulty.js) for the menu order. Pro remains ID 2, and Trial remains column 3. Four-column records expand on the first Turbo or Elite time.
+- Only classic private rooms award friend progress. Rivalry history is local and keyed by an opaque alias. A payback bonus requires two recorded times, and the payout runs once even if a delayed finish arrives over both transports.
+- The party captain simulates all karts. Guest packets carry their own compressed controls, edge counters and vote. The captain sends a bounded snapshot to guests via WebSocket with HTTP fallback. Party modes have no ranked submissions. A dropped host ends the room.
+- Moment links reuse the existing expiring ghost table. The API separates the types and validates the version, driver count, dimensions and numeric ranges. Links contain a chosen display name and 61 poses for at most four karts. Treat shared lines as unverified challenges. They cannot write career, championship, ghost or leaderboard records.
+- Use `node qa/social.mjs` against a local server to exercise both link types and club records. The browser tests in `qa/school.cjs` and `qa/studio.cjs` cover mobile countersteering, item fusion and both video aspect ratios.
 
 ## Rendering
 

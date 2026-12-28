@@ -99,6 +99,17 @@ export function raceEffects(ctx, output, shot, fade) {
       sweep(294, 102, 0.12, 0.129)
     }
     if (c.reaction !== last.reaction && c.reaction === dodge) sweep(300, 2950, 0.26, 0.32, -0.57, true)
+    if (c.whip && !last.whip) {
+      sweep(185, 2600, 0.16, 0.28, -c.whipDir * 0.55, true)
+      sample('impact', 1.9, 0.22, 0.1, 1.35)
+    }
+    if (c.whiff && !last.whiff) sweep(470, 98, 0.21, 0.18, 0.2, true)
+    if (c.fusionTime && !last.mix) sweep(560, 3200, 0.27, 0.19, -0.42, true)
+    if (c.surfFlash && !last.surf) sweep(230, 1140, 0.29, 0.23, 0.35, true)
+    last.whip = c.whip
+    last.whiff = c.whiff
+    last.mix = c.fusionTime
+    last.surf = c.surfFlash
     if (c.parry > last.parry) sweep(780, 3140, 0.16, 0.14)
     else if (c.reaction === deflect && last.reaction !== deflect) sweep(1940, 820, 0.16, 0.085)
     if (c.reaction === crush) {

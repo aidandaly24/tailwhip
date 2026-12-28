@@ -498,16 +498,16 @@ export function branchWidth(d, side) {
     }
   return jumpWidth(s, side)
 }
-export function limits(d) {
-  if (courseId === 0 && d > cutStart && d < cutEnd) return [-6.14, 6.14]
+export function limits(d, open = false) {
+  if (!open && courseId === 0 && d > cutStart && d < cutEnd) return [-6.14, 6.14]
   return [-6.14 - branchWidth(d, -1), 6.14 + branchWidth(d, 1)]
 }
-export function rampHeight(d, x) {
+export function rampHeight(d, x, open = false) {
   const dist = mod(d, L)
-  if (courseId === 1 && d >= L && Math.abs(x - bridgeX) <= bridgeWidth / 2) {
+  if (courseId === 1 && (d >= L || open) && Math.abs(x - bridgeX) <= bridgeWidth / 2) {
     const relative = dist - sites[1].d
     if (relative >= -bridgeLength - 1e-6 && relative <= 1e-6)
-      return lipHeight(lapOf(d, L)) * Math.max(0, Math.min(1, 1 + relative / bridgeLength))
+      return lipHeight(open ? 2 : lapOf(d, L)) * Math.max(0, Math.min(1, 1 + relative / bridgeLength))
   }
   for (let r of ramps)
     if (dist >= r.d - 6 && dist <= r.d && Math.abs(x - r.x) < r.w * 0.5) return (dist - r.d + 6) * 0.1

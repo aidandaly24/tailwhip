@@ -1,6 +1,6 @@
 {
   "name": "tailwhip",
-  "description": "A 3D kart racer for the browser. Race across 12 circuits in Grand Prix, public lobbies, ranked multiplayer, daily time trials and private rooms for up to eight friends. Built with Three.js and WebGL 2.",
+  "description": "A browser kart racer with Tailwhip drift attacks, item fusion, five story chapters, eight party modes, ranked racing and shareable replay challenges. Built with Three.js and WebGL 2.",
   "homepage": "https://www.playtailwhip.com",
   "repository": {
     "type": "git",

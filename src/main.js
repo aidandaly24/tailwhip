@@ -1,3 +1,33 @@
+import {
+  freezeMoment,
+  cinematic,
+  watchUI,
+  lineResult,
+  recentCrash,
+  rememberCrash,
+  recapPanel,
+  recapText,
+  weeklyRecap,
+  shareCard,
+} from './moments.js'
+import { restoreBook, rivalSeries, rivalryPage, rivalryRecap } from './grudge.js'
+import { party, sendPad, partyKeys, takeVault, saveVault, partyTick } from './party.js'
+import { partyMenu, partyControls, partyHud, partyPodium, nextMap } from './party-ui.js'
+import { games } from './party-rules.js'
+import {
+  pursuitGoal,
+  trophyRun,
+  episodes,
+  stage as storyStage,
+  storyMenu,
+  dialogue,
+  storyShot,
+  finishChapter,
+  storyGrid,
+} from './story.js'
+import { banter, showBanter } from './banter.js'
+import { recipes } from './fusion.js'
+import { difficulty, validLevel } from './difficulty.js'
 import { Arena, postArena } from './arena-client.js'
 import * as pit from './arena-ui.js'
 import { signals } from './league.js'
@@ -22,6 +52,7 @@ import { cloudSync } from './sync.js'
 import { courses, courseId, selectCourse, L, ramps } from './courses.js'
 import { recording } from './ghost.js'
 import {
+  resolveRevenge,
   canWear,
   cupOpen,
   trackOpen,
@@ -57,6 +88,7 @@ let cloud,
   report = null,
   queuedRear = false,
   queuedSwap = false,
+  queuedFuse = false,
   queuedRelease = false,
   steering = null,
   aiming = null
@@ -75,6 +107,15 @@ function read(key) {
     return null
   }
 }
+let movie = null,
+  lineRun = false,
+  lineMargin = 0,
+  waitingMoment = false
+let chapter = null,
+  scene = null
+let contest = null,
+  gameChoice = 1,
+  hostingGame = 0
 let film = null,
   duel = null,
   lesson = null,
@@ -91,7 +132,12 @@ function resetFilm() {
   replay = null
   watchCam = 0
   film = trial || bench ? null : finishReel(cars)
-  duel = series && !online ? cupDuel(series, cars) : null
+  duel =
+    series && !online
+      ? cupDuel(series, cars)
+      : online && !online.publicRace && !contest
+        ? rivalSeries(book, cars, online.epoch, courseId)
+        : null
 }
 function showReplay(clip) {
   leaveStudio()
@@ -116,6 +162,21 @@ function seekReplay(fraction) {
   ui.playbackControls(replay)
 }
 function controlReplay(action) {
+  if (action === 'link') {
+    replay.paused = true
+    ui.playbackControls(replay)
+    const info = duel?.human && duel.result
+    const gap = info?.gap || Math.max(0, Math.round((replay.gap || 0) * 1000))
+    const run = freezeMoment(
+      film.clip(replay.category),
+      courseId,
+      racerName(),
+      gap,
+      info?.revenge && replay.category === 'finish',
+    )
+    if (run) createLink(run, replay)
+    return
+  }
   if (action === 'stop') return showReplay(null)
   if (studio) return studio.action(action)
   if (action === 'studio') {
@@ -172,6 +233,46 @@ const clubList = () =>
 const cloudLinks =
   !(test && query.has('portable')) && (sharedTables || ['localhost', '127.0.0.1'].includes(location.hostname))
 const member = () => (testDrive ? null : linkId(cloud?.clubMember) || memberId())
+const racerName = () => settings.nickname || crew[cars[0].character].name
+function createLink(run, source) {
+  shareCard(run, async () => {
+    if (source.url) return source.url
+    if (!cloudLinks) return location.origin + '/#moment=' + btoa(JSON.stringify(run))
+    const { id } = await postRace({ op: 'momentShare', run })
+    if (!linkId(id)) throw Error()
+    return (source.url = location.origin + '/?moment=' + id)
+  })
+}
+async function watchMoment(run) {
+  const version = ++socialVersion
+  mode = 'watchMoment'
+  waitingMoment = true
+  movie = null
+  lineRun = false
+  clear()
+  renderUI()
+  const id = linkId(query.get('moment'))
+  let url
+  try {
+    if (!run) {
+      if (id) {
+        run = await postRace({ op: 'moment', id })
+        url = location.origin + '/?moment=' + id
+      } else if (location.hash.length < 180000 && location.hash.startsWith('#moment='))
+        run = JSON.parse(atob(location.hash.slice(8)))
+    }
+    if (version !== socialVersion || mode !== 'watchMoment') return
+    movie = cinematic(run)
+    if (movie) {
+      pickTrack(movie.m.track)
+      movie.url = url
+    }
+  } catch {
+    if (version !== socialVersion || mode !== 'watchMoment') return
+  }
+  waitingMoment = false
+  renderUI()
+}
 function openChase() {
   socialVersion++
   club = null
@@ -258,6 +359,19 @@ async function shareTimeTrial() {
 }
 const key = 'apexCareerV1'
 const existing = read(key)
+const book = restoreBook(existing?.rivals)
+function rivalID() {
+  if (testDrive) return undefined
+  try {
+    const old = linkId(localStorage.getItem('tw.duel'))
+    if (old) return old
+    const next = crypto.randomUUID().replaceAll('-', '')
+    localStorage.setItem('tw.duel', next)
+    return next
+  } catch {
+    return undefined
+  }
+}
 
 let career = profile(existing?.career)
 if (testDrive) career.testDrive = true
@@ -329,8 +443,10 @@ let settings = {
   sound: true,
   music: true,
   voices: true,
+  banter: true,
   ...(existing?.settings ?? read('apexPrefs') ?? {}),
 }
+if (!validLevel(settings.level)) settings.level = 1
 if (!Object.hasOwn(mobile.modes, settings.steering)) settings.steering = 'buttons'
 if (!unlocked(career, crew[settings.character])) settings.character = 0
 settings.looks = driverLooks(career, settings.looks)
@@ -361,7 +477,10 @@ addEventListener('storage', (e) => {
 function save() {
   if (testDrive) return
   try {
-    localStorage.setItem(key, JSON.stringify({ career, settings, bests, active, history, fresh }))
+    localStorage.setItem(
+      key,
+      JSON.stringify({ career, settings, bests, active, history, fresh, rivals: book }),
+    )
     saved = true
   } catch {
     saved = false
@@ -416,6 +535,13 @@ function choose(id) {
 }
 function archive() {
   if (!online || online.publicRace || !cars.length) return
+  duel?.commit?.()
+  if (duel?.human && reward?.match?.pending && duel.result) {
+    syncCareer()
+    resolveRevenge(career, reward, duel.settle())
+    fresh = [...new Set([...fresh, ...reward.unlocks.map((k) => k.id)])]
+  }
+  ranking = [...cars].sort(roomOrder)
   const entries = ranking
     .filter((c) => !c.bot && c.done)
     .map((c) => ({
@@ -423,6 +549,7 @@ function archive() {
       character: c.character,
       time: c.done,
       you: !c.i,
+      alias: c.alias || undefined,
       points: prizes[ranking.indexOf(c)],
     }))
   const epoch = online.epoch
@@ -442,9 +569,36 @@ function archive() {
     ...history.filter((r) => r.epoch !== epoch),
   ].slice(0, 48)
 }
+function showScene(index, ending = false, summary = null) {
+  clear()
+  enable()
+  chapter = index
+  pickTrack(episodes[index].track)
+  scene = storyStage(index, ending, summary)
+  mode = 'scene'
+  renderUI()
+}
+function sceneControl(action) {
+  if (!scene) return
+  if (action === 'pause') {
+    scene.paused = !scene.paused
+    renderUI()
+    return
+  }
+  if (action === 'skip' || scene.line + 1 === scene.lines.length) {
+    const { ending, index } = scene
+    scene = null
+    if (!ending) return start('story', index)
+    return change('story')
+  }
+  scene.age = 0
+  scene.line++
+  renderUI()
+}
 function finish() {
   if (reward || bench) return
   const player = cars[0]
+  if (!testDrive && !online?.publicRace && film) rememberCrash(film, courseId, racerName())
   syncCareer()
   const before = career
   const match = duel?.settle(ranking)
@@ -452,14 +606,21 @@ function finish() {
   const result = settle(career, player, ranking.indexOf(player) + 1, !!online, raceJob, {
     cup: series?.id,
     rivalWin: match?.won,
+    revenge: match?.revenge,
     medal,
   })
   career = result.next
   fresh = [...new Set([...fresh, ...result.unlocks.map((k) => k.id)])]
   reward = { ...result, match, medal, revealIndex: 0, style: styleFor(player) }
   if (!testDrive) reward.rally = recordRally(career, player.stats)
+  if (chapter !== null) {
+    const result = finishChapter(chapter, player, cars[1], career)
+    save()
+    showScene(chapter, true, { ...result, gain: reward.gain, place: ranking.indexOf(player) + 1 })
+    return
+  }
   if (!online) {
-    const col = trial ? 3 : (series?.level ?? settings.level)
+    const col = trial ? 3 : difficulty(series?.level ?? settings.level).column
     const record = career.records[courseId]
     reward.pb = !record[col] || player.done < record[col]
     if (reward.pb) record[col] = player.done
@@ -468,7 +629,7 @@ function finish() {
     if (series && !cupOpen(career, series.id)) career.cupPass = series.id
     reward.access = raceUnlocks(before, career, active)
     if (reward.access.cup >= 0) selectedCup = reward.access.cup
-    if (courseId === 0 && !trial) bests[col] = record[col]
+    if (courseId === 0 && col < 3) bests[col] = record[col]
     reward.best = record[col]
     if (series) active = series.round < 4 ? series : null
     if (tape) {
@@ -676,6 +837,7 @@ function openRoom(join, request) {
         }
       },
       lobby() {
+        contest = null
         reward = film = null
         focusIndex = 0
         mode = 'lobby'
@@ -693,6 +855,7 @@ function openRoom(join, request) {
         raceJob = challenge(career)
         lastScore = ''
         cars = players
+        contest = online.game ? party(online.game, cars, online) : null
         if (!online.watching) startStyle(cars[0])
         resetFilm()
         mode = online.watching ? 'spectate' : 'race'
@@ -712,6 +875,8 @@ function openRoom(join, request) {
     {
       ...settings,
       account: cloud?.account,
+      game: request || join || club ? 0 : hostingGame,
+      alias: request ? undefined : rivalID(),
       nickname: request ? settings.league?.name || crew[settings.character].name : settings.nickname,
       club: club?.device ? undefined : club?.id,
       member: club && !club.device ? member() : undefined,
@@ -725,6 +890,7 @@ function openRoom(join, request) {
 function leave() {
   online?.close()
   online = null
+  contest = null
   exitPrompt = false
   if (invite() || query.has('club') || query.has('ghost'))
     window.history.replaceState(null, '', location.pathname)
@@ -750,6 +916,7 @@ function onlineStep(dt) {
     hud()
     return
   }
+  if (contest?.ended) return endParty()
   const behind = -count - sim
   if (behind > 0.45 && !online.competitive) sim += behind - 0.2
   if (online.watching) {
@@ -767,6 +934,11 @@ function onlineStep(dt) {
   }
   online.move(dt)
   ranking = [...cars].sort(roomOrder)
+  if (contest) {
+    if (contest.ended) return endParty()
+    if (!exitPrompt) hud()
+    return
+  }
   if (cars[0].done && mode === 'race' && (!online.competitive || online.verified)) {
     finish()
     return
@@ -775,7 +947,15 @@ function onlineStep(dt) {
     if (cars[focusIndex]?.done || cars[focusIndex]?.offline) spectate(1)
     return
   }
-  if (mode === 'results') return
+  if (mode === 'results') {
+    // A delayed finish can arrive via the fast channel between HTTP updates.
+    if (duel?.human && reward?.match?.pending && duel.opponent.done && !duel.opponent.offline) {
+      archive()
+      save()
+      if (!replay) renderUI()
+    }
+    return
+  }
   const status = el('net')
   if (status)
     status.textContent =
@@ -798,9 +978,13 @@ function start(kind = 'quick', resume = null) {
     return
   enable()
   preview = reward = null
+  contest = null
+  chapter = kind === 'story' ? resume : null
+  scene = null
   const practice = kind === 'lesson'
   lesson = null
-  trial = kind === 'trial' || practice
+  lineRun = kind === 'line' && !!movie
+  trial = kind === 'trial' || practice || lineRun
   series = kind === 'cup' ? (resume ?? newCup(selectedCup, settings.character, settings.level)) : null
   if (series) {
     active = series
@@ -808,23 +992,31 @@ function start(kind = 'quick', resume = null) {
   }
   if (!trial) ghostRun = null
   pickTrack(
-    practice
-      ? (lessons[resume].track ?? 0)
-      : bench
-        ? 0
-        : trial && ghostRun
-          ? ghostRun.track
-          : series
-            ? cups[series.id].tracks[series.round]
-            : settings.track,
+    lineRun
+      ? movie.m.track
+      : chapter !== null
+        ? episodes[chapter].track
+        : practice
+          ? (lessons[resume].track ?? 0)
+          : bench
+            ? 0
+            : trial && ghostRun
+              ? ghostRun.track
+              : series
+                ? cups[series.id].tracks[series.round]
+                : settings.track,
   )
   raceJob = challenge(career, trial)
   focusIndex = podium = 0
   const char = series?.character ?? settings.character
-  const grid = series?.grid ?? soloGrid(char)
+  const grid = chapter !== null ? storyGrid(chapter) : (series?.grid ?? soloGrid(char))
   cars = Array.from({ length: trial ? 1 : 8 }, (_, i) => {
     const c = driver(i, (settings.color + i) % 10, trial ? 0 : i === 0 ? 5 : i === 5 ? 0 : i)
     c.character = grid[i]
+    if (chapter !== null) {
+      c.color = c.character
+      c.rival = grid[i === 0 ? 1 : 0]
+    }
     c.look = i ? 0 : settings.looks[c.character]
     c.wrap = i ? 0 : settings.wrap
     c.gear = i ? 1 : gear(c.character)
@@ -843,15 +1035,17 @@ function start(kind = 'quick', resume = null) {
     if (trial) c.x = 0
     return c
   })
+  contest = kind === 'party' ? party(gameChoice, cars) : null
   resetFilm()
   if (!practice && !bench) startStyle(cars[0])
   if (practice) {
     automation = false
     lesson = lessonRun(resume, cars[0])
   }
-  tape = trial && !lesson ? recording(courseId, cars[0], career, ghostRun) : null
+  if (lineRun) movie.start(cars[0])
+  tape = trial && !lesson && !lineRun ? recording(courseId, cars[0], career, ghostRun) : null
   mode = 'race'
-  count = lesson ? 0 : 5.1
+  count = lesson ? 0 : lineRun ? 3 : 5.1
   sim = 0
   time = 0
   toast = ''
@@ -859,6 +1053,13 @@ function start(kind = 'quick', resume = null) {
   ranking = [...cars].sort(order)
   clear()
   acc = 0
+  renderUI()
+}
+function endParty() {
+  if (!contest || mode === 'partyResult') return
+  mode = 'partyResult'
+  count = 0
+  clear()
   renderUI()
 }
 function revPressed() {
@@ -874,14 +1075,14 @@ function lapTick(dt) {
   const player = cars[0]
   if (count > 0) {
     count -= dt
-    revGrid(player, count, revPressed(), dt)
+    if (!lineRun) revGrid(player, count, revPressed(), dt)
     return
   }
   // On a busy frame an up/down pair can arrive between two simulation
   // ticks. Give the old drift its release before starting the next one.
   const releaseDrift = queuedRelease && player.heldDrift
   const controls = {
-    gas: !!lesson || gamepad?.gas || ui.touch || inputs.has('ArrowUp') || inputs.has('KeyW'),
+    gas: !!lesson || lineRun || gamepad?.gas || ui.touch || inputs.has('ArrowUp') || inputs.has('KeyW'),
     brake: gamepad?.brake || inputs.has('ArrowDown') || inputs.has('KeyS'),
     steer:
       (steering
@@ -894,6 +1095,9 @@ function lapTick(dt) {
     drift: !releaseDrift && (gamepad?.drift || inputs.has('Space') || queuedTrick),
     trick: !releaseDrift && tricks.sample(player, queuedTrick),
     touch: ui.touch,
+    bank: inputs.has('KeyB') || gamepad?.party,
+    duo: inputs.has('KeyV') || gamepad?.party,
+    fuse: !aiming && (gamepad?.fuse || queuedFuse || inputs.has('KeyF')),
     swap: !aiming && (gamepad?.swap || queuedSwap || inputs.has('KeyX')),
     rear: gamepad?.rear || queuedRear || inputs.has('KeyQ'),
     use:
@@ -904,16 +1108,24 @@ function lapTick(dt) {
       inputs.has('ShiftRight') ||
       inputs.has('KeyE'),
   }
-  queuedRear = queuedItem = queuedSwap = queuedRelease = false
+  queuedRear = queuedItem = queuedFuse = queuedSwap = queuedRelease = false
   if (!releaseDrift) queuedTrick = false
   if (lesson && !lesson.begin(controls)) return
+  if (lineRun) dt = Math.min(dt, Math.max(0, movie.m.length / 1000 - sim))
   sim += dt
-  time = sim
+  time = sim + (lineRun ? movie.m.start / 1000 : 0)
+  const keys = contest ? sendPad(contest, controls) : controls
+  if (contest && !contest.primary) {
+    film?.record(sim)
+    return
+  }
   for (const c of cars) {
     if (c.local === false || c.done) continue
     const competitive = online?.competitive && !online.warming
-    const raw =
-      c.i || (automation && (!competitive || ['localhost', '127.0.0.1'].includes(location.hostname)))
+    if (contest) takeVault(c)
+    const raw = contest
+      ? partyKeys(contest, c, keys, settings.level, automation)
+      : c.i || (automation && (!competitive || ['localhost', '127.0.0.1'].includes(location.hostname)))
         ? cpu(c, player.d, series?.level ?? settings.level, cars)
         : controls
     const input = competitive ? online.input(raw) : raw
@@ -921,7 +1133,7 @@ function lapTick(dt) {
       c,
       input,
       dt,
-      sim,
+      time,
       c.i
         ? undefined
         : (msg) => {
@@ -930,6 +1142,7 @@ function lapTick(dt) {
           },
       competitive ? [c] : cars,
     )
+    if (contest) saveVault(c, dt)
   }
   if (online?.warming) {
     if (player.done) {
@@ -950,7 +1163,17 @@ function lapTick(dt) {
     }
     return
   }
+  if (lineRun) {
+    if (sim + 0.000001 >= movie.m.length / 1000) {
+      lineMargin = player.d - movie.ghost(sim).d
+      mode = 'lineResult'
+      clear()
+      renderUI()
+    }
+    return
+  }
   if (trial) tape.record(sim)
+  if (contest) partyTick(contest, sim)
   if (!online?.competitive)
     for (let i = 0; i < cars.length; i++)
       for (let j = i + 1; j < cars.length; j++) {
@@ -963,8 +1186,13 @@ function lapTick(dt) {
     if (Math.floor(sim * 10) !== Math.floor((sim - dt) * 10)) {
       updatePlaces(cars, sim)
       duel?.observe(sim)
+      if (settings.banter !== false) banter(cars, sim)
     }
     film.record(sim)
+  }
+  if (contest) {
+    if (contest.ended && !online) endParty()
+    return
   }
   if (!online && player.done) {
     ranking = [...cars].sort(order)
@@ -995,7 +1223,7 @@ const pointers = new Map()
 function clear() {
   inputs.clear()
   tricks.clear()
-  queuedRear = queuedItem = queuedTrick = queuedSwap = queuedRelease = false
+  queuedRear = queuedItem = queuedTrick = queuedFuse = queuedSwap = queuedRelease = false
   for (const b of pointers.values()) b.classList.remove('held', 'backwards')
   pointers.clear()
   steering?.pad.classList.remove('active')
@@ -1019,6 +1247,83 @@ function change(action) {
     showReplay(film?.clip(key === 'play' ? undefined : key))
     return
   }
+  if (kind === 'moment' && !online) {
+    if (key === 'crash' && mode === 'stats') return void watchMoment(recentCrash()?.run)
+    if (!movie) return
+    if (key === 'race') return start('line')
+    if (key === 'link') {
+      movie.paused = true
+      createLink(movie.m, movie)
+      return
+    }
+    if (key === 'again') {
+      movie.reset()
+      lineRun = false
+      mode = 'watchMoment'
+      renderUI()
+    }
+    return
+  }
+  if (kind === 'recap' && mode === 'stats') {
+    const row = weeklyRecap(history)
+    if (row) shareCard(null, null, recapText(row))
+    return
+  }
+  if (kind === 'party' && !online) {
+    contest = scene = chapter = lesson = series = tape = film = reward = null
+    trial = false
+    mode = 'party'
+    checkSelection()
+    cars = []
+    focusIndex = 0
+    clear()
+    pickTrack(0)
+    return renderUI()
+  }
+  if (kind === 'pickparty' && mode === 'party' && games[+key] && +key > 0) {
+    gameChoice = +key
+    return renderUI()
+  }
+  if (kind === 'partymap' && mode === 'party') {
+    nextMap(settings, career, key === 'prev' ? -1 : 1)
+    return renderUI()
+  }
+  if (kind === 'partyrun' && !online) return start('party')
+  if (kind === 'partyhost' && mode === 'party') {
+    hostingGame = gameChoice
+    return change('friends-party')
+  }
+  if (kind === 'rule' && online && !online.epoch && !online.club && !online.slot && !online.publicRace) {
+    online.game = mod((online.game || 0) + (key === 'prev' ? -1 : 1), games.length)
+    online.pump()
+    return renderUI()
+  }
+  if (kind === 'director' && online?.game === 3 && !online.epoch && online.slot) {
+    online.director = !online.director
+    online.pump()
+    return renderUI()
+  }
+  if (kind === 'ballot' && contest?.id === 3 && +key >= 1 && +key <= 3) {
+    contest.ballot = +key
+    return
+  }
+  if (kind === 'spend' && contest && ['bank', 'duo'].includes(key)) {
+    contest[key] = true
+    return
+  }
+  if (kind === 'scene' && mode === 'scene') return sceneControl(key)
+  if (kind === 'story' && !online) {
+    chapter = scene = lesson = tape = film = series = reward = null
+    trial = false
+    cars = []
+    mode = 'story'
+    pickTrack(0)
+    clear()
+    renderUI()
+    return
+  }
+  if (kind === 'chapter' && mode === 'story' && episodes[+key] && +key <= (career.tour || 0))
+    return showScene(+key)
   if (kind === 'school' && !online) {
     clear()
     lesson = tape = reward = duel = film = series = null
@@ -1087,6 +1392,8 @@ function change(action) {
     else if (key === 'back') renderUI()
     else {
       const player = cars[0]
+      const pair = key === 'fuse' && recipes[Number(val)]
+      if (pair) key = pair[0]
       const counter = key === 'block' && count <= 0
       if (counter || (key === 'dodge' && count <= 0)) {
         player.crownCooldown = player.mark = 0
@@ -1102,6 +1409,11 @@ function change(action) {
         player.guardItem = null
         player.roll = player.wait = 0
         player.heldUse = player.heldSwap = false
+        if (pair) {
+          player.reserve = pair[1]
+          player.reserveLoot = deck.indexOf(pair[1]) + 1
+          player.heldFuse = false
+        }
         player.item = counter ? 'nitro' : key
         player.loot = deck.indexOf(player.item) + 1
         if (counter) {
@@ -1228,6 +1540,7 @@ function change(action) {
     return renderUI()
   }
   if (kind === 'friends') {
+    if (key !== 'party') hostingGame = 0
     club = null
     racingName = settings.nickname
     mode = 'host'
@@ -1304,6 +1617,9 @@ function change(action) {
     return
   }
   if (kind === 'restart') {
+    if (lineRun) return start('line')
+    if (contest) return start('party')
+    if (chapter !== null) return start('story', chapter)
     if (lesson) return start('lesson', lesson.id)
     start(series ? 'cup' : trial ? 'trial' : 'quick', series)
     return
@@ -1431,6 +1747,12 @@ function change(action) {
     return
   }
   if (kind === 'home') {
+    if (movie || waitingMoment || query.has('moment') || location.hash.startsWith('#moment='))
+      window.history.replaceState(null, '', location.pathname)
+    lineRun = waitingMoment = false
+    movie = null
+    scene = chapter = contest = null
+    hostingGame = 0
     leave()
     if (club || ghostRun || location.hash.startsWith('#chase='))
       window.history.replaceState(null, '', location.pathname)
@@ -1516,6 +1838,7 @@ layer.addEventListener('pointerdown', (e) => {
       inputs.add(key)
       if (key === 'KeyE') queuedItem = true
       if (key === 'KeyX') queuedSwap = true
+      if (key === 'KeyF') queuedFuse = true
     }
     if (key === 'Space') queuedTrick = true
     b.setPointerCapture(e.pointerId)
@@ -1611,6 +1934,7 @@ document.addEventListener('visibilitychange', () => {
   if (document.hidden) clear()
 })
 addEventListener('keydown', (e) => {
+  if (document.querySelector('dialog.moment-share[open]')) return
   if (studio) return studio.keydown(e)
   if (replay) {
     if (e.target.tagName === 'BUTTON' && ['Enter', 'Space'].includes(e.code)) return
@@ -1634,6 +1958,13 @@ addEventListener('keydown', (e) => {
     return
   }
   if (layer.inert) return
+  if (mode === 'scene' && ['Escape', 'Space', 'Enter', 'ArrowRight'].includes(e.code)) {
+    e.preventDefault()
+    if (!e.repeat) sceneControl(e.code === 'Escape' ? 'skip' : 'next')
+    return
+  }
+  if (['party', 'partyResult'].includes(mode) && e.code === 'Escape') return change('home')
+  if (mode === 'story' && e.code === 'Escape') return change('races')
   if (revealing() && e.target.tagName !== 'BUTTON') {
     if (!e.repeat && ['Escape', 'Enter', 'Space'].includes(e.code)) {
       e.preventDefault()
@@ -1688,6 +2019,8 @@ addEventListener('keydown', (e) => {
         'invited',
         'clubs',
         'challengeGhost',
+        'watchMoment',
+        'lineResult',
         'mastery',
       ].includes(mode)
     )
@@ -1695,12 +2028,15 @@ addEventListener('keydown', (e) => {
     else if (mode === 'spectate') change('standings')
     else pause()
   }
+  if (e.code === 'Enter' && !e.repeat && movie && ['watchMoment', 'lineResult'].includes(mode))
+    return change('moment-race')
   if (e.code === 'Enter' && !online && ['home', 'results'].includes(mode)) {
     change(series?.round < 4 ? 'cupnext' : 'solo')
     return
   }
   if (mode === 'race') {
     if (!e.repeat && e.code === 'Space' && count <= 0) queuedTrick = true
+    if (!e.repeat && e.code === 'KeyF' && count <= 0) queuedFuse = true
     if (!e.repeat && e.code === 'KeyX' && count <= 0) queuedSwap = true
     e.preventDefault()
     inputs.add(e.code)
@@ -1751,9 +2087,22 @@ function renderUI() {
         rail.scrollLeft = selected.offsetLeft - rail.clientWidth / 2 + selected.offsetWidth / 2
     }
   }
+  if (mode === 'watchMoment')
+    layer.innerHTML = waitingMoment
+      ? ui.panel('Loading replay…', ui.btn('home', 'Cancel', 'home'))
+      : watchUI(movie, ui)
+  if (mode === 'lineResult') layer.innerHTML = lineResult(movie, lineMargin, ui)
+  if (mode === 'party') layer.innerHTML = partyMenu(ui, settings, career, gameChoice)
+  if (mode === 'partyResult' && contest) layer.innerHTML = partyPodium(ui, contest)
+  if (mode === 'story') layer.innerHTML = storyMenu(ui, career, settings.level)
+  if (mode === 'scene') layer.innerHTML = dialogue(scene, ui)
   if (mode === 'races')
     layer.innerHTML = ui.races(settings, career, modeChoice, selectedCup, active, trackPage)
   if (mode === 'stats') layer.innerHTML = ui.stats(settings, career, statsTab, history, cloud?.status, active)
+  if (mode === 'stats' && statsTab === 'friends')
+    layer
+      .querySelector('.nickname')
+      ?.insertAdjacentHTML('afterend', recapPanel(history, recentCrash(), ui) + rivalryPage(book, ui))
   if (mode === 'sync') layer.innerHTML = cloud.ui()
   if (mode === 'pit' || (mode === 'lobby' && online?.publicRace)) {
     const scroll = layer.querySelector('.arena-screen article')?.scrollTop || 0
@@ -1811,8 +2160,18 @@ function renderUI() {
       )
     else {
       layer.innerHTML =
-        ui.racing(trial && !lesson?.block, online, settings, duel) +
+        ui.racing(trial && !lesson?.block && !lesson?.mix, online, settings, duel) +
         (online ? '<div class="net" id="net"></div>' : '')
+      if (lineRun) layer.querySelector('.hud').classList.add('segment')
+      if (chapter !== null)
+        layer.querySelector('.preamble small').textContent =
+          'CHAPTER ' + (chapter + 1) + '  /  ' + episodes[chapter].goal
+      if (contest) {
+        const root = layer.querySelector('.hud')
+        root.classList.add('party-race')
+        root.insertAdjacentHTML('beforeend', partyControls(contest))
+        root.querySelector('.preamble small').textContent = games[contest.id][0]
+      }
       if (online?.publicRace) {
         layer.querySelector('.hud').classList.toggle('clean-run', online.competitive || online.warming)
         layer.insertAdjacentHTML('beforeend', pit.intro(online))
@@ -1848,7 +2207,7 @@ function renderUI() {
     const scroll = layer.querySelector('.finish article')?.scrollTop
     layer.innerHTML = online.publicRace
       ? pit.result(online, reward ? ui.winnings(reward, saved) : '')
-      : onlineUI(online, mode, cars, ui.winnings(reward, saved), null, boardTab)
+      : onlineUI(online, mode, cars, rivalryRecap(duel, ui.face) + ui.winnings(reward, saved), null, boardTab)
     if (scroll && online.publicRace) layer.querySelector('.finish article').scrollTop = scroll
   } else if (mode === 'results') {
     layer.innerHTML = ui.results(cars, ranking, reward.best, reward, saved, series)
@@ -1944,6 +2303,28 @@ function hud() {
     !!lesson,
     !!gamepad,
   )
+  if (lineRun) {
+    if (count > 0) el('rev-prompt').textContent = 'Beat ' + movie.m.name + ' · Auto throttle'
+    const diff = cars[0].d - movie.ghost(sim).d
+    const text =
+      count > 0
+        ? 'Beat ' + movie.m.name + ' · Auto gas'
+        : Math.abs(diff).toFixed(1) + ' m ' + (diff >= 0 ? 'ahead' : 'behind')
+    const target = el('challenge')
+    target.className = 'challenge line-lead'
+    target.dataset.pace = diff >= 0 ? 'ahead' : 'behind'
+    target.textContent = text
+    el('timer').textContent = Math.max(0, movie.m.length / 1000 - sim).toFixed(2) + 's'
+    el('tip').hidden = true
+  }
+  if (chapter !== null && !el('challenge').dataset.turn) {
+    const target = el('challenge')
+    const msg = pursuitGoal(chapter, cars[0], cars[1])
+    if (target.textContent !== msg) target.textContent = msg
+    target.classList.toggle('complete', msg.startsWith('★'))
+  }
+  if (contest) partyHud(contest, count, el('party-display'))
+  if (settings.banter !== false) showBanter(ui, cars[0], sim, el('say'))
   if (lesson) coach(lesson, cars[0], settings.steering, !!gamepad)
   updateAudio()
 }
@@ -1965,6 +2346,30 @@ function frame(now) {
   if (animate) requestAnimationFrame(frame)
   const dt = Math.min(0.25, (now - last) / 1000) || 0.016
   last = now
+  if (mode === 'scene' && scene) {
+    if (storyShot(scene, view, document.hidden ? 0 : dt, lowMotion)) sceneControl('next')
+    return
+  }
+  if (mode === 'watchMoment' && movie) {
+    if (movie.paused && !document.querySelector('dialog.moment-share[open]')) movie.paused = false
+    if (movie.age === 6 && !dirty) return
+    if (document.hidden) return
+    const progress = movie.sample(dt)
+    view.draw({
+      mode: 'race',
+      cars: movie.cars,
+      ranking: [...movie.cars].sort(order),
+      focusIndex: movie.m.focus,
+      time: movie.time,
+      dt: movie.paused ? 0 : dt,
+      film: lowMotion ? null : progress,
+      filmSide: movie.m.side,
+      cut: !progress,
+    })
+    el('moment-progress').style.transform = 'scaleX(' + progress + ')'
+    if (progress === 1) dirty = 0
+    return
+  }
   const previousPad = gamepad
   gamepad = mode === 'race' && !exitPrompt ? controller() : null
   if (gamepad?.drift && !previousPad?.drift && count <= 0) queuedTrick = true
@@ -1988,7 +2393,7 @@ function frame(now) {
       lapTick(1 / 120)
       acc -= 1 / 120
     }
-    hud()
+    if (mode === 'race') hud()
   }
   if (replay && mode === 'results') {
     if (replay.paused && !replay.changed && !studio?.filming) return
@@ -2068,10 +2473,12 @@ function frame(now) {
       showSuit: mode === 'garage' && garageTab === 'outfit',
       menuWrap: mode === 'garage' && garageTab === 'wraps' ? tryWrap : settings.wrap,
       ranking: podiumGrid(),
+      chaseCup:
+        chapter !== null && ['race', 'paused'].includes(mode) ? trophyRun(chapter, cars[0], time) : null,
       focusIndex,
       podium,
       intro: Math.min(1, Math.max(0, 1 - (count - 3) / (online ? 2.7 : 2.1))),
-      ghost: tape?.frame(sim) || null,
+      ghost: lineRun ? movie.ghost(sim) : tape?.frame(sim) || null,
     })
     if (mode === 'race' && count <= 0 && !trial) {
       ui.pursuit(view.pressure, duel)
@@ -2152,7 +2559,8 @@ async function boot() {
         })
         .catch(() => {})
     }
-  } else if (!testDrive && location.hash.startsWith('#chase=')) openChase()
+  } else if (!testDrive && (query.has('moment') || location.hash.startsWith('#moment='))) void watchMoment()
+  else if (!testDrive && location.hash.startsWith('#chase=')) openChase()
   else if (!testDrive && team) openDeviceClub(team, query.get('title'))
   else if (!testDrive && ghostCode) void socialPage(ghostCode, 'ghost')
   else if (!testDrive && clubCode) void socialPage(clubCode, 'club')
@@ -2187,6 +2595,9 @@ async function boot() {
       get series() {
         return series
       },
+      get movie() {
+        return movie
+      },
       get duel() {
         return duel
       },
@@ -2218,6 +2629,9 @@ async function boot() {
       },
       get replay() {
         return replay
+      },
+      get party() {
+        return contest
       },
       get net() {
         return online

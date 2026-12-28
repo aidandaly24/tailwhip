@@ -1,3 +1,4 @@
+import { validLevel } from './difficulty.js'
 import { restoreRally } from './weekly.js'
 import { awardMastery } from './mastery.js'
 import { restoreDuel } from './duel.js'
@@ -173,6 +174,7 @@ export function profile(data = {}) {
   const rally = restoreRally(data?.rally)
   return {
     ...(legacyTracks ? { legacyTracks } : {}),
+    ...(n(data?.tour, 5) ? { tour: n(data.tour, 5), badges: n(data.badges, 31) } : {}),
     mastery: array(data?.mastery, 10, 9999999),
     hiddenGear: n(data?.hiddenGear, 1023),
     xp: n(data?.xp),
@@ -185,7 +187,7 @@ export function profile(data = {}) {
     weekly: period(data?.weekly),
     ...(rally ? { rally } : {}),
     records: Array.from({ length: trackOrder.length }, (_, i) =>
-      Array.from({ length: 4 }, (_, j) => {
+      Array.from({ length: data?.records?.[i]?.length > 4 ? 6 : 4 }, (_, j) => {
         const t = data?.records?.[i]?.[j]
         return Number.isFinite(t) && t > 0 && t < 86400 ? t : null
       }),
@@ -214,6 +216,31 @@ export function scoreCup(series, ranking) {
   series.round++
   return series.round === 4 ? Math.max(0, 3 - podiumOrder(series).indexOf(0)) : 0
 }
+function gearDrops(before, next) {
+  return Object.keys(parts).flatMap((key) =>
+    parts[key]
+      .map((name, i) =>
+        prices[key][i] > before.xp && prices[key][i] <= next.xp
+          ? name + ' ' + labels[key].toLowerCase()
+          : null,
+      )
+      .filter(Boolean),
+  )
+}
+// A private room can deliver the rival's finish after the local payout.
+// Add only the marginal XP and unlocks, never a second race or daily reward.
+export function resolveRevenge(career, reward, match) {
+  if (!reward?.match?.pending || !match || match.pending) return
+  reward.match = match
+  if (!match.revenge) return
+  const before = { ...career }
+  career.xp += 35
+  reward.gain += 35
+  reward.bonuses.push(['Revenge', 35])
+  reward.next = career
+  reward.drops.push(...gearDrops(before, career))
+  reward.unlocks.push(...crew.filter((k) => !unlocked(before, k) && unlocked(career, k)))
+}
 export function settle(before, car, rank, online, job = challenge(before), options = {}) {
   const next = profile(before)
   // This flag only travels in live race state. profile() never trusts it from a save.
@@ -233,6 +260,7 @@ export function settle(before, car, rank, online, job = challenge(before), optio
   next.stars[car.character] += earned
   const bonuses = [
     ['Finish', 100],
+    ['Revenge', online && options.revenge ? 35 : 0],
     ['Items', 5 * Math.min(5, count.uses)],
     ['Drifts', 5 * Math.min(5, count.slides)],
     ['Tricks', 10 * Math.min(3, count.tricks || 0)],
@@ -253,15 +281,7 @@ export function settle(before, car, rank, online, job = challenge(before), optio
   const gain = bonuses.reduce((a, b) => a + b[1], 0)
   next.xp += gain
   next.races++
-  const drops = Object.keys(parts).flatMap((key) =>
-    parts[key]
-      .map((name, i) =>
-        prices[key][i] > before.xp && prices[key][i] <= next.xp
-          ? name + ' ' + labels[key].toLowerCase()
-          : null,
-      )
-      .filter(Boolean),
-  )
+  const drops = gearDrops(before, next)
   const styles = [2, 3].filter((i) => before.stars[car.character] < i && next.stars[car.character] >= i)
   return {
     styles,
@@ -331,7 +351,7 @@ export function validateCup(a, p) {
   if (
     !a ||
     !index(a.id, cups.length) ||
-    !index(a.level, 3) ||
+    !validLevel(a.level) ||
     !index(a.round, 4) ||
     !index(a.character, crew.length) ||
     !unlocked(p, crew[a.character])

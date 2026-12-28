@@ -1,5 +1,21 @@
 # Tailwhip race checks
 
+## Five-level difficulty check
+
+Six deterministic seeds per circuit and level on Node 22 produced 360 races with 2,880 finishers. All eight seats used the 120 Hz AI simulation. The average winning time fell at each step on each of the twelve tracks. These measures describe AI pace. They do not predict human win rates.
+
+| Level | Races | Mean winning time | Median winning margin |
+| --- | ---: | ---: | ---: |
+| Rookie | 72 | 164.35 s | 0.25 s |
+| Sport | 72 | 124.67 s | 0.35 s |
+| Turbo | 72 | 114.27 s | 0.65 s |
+| Pro | 72 | 105.78 s | 0.45 s |
+| Elite | 72 | 100.59 s | 0.81 s |
+
+Run `node qa/balance.mjs --level=turbo --seeds=6 --json` and repeat for each level. Average the first finisher’s time for each track and for the full set.
+
+## Earlier rival cup release
+
 The comparison uses [the previous release](https://github.com/aidandaly24/tailwhip/commit/f7cebeb63fa2f608e9c0e4b9ef3ec76d8b0136bd) and the rival cup update. Both builds used Node 24 and the same seeds, grid and courses.
 
 ![Phone screenshots of a rematch, gold exit, block, replay, sector times and the champion livery](rival-cup.jpg)

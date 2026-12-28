@@ -1,3 +1,5 @@
+import { runawayTrophy } from './trophy.js'
+import { racingFlair, whipPose } from './flair.js'
 import { driverGear, kartGear } from './regalia.js'
 import { impactEffects } from './impacts.js'
 import { crush, crownHit } from './items.js'
@@ -21,7 +23,7 @@ function sideHop(car) {
 }
 function shotCenter(car, at, scale) {
   const aim = at.p.clone()
-  aim.y += 0.91 * scale + (car.air || rampHeight(car.d, car.x)) + (car.hop || 0)
+  aim.y += 0.91 * scale + (car.air || rampHeight(car.d, car.x, car.openTime)) + (car.hop || 0)
   return aim
 }
 const orbitRadius = (aspect) => (aspect < 0.95 ? Math.max(4.22, 3.5 / aspect) : 4.8)
@@ -57,6 +59,8 @@ export async function createView(root, settings, progress, stage) {
   sun.position.set(32, 38, -12)
   scene.add(sky, sun, sun.target)
   const track = circuit(scene)
+  const flair = racingFlair(scene)
+  const prize = runawayTrophy(scene)
   await stage(83, 'Preparing karts')
   const karts = [kart(), rival(1)]
   for (let i = 2; i < 8; i++) karts.push(rival(i, karts[1]))
@@ -189,6 +193,8 @@ export async function createView(root, settings, progress, stage) {
     filmSide = 0,
     capture = false,
     orbit = null,
+    conversation = null,
+    chaseCup = null,
     cut = false,
     ranking = [],
   }) {
@@ -308,7 +314,9 @@ export async function createView(root, settings, progress, stage) {
         portrait
           ? width * Math.sin(a) * (mode === 'mastery' ? 0.061 * Math.cos(a) : 0.055)
           : -width * (mode === 'mastery' ? 0.224 : 0.154),
-        portrait ? height * (mode === 'garage' ? 0.26 : mode === 'mastery' ? 0.175 : 0.073) : -height * 0.04,
+        portrait
+          ? height * (mode === 'garage' ? 0.26 : mode === 'mastery' ? 0.175 : mode === 'home' ? 0.114 : 0.073)
+          : -height * 0.04,
         width,
         height,
       )
@@ -331,7 +339,10 @@ export async function createView(root, settings, progress, stage) {
       )
     } else {
       const back =
-        (near ? (portrait ? 5.3 : 3.81) : portrait ? 6.9 : 5.35) + giant * 1.36 + power * 0.26 + seat.pitch * 0.25
+        (near ? (portrait ? 5.3 : 3.81) : portrait ? 6.9 : 5.35) +
+        giant * 1.36 +
+        power * 0.26 +
+        seat.pitch * 0.25
       const dip = seat.drop * 0.124 - seat.pitch * 0.083
       const x = c.x - viewYaw * 0.91 + seat.side * 0.098
       const eye = road(c.d - back, x, (near ? 1.84 : portrait ? 2.58 : 2.24) + giant * 0.62 + altitude - dip)
@@ -363,7 +374,19 @@ export async function createView(root, settings, progress, stage) {
       // Stay on one side for the entire shot, even across the centre line.
       if (changed || lens !== lastLens) cameraSide = c.x > 0 ? -1 : 1
       lastLens = lens
-      if (orbit) {
+      if (conversation) {
+        const { wide, side, pan } = conversation
+        const aim = road(4.4, wide ? 0 : 1.18 * side, portrait ? 0.71 : 0.86)
+        const back = wide ? (portrait ? Math.max(6.9, 4.65 / aspect) : 6.82) : portrait ? 5.27 : 4.58
+        const eye = road(
+          4.4 + back + 0.28 * pan,
+          (wide ? -0.28 : 1.53) * side + pan * 0.58,
+          wide ? 2.13 : 1.73,
+        )
+        camera.position.copy(eye.p)
+        camera.lookAt(aim.p)
+        camera.fov = portrait ? 62 : wide ? 42 : 39
+      } else if (orbit) {
         const scale = c.giant ? 1.46 : 1
         const radius = (orbitRadius(aspect) * scale) / orbit.zoom
         const side = radius * Math.cos(orbit.pitch)
@@ -400,6 +423,7 @@ export async function createView(root, settings, progress, stage) {
         camera.fov = rear ? 68 : high ? 63 : portrait ? 61 : 43
       }
     }
+    prize(conversation || chaseCup, reduced)
     camera.updateProjectionMatrix()
     camera.updateMatrixWorld()
     const crop = race && (mobile || settings.quality === 'fast') && settings.quality !== 'high'
@@ -409,7 +433,7 @@ export async function createView(root, settings, progress, stage) {
       )
     // Directly following karts must not hide the steering target or fill
     // the chase camera. Keep racing, weapons and the rear camera independent.
-    const chase = race && !flyby && !rear && !orbit && !lens && film === null && count <= 0
+    const chase = race && !conversation && !flyby && !rear && !orbit && !lens && film === null && count <= 0
     pressure.car = null
     pressure.gap = Infinity
     if (chase) {
@@ -522,7 +546,7 @@ export async function createView(root, settings, progress, stage) {
       kartGear(g, id, kit, reduced ? 0 : time, rank, masked ? 0 : menu ? menuWrap : car.wrap)
       driverGear(avatar, id, kit, reduced ? 0 : time, rank)
       const giantSize = 1 + 0.48 * (g.userData.size = motion(g.userData.size || 0, car.giant ? 1 : 0, 10))
-      const ramp = rampHeight(car.d, car.x)
+      const ramp = rampHeight(car.d, car.x, car.openTime)
       const air = (car.air || ramp) + (car.hop || 0)
       const launch = (g.userData.launch = motion(
         g.userData.launch || 0,
@@ -542,7 +566,8 @@ export async function createView(root, settings, progress, stage) {
       const pivot = 0.742 * giantSize
       const drop = car.air ? 0 : fracture(car.d, car.x, time)
       g.position.y += air + pivot + drop
-      g.rotation.set(pos.pitch + launch, heading, tumble, 'YXZ')
+      const flick = whipPose(car, reduced)
+      g.rotation.set(pos.pitch + launch, heading + 0.38 * flick, tumble + 0.11 * flick, 'YXZ')
       g.scale.setScalar(giantSize)
       g.position.sub(V(0, pivot, 0).applyQuaternion(g.quaternion))
       contact.position.copy(pos.p)
@@ -676,7 +701,7 @@ export async function createView(root, settings, progress, stage) {
         g.visible = bounds.intersectsSphere(region)
       }
       if (g.visible) {
-        g.rotation.y = g.userData.yaw + 0.49 * Math.sin(i + time * 2.6)
+        g.rotation.y = g.userData.yaw + (reduced ? 0 : time * 2.85 + 0.25 * i)
         g.rotation.z = 0.17 * Math.cos(time * 2 + i)
         g.position.y = g.userData.height + 0.147 * Math.sin(time * 3.4 + i)
       }
@@ -685,7 +710,8 @@ export async function createView(root, settings, progress, stage) {
       g.material.emissive.set(count > 0 ? 0xff0900 : 0x1aff6e)
       g.material.emissiveIntensity = count > 0 ? (Math.abs(i - 2) <= 3 - Math.ceil(count) ? 3 : 0) : 2.5
     })
-    track.update(time, camera, !race, c.d, reduced)
+    flair(race ? cars : null, karts, c, time, reduced)
+    track.update(time, camera, !race, c.d, reduced, c)
     if (!pipeline) track.cull(camera)
     if (pipeline) pipeline.render({ focus: r.p, dt, menu, results, cut: changed, car: c, capture, reduced })
     else renderer.render(scene, camera)

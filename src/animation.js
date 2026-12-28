@@ -397,7 +397,10 @@ export function animatePilot(
   const showPass = free && otherSide && !far && stamp > 0 && age < 1.18 && canReact(car)
   passPose(exchange, id, age, won, showPass ? 1 - ramp((Math.abs(steering) - 0.22) / 0.52) : 0)
   const pass = (m.cheer = won ? exchange.weight : 0)
-  const surprise = dance.shock || (won ? 0 : exchange.weight)
+  const acting = free && car.emoteTime ? Math.sin(pi * clamp(car.emoteTime / 1.46, 0, 1)) : 0
+  const laugh = car.emote === 2 ? acting : 0
+  const recoil = car.emote === 4 ? acting : 0
+  const surprise = Math.max(car.emote === 3 ? acting : 0, dance.shock || (won ? 0 : exchange.weight))
   m.lean = ease(m.lean, steering * (car.drift ? 0.168 : 0.104), 10, dt)
   // Two sweeps on selection. On the rostrum, give the winner time to
   // land and recover first. Stagger the other drivers' greetings.
@@ -418,7 +421,7 @@ export function animatePilot(
       ? 0.96 * (1 - dance.shock)
       : surprise > 0.1
         ? 0
-        : Math.max(greet, gesture, pass, trick, flight * 0.6, boost, celebrate) * (1 - kick),
+        : Math.max(greet, gesture, pass, trick, flight * 0.6, boost, celebrate, laugh) * (1 - kick),
     9,
     dt,
   )
@@ -436,7 +439,14 @@ export function animatePilot(
       side * (trick * 0.068 + kick * 0.037 + rear * 0.084 - celebrate * 0.056) +
       otherSide * (pass * 0.049 - surprise * 0.07)
   const nod =
-    bob + (h - 1) * 0.61 + flight * 0.046 + surprise * 0.041 + pass * 0.03 - kick * 0.062 - drop * 0.043
+    bob +
+    laugh * 0.045 * Math.sin(time * 22) +
+    (h - 1) * 0.61 +
+    flight * 0.046 +
+    surprise * 0.041 +
+    pass * 0.03 -
+    kick * 0.062 -
+    drop * 0.043
   head.position.set(lean, 1.209 + nod, 0.042 + 0.057 * boost - kick * 0.054 + surge * 0.055)
   const aim = podium
     ? 0.19 * Math.sin(phase * 0.63) + (stand === 1 ? -0.18 : stand === 2 ? 0.18 : 0)
@@ -450,11 +460,21 @@ export function animatePilot(
           1.21,
         )
   const gaze = aim + (-otherSide * exchange.turn - aim) * exchange.weight
-  const tracking = (m.gaze = ease(m.gaze, gaze, 14, dt))
+  const watch = (car.speaking ? 0.34 : car.emote === 3 ? 0.78 : 0) * acting * (car.lookSide || 1)
+  const tracking = (m.gaze = ease(m.gaze, gaze + watch, 14, dt))
   head.rotation.set(
-    (menu ? -0.041 : 0) + m.nod + 0.023 * pulse + 0.051 * trick + (podium ? 0.043 * tick : 0),
+    (car.speaking ? 0.068 * Math.sin(time * 13) : 0) +
+      laugh * (0.135 + 0.11 * Math.sin(time * 22)) -
+      recoil * 0.14 +
+      (menu ? -0.041 : 0) +
+      m.nod +
+      0.023 * pulse +
+      0.051 * trick +
+      (podium ? 0.043 * tick : 0),
     (racing ? tracking : gaze) + dance.turn * 0.52,
-    -lean * 0.75 +
+    recoil * 0.21 +
+      (car.speaking ? 0.065 * Math.cos(time * 7) : 0) -
+      lean * 0.75 +
       greet * (0.095 + 0.035 * sweep) +
       (menu ? -0.056 : 0.013) * pulse +
       (podium ? 0.053 * tick : 0),
@@ -473,7 +493,7 @@ export function animatePilot(
   faceMotion.x = ease(faceMotion.x, clamp(focus, -1, 1), 20, dt)
   faceMotion.y = clamp(surprise + 0.43 * kick + 0.2 * flight, 0, 1) * (1 - eyes * 0.8)
   faceMotion.z = wink * (1 - eyes) || 0
-  head.morphTargetInfluences[1] = m.joy
+  head.morphTargetInfluences[1] = car.speaking ? 0.55 + 0.37 * Math.sin(time * 19) : m.joy
   head.morphTargetInfluences[2] =
     m.deflect +
     (id === 2 ? 0.14 * Math.sin(phase * 3.4) : 0) +
@@ -517,7 +537,11 @@ export function animatePilot(
   }
   attachments.rotation.set(
     0.087 * pulse - 0.12 * speed - 0.22 * boost + kick * 0.31 - trick * 0.32 + drop * 0.36 - surge * 0.22,
-    0.16 * tick - lean * 2 + 0.32 * pass * tick + (id === 2 || id === 3 ? 0.18 * Math.sin(phase * 4) : 0) + sway * 0.4,
+    0.16 * tick -
+      lean * 2 +
+      0.32 * pass * tick +
+      (id === 2 || id === 3 ? 0.18 * Math.sin(phase * 4) : 0) +
+      sway * 0.4,
     id === 0 || id === 9 ? -0.99 + 0.27 * pulse : 0.147 * tick,
   )
   for (const limb of arms) {
@@ -571,6 +595,13 @@ export function animatePilot(
         x = s * (0.606 + 0.097 * beat)
         y = 1.118 + 0.087 * tick
         z = -0.141
+      }
+      if (car.celebrateRival && !reduced && s === side) {
+        // Tap the chest and point across the podium to the other driver.
+        const salute = Math.min(1, Math.max(0, 1.8 * Math.sin(phase * 0.75)))
+        x = s * (0.22 + 0.46 * salute)
+        y = 0.81 + 0.16 * salute + 0.032 * tick
+        z = -0.31 - 0.09 * salute
       }
     } else if (m.standing && menu) {
       // Hands clear of the trouser stripes, one elbow bent toward the hip.

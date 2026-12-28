@@ -1,5 +1,5 @@
 // Race events use unwrapped distance for the lap and race time for motion.
-// There are no wall-clock timers, flags set by other drivers or random draws.
+// Trials ignore all player switches and follow lap-based changes only.
 import { L, courseId } from './courses.js'
 import {
   sites,
@@ -82,18 +82,20 @@ function lift(c, height, speed) {
 
 // Crossing tests use [last,d) so even a long step only activates once.
 export function sectorStep(c, last, elapsed, notify, strike) {
-  if (last < L || c.d <= last) return
+  const switched = !!c.openTime && !c.trial && !c.competitive
+  if ((last < L && !(switched && courseId === 1)) || c.d <= last) return
   const lap = lapOf(last, L),
     site = sites[courseId]
   const d = site.d + lap * L
   if (last > d || c.d <= d - 87) return
-  if (last <= d - 87 && !c.stun) notify(sectorState(courseId, lap, elapsed).label)
+  if (switched && (site.press || site.gap || site.reef || site.cut)) return
+  if (last <= d - 87 && !c.stun && !switched) notify(sectorState(courseId, lap, elapsed).label)
   const impact = site.gap ? d - gapLength / 2 : d
   if (last > impact || c.d <= impact) return
   const state = sectorState(courseId, lap, elapsed)
   if (site.launch) {
     if (c.air || Math.abs(c.x - bridgeX) > bridgeWidth * 0.5) return
-    lift(c, lipHeight(lap), Math.min(9.5, 3.2 + c.v * 0.15 + lap * 0.42))
+    lift(c, lipHeight(switched ? 2 : lap), Math.min(9.5, 3.2 + c.v * 0.15 + lap * 0.42))
     notify('Bridge jump!')
   } else if (site.gap) {
     if (c.x * state.sign < state.edge - 0.12 || c.air > 0.38 || c.hop > 0.15) return

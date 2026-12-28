@@ -20,6 +20,8 @@ export function controller() {
     rear: down(2),
     view: down(3),
     swap: down(4),
+    fuse: down(5),
+    party: down(12),
   }
 }
 export function feedback(c, enabled, touch) {
@@ -31,7 +33,9 @@ export function feedback(c, enabled, touch) {
     8 * !!c.landed +
     16 * !!c.boost +
     32 * !!(c.mark && c.mark < 0.36) +
-    64 * !!c.parry
+    64 * !!c.parry +
+    128 * !!c.whip +
+    256 * !!(c.fusionTime || c.surfFlash)
   const flags = c === last ? now & ~state : 0
   const tier = c === last && c.tier > previousTier
   last = c
@@ -55,10 +59,12 @@ export function feedback(c, enabled, touch) {
 
 // Resolve one physical pulse per frame, even when a trick also fires boost.
 export function pulse(c, flags, tier) {
-  if ((flags & 1) && (c.stun || c.iced || !c.landed || c.hit > 0.09)) {
+  if (flags & 1 && (c.stun || c.iced || !c.landed || c.hit > 0.09)) {
     const force = c.stun || c.iced ? 1 : Math.min(1, c.hit * 4)
     return [Math.round(35 + 72 * force), 0.41 + 0.36 * force, 0.24 + 0.56 * force]
   }
+  if (flags & 128) return [88, 0.79, 0.59]
+  if (flags & 256) return [66, 0.48, 0.33]
   if (flags & 64) return [86, 0.64, 0.49]
   if (flags & 2) {
     const link = Math.min(4, Math.max(1, c.chain || 1))
