@@ -11,11 +11,11 @@ import { clamp, ease, road, mod } from './sim.js'
 
 // Single indexed heads with three matching morph channels, shared across all grid slots.
 const heads = [new Map(), new Map()]
-const avatarHeights = [1, 1.02, 0.94, 1.035, 0.97, 1, 0.97, 0.985, 0.985, 1.055]
-const shoulders = [0.278, 0.31, 0.236, 0.291, 0.254, 0.261, 0.254, 0.283, 0.254, 0.3]
-const helmets = [1, 1, 0.945, 0.988, 0.991, 0.986, 0.935, 0.92, 0.96, 0.896]
+const avatarHeights = [1, 1.02, 0.94, 1.035, 0.97, 1, 0.97, 0.985, 0.985, 1.055, 0.98, 1.007]
+const shoulders = [0.278, 0.31, 0.236, 0.291, 0.254, 0.261, 0.254, 0.283, 0.254, 0.3, 0.252, 0.282]
+const helmets = [1, 1, 0.945, 0.988, 0.991, 0.986, 0.935, 0.92, 0.96, 0.896, 0.986, 0.972]
 const accents = [
-  0xff6819, 0x21b3ff, 0xffc223, 0x9744ef, 0x71eb55, 0xfffefb, 0xff72a1, 0x34f3ff, 0x695cfb, 0xff9b14,
+  0xff6819, 0x21b3ff, 0xffc223, 0x9744ef, 0x71eb55, 0xfffefb, 0xff72a1, 0x34f3ff, 0x695cfb, 0xff9b14, 0xff7057, 0x2870e2,
 ]
 const up = V(0, 1, 0)
 const gloves = surface(0x131825, 0.51, 0.15),
@@ -23,11 +23,11 @@ const gloves = surface(0x131825, 0.51, 0.15),
 const ink = 0x191c29
 const skins = new Map()
 const rigLibrary = new Map()
-const winkDrivers = [0, 2, 5, 6]
-const glideDrivers = [2, 3, 6, 8]
-const waveKeys = [0, 1, 2, 3, 4, 6, 7, 5, 8, 9]
+const winkDrivers = [0, 2, 5, 6, 10]
+const glideDrivers = [2, 3, 6, 8, 11]
+const waveKeys = [0, 1, 2, 3, 4, 6, 7, 5, 8, 9, 10, 11]
 function headGeometry(id, low, look = 0) {
-  const key = look * 10 + id
+  const key = look * 16 + id
   const map = heads[+low]
   if (!map.has(key)) map.set(key, sculpture(id, low, look))
   return map.get(key)
@@ -61,12 +61,12 @@ function dress(g, id, outfit, look = 0) {
         ? 0xffc131
         : [
             0xe94615, 0x0e89ec, 0xffb11f, 0x8c38db, 0x74c92d, 0xf1f6ff, 0xff79a7, 0x158992, 0x26205b,
-            0xf19b19,
+            0xf19b19, 0xff9c47, 0x1597cc,
           ][id],
   )
   m.fabric.color.set([accents[id], 0xe7f5ff, 0x20253b, 0xf5af1c, 0x703cd6][outfit])
   const accent = [
-    0x211a23, 0x10365e, 0x201529, 0xff6315, 0xf98721, 0x06b9da, 0x07898f, 0x181e25, 0x14bce6, 0xd88216,
+    0x211a23, 0x10365e, 0x201529, 0xff6315, 0xf98721, 0x06b9da, 0x07898f, 0x181e25, 0x14bce6, 0xd88216, 0x412839, 0x21ffeb,
   ]
   m.trim.color.set(
     [look === 3 ? 0xffcf49 : look === 1 ? ink : accent[id], 0x20a3d7, 0x54eadb, 0x63354a, 0x67faff][outfit],
@@ -88,12 +88,14 @@ function dress(g, id, outfit, look = 0) {
 function appendages(root, id) {
   const m = skin(id)
   const silver = piping
-  const tail = id === 0 || id === 9
+  const tail = id === 10 || id === 0 || id === 9
   if (tail) {
-    const orange = id === 0 ? m : skin(9)
+    const orange = id === 10 ? gloves : id === 0 ? m : skin(9)
     sphere(root, orange, 0, 0.055, 0.165, 0.086, 0.094, 0.174, 12).rotation.x = -0.54
     sphere(root, orange, 0, 0.157, 0.257, 0.097, 0.195, 0.103, 12).rotation.x = 0.43
     sphere(root, id === 0 ? silver : skin(0), 0, 0.294, 0.309, 0.073, 0.101, 0.079, 12).rotation.x = 0.32
+  } else if (id === 11) {
+    for (const s of [-1, 1]) sphere(root, gloves, .09*s, .066, .114, .094,.091,.209,12).rotation.y = .28*s
   } else if (id === 1) {
     rod(root, m, 0.075, [0, 0, -0.017], [0, 0, 0.201], 10, 0.083)
     for (const s of [-1, 1]) rod(root, m, 0.092, [0, 0, 0.157], [0, s * 0.196, 0.331], 6, 0.009)
@@ -185,7 +187,7 @@ export function pilot(low = false, standing = false) {
   const arms = [arm(-1, fabric, knuckles, low), arm(1, fabric, knuckles, low)]
   g.add(jacket)
   for (const { lower, upper } of arms) g.add(upper, lower)
-  const shapes = Array.from({ length: 10 }, (_, id) => {
+  const shapes = Array.from({ length: accents.length }, (_, id) => {
     const part = template('tail' + id, (group) => appendages(group, id))
     part.visible = false
     g.add(part)
@@ -524,7 +526,7 @@ export function animatePilot(
     attachments.visible = false
   }
   if (m.helmet) m.helmet.visible = concealed
-  const tail = id === 0 || id === 9
+  const tail = id === 10 || id === 0 || id === 9
   if (m.standing) {
     attachments.position.set(
       tail ? 0.095 : 0,
@@ -542,7 +544,7 @@ export function animatePilot(
       0.32 * pass * tick +
       (id === 2 || id === 3 ? 0.18 * Math.sin(phase * 4) : 0) +
       sway * 0.4,
-    id === 0 || id === 9 ? -0.99 + 0.27 * pulse : 0.147 * tick,
+    tail ? -0.99 + 0.27 * pulse : 0.147 * tick,
   )
   for (const limb of arms) {
     const { upper, lower, side: s } = limb

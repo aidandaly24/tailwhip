@@ -25,6 +25,7 @@ function keepsRally(next, prev) {
 function covers(a, b) {
   const p = a.career,
     q = b.career
+  if (!hasBits(p.partyModes || 0, q.partyModes || 0)) return false
   if ((p.tour || 0) < (q.tour || 0) || !hasBits(p.badges || 0, q.badges || 0)) return false
   if (p.xp < q.xp || p.races < q.races || (q.aerial && !p.aerial)) return false
   if ((p.cupPass || 0) < (q.cupPass || 0) || !hasBits(p.hiddenGear, q.hiddenGear)) return false

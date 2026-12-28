@@ -2,6 +2,7 @@ import { crew } from './career.js'
 import { driver } from './sim.js'
 import { courses, L } from './courses.js'
 import { switchSite } from './switches.js'
+import { islands } from './islands.js'
 import { difficulty } from './difficulty.js'
 
 // Two speakers per scene. The last element is the actor's expression.
@@ -150,27 +151,30 @@ export function storyGrid(index) {
   const e = episodes[index]
   return [...e.cast, ...crew.map((k) => k.id).filter((k) => !e.cast.includes(k) && k < 8)].slice(0, 8)
 }
-export function storyMenu(ui, career, level) {
+export function storyMenu(ui, career, level, destination, back = 'races') {
   const progress = career.tour || 0
-  const rows = episodes
-    .map((e, i) => {
-      const open = i <= progress,
-        star = (career.badges || 0) & (1 << i)
-      const name = open ? e.title : 'Chapter ' + (i + 1)
-      return `<button type="button" class="chapter" style="${ui.coursePhoto(e.track)}" data-action="chapter-${i}" ${open ? '' : 'disabled'}>
-      <em>0${i + 1}</em><span><b>${name}</b><small>${open ? crew[e.cast[0]].name + ' · ' + courses[e.track].name : 'Finish chapter ' + i}</small></span>
-      ${open ? ui.face(e.cast[0]) : ''}<strong>${star ? '★' : progress > i ? '✓' : open ? '›' : ui.icon('lock')}</strong></button>`
-    })
-    .join('')
-  return ui.panel(
-    'The runaway trophy',
-    '<p>Five races. Ten drivers. One trophy that refuses to sit still. Finish a race to unlock the next chapter. Earn a star for each bonus objective.</p>' +
-      '<div class="chapters">' +
-      rows +
-      '</div>' +
-      ui.btn('races', 'Back to solo', 'left'),
-    'Story mode · ' + difficulty(level).name + ' · ' + progress + '/5',
-  )
+  const i = destination ?? Math.min(progress, 4)
+  const episode = episodes[i]
+  const open = i <= progress
+  const stars = career.badges || 0
+  const pins = episodes.map((e,k) => {
+    const star = stars & (1 << k)
+    return `<button class="map-pin stop-${k} ${k > progress ? 'future' : k < progress ? 'complete' : ''}"
+      data-action="pin-${k}" aria-pressed="${i===k}" aria-label="${k+1}. ${courses[e.track].name}, ${star?'star earned':k<progress?'complete':k>progress?'locked':'open'}">
+      <em>${star?'★':k<progress?'✓':k>progress?ui.icon('lock'):k+1}</em><strong>${courses[e.track].name}</strong></button>`
+  }).join('')
+  return `<section class="atlas" aria-label="Story mode">
+    <header><button class="map-back" data-action="${back}" aria-label="Back to ${back === 'home' ? 'menu':'solo'}">${ui.icon('left')} Back</button>
+      <div><small>Story mode · ${difficulty(level).name}</small><h2>The Runaway Trophy</h2></div>
+      <div class="map-prize" aria-label="${progress === 5 ? 'Miso unlocked' : 'Finish all five races to unlock Miso'}">${ui.face(10)}<div><small>${progress===5 ? 'Driver unlocked' : 'Unlock Miso'}</small><b>${progress===5 ? 'Miso' : progress + ' / 5 races'}</b></div></div>
+    </header>
+    <div class="sea"><div class="islands">${islands(progress)}${pins}</div></div>
+    <footer aria-live="polite">
+      <div class="crew-pair">${episode.cast.map(id => ui.face(id)).join('')}</div>
+      <div class="brief"><small>0${i+1} · ${crew[episode.cast[0]].name} &amp; ${crew[episode.cast[1]].name}</small>
+      <h3>${episode.title}</h3><div>${open ? '<b>'+ (stars & (1<<i) ? '★' : '☆') +'</b> '+ episode.goal : 'Finish chapter '+i+' to open this race'}</div></div>
+      <button class="btn hot map-race" data-action="${open?'chapter-'+i:'pin-'+progress}">${open?(i < progress?'Replay':'Race'):'Current race'} ${ui.icon('right')}</button>
+    </footer></section>`
 }
 export function stage(index, ending = false, result = null) {
   const e = episodes[index]

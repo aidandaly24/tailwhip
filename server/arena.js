@@ -115,7 +115,7 @@ function lobby(r, now) {
   }
   const used = new Set()
   for (const g of r.grid) {
-    while (used.has(g.color)) g.color = (g.color + 1) % 10
+    while (used.has(g.color)) g.color = (g.color + 1) % 12
     used.add(g.color)
   }
 }
@@ -339,7 +339,7 @@ async function join(store, msg, id, now, token) {
   r.players = r.players.filter((p) => human(p, now))
   if (id && r.players.some((p) => p.id === id)) return error('You are already on this grid.')
   const slot = [0, 1, 2, 3, 4, 5, 6, 7].find((i) => !r.players.some((p) => p.slot === i))
-  const character = pick(msg.character, 9)
+  const character = pick(msg.character, 11)
   const name =
     String(msg.name || '')
       .replace(/[^a-zA-Z0-9 _.-]/g, '')
@@ -356,7 +356,7 @@ async function join(store, msg, id, now, token) {
     character,
     kit: kit(msg.kit),
     vote: pick(msg.vote),
-    color: pick(msg.color, 9),
+    color: pick(msg.color, 11),
     joined: now,
     seen: now,
     tick: 0,

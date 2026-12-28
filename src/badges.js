@@ -104,6 +104,10 @@ const art = {
     path('M9 15Q32 15 41 22Q32 25 21 23L34 27Q18 30 9 15Z', '#c1a3ff') +
     path('M32 36L51 32L29 43Z', cream) +
     gleam(49, 13, 0.62),
+  sig10: path('M7 9L23 18Q32 14 41 18L57 9L54 42Q32 65 10 42Z','#ff977d',3) +
+    o(22,32,5,ink)+o(42,32,5,ink)+path('M26 39L38 39L32 46Z',cream),
+  sig11: path('M31 3L48 14L55 38L31 60L8 36L14 17Z','#3aa6f9',3)+
+    path('M34 8L17 34L30 34L25 54L47 27L35 27Z',cream),
   sig9:
     turn(path('M24 18L32 3L40 18Z', '#ff891f', 3), 8) +
     o(32, 32, 18, '#ffbc25', 3) +

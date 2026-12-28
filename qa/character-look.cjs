@@ -27,10 +27,11 @@ const js = buildSync({
    const rim=new T.DirectionalLight(0xffcaf0,2.2);rim.position.set(3,1,3);scene.add(rim)
    renderer.toneMapping=T.ACESFilmicToneMapping
    if(portraits){
-     const size=240
+     const guests=${Boolean(process.env.GUESTS)}
+     const size=guests?192:240, first=guests?10:0, last=guests?12:10
      renderer.setSize(size,size)
      const sheet=document.createElement('canvas')
-     sheet.width=10*size
+     sheet.width=(last-first)*size
      sheet.height=size*4
      const ctx=sheet.getContext('2d')
      const camera=new T.OrthographicCamera(-.5,.5,.5,-.5,.1,20)
@@ -39,7 +40,7 @@ const js = buildSync({
      scene.background=null
      renderer.setClearColor(0,0)
      const point=new T.Vector3()
-     for(let style=0;style<4;style++)for(let i=0;i<10;i++){
+     for(let style=0;style<4;style++)for(let i=first;i<last;i++){
        const mesh=new T.Mesh(sculpture(i,false,style),finish)
        mesh.rotation.set(-.037,-.185,0)
        mesh.updateMatrix()
@@ -52,7 +53,7 @@ const js = buildSync({
        mesh.position.copy(bounds.getCenter(new T.Vector3())).multiplyScalar(-scale)
        scene.add(mesh)
        renderer.render(scene,camera)
-       ctx.drawImage(renderer.domElement,i*size,style*size)
+       ctx.drawImage(renderer.domElement,(i-first)*size,style*size)
        scene.remove(mesh)
        mesh.geometry.dispose()
      }
@@ -118,7 +119,7 @@ const js = buildSync({
       const data = await p.evaluate(() => board(true))
       if (!data.startsWith('data:image/webp;base64,') || errors.length)
         throw Error('Could not render WebP: ' + errors)
-      writeFileSync('public/crew.webp', Buffer.from(data.split(',')[1], 'base64'))
+      writeFileSync(process.env.GUESTS ? 'public/guests.webp' : 'public/crew.webp', Buffer.from(data.split(',')[1], 'base64'))
       return
     }
     if (!process.env.WORLD) {

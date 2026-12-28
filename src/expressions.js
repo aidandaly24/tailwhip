@@ -132,6 +132,16 @@ export function passPose(out, id, t, won, strength) {
       hand.set(0.721, 1.09 + 0.11 * sin(a / 2), -0.11 + 0.37 * flick)
       out.roll = 0.23 * cos(a / 2)
       break
+    case 10: // Lucky cat paw.
+      hand.set(.37+.04*s,1.25+.16*c,-.36+.11*s)
+      out.roll = -.19 + .15*c
+      out.open = .4+.38*c
+      break
+    case 11: // Cup one headphone and bob.
+      hand.set(.47,.98+.078*c,-.062)
+      out.tilt = .24*s
+      out.roll = -.15
+      break
     case 9: // Sol flexes a fist twice above the shoulder.
       hand.set(0.595 + 0.05 * c, 1.17 + 0.12 * c, 0.088 - 0.09 * s)
       out.tilt = 0.12 + 0.09 * c
@@ -232,6 +242,18 @@ function entrance(out, id, t, stand) {
         right.set(0.76, 0.99 - 0.067 * s, 0.13)
         out.bank = 0.22 * s
         out.tilt = -0.25 * ramp((t - 0.96) / 0.23)
+        break
+      case 10:
+        left.set(-.37,1.22+.15*s,-.34)
+        right.set(.37,1.22-.15*s,-.34)
+        out.bank = .19*s
+        out.turn = .26*c
+        break
+      case 11:
+        left.set(-.47,1.06,-.025)
+        right.set(.72,1.16+.18*s,.1)
+        out.bank = -.18*c
+        out.tilt = .22*s
         break
       case 9: // Sol poses with a double biceps flex.
         left.set(-0.61, 1.17 - 0.12 * c, -0.15)
@@ -334,6 +356,20 @@ export function routine(out, id, time, enabled, stand = -1) {
       out.tilt = -0.29 * (1 - snap)
       out.turn = -0.34 * s
       out.bank = 0.2 * s * snap
+      break
+    case 10:
+      left.set(-.39,.89+.16*s,-.39)
+      right.set(.39,1.15+.17*c,-.38)
+      out.turn=.38*s
+      out.bank=.18*c
+      out.step=.055*(1+s)
+      break
+    case 11:
+      left.set(-.54,.95+.21*c,-.18)
+      right.set(.54,.95-.21*c,-.18)
+      out.bank=.23*s
+      out.tilt=.16*c
+      out.duck=.22*pulse
       break
     case 9: // Sol taps the medal, roars and raises one paw.
       left.set(-0.56 - 0.12 * s, 0.9 + 0.16 * c, -0.24)

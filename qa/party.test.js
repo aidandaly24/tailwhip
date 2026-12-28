@@ -68,10 +68,15 @@ test('input snapshots keep a quick tap exactly once, ignore stale repeats and re
   const first = exportParty(host)
   assert.equal(partyEnvelope({ world: first, pad: p }, 1).world, undefined)
   assert.deepEqual(partyEnvelope({ world: first, pad: p }, 0).world, first)
+  const visitors = structuredClone(first)
+  visitors.rows[0][2][1] = 10
+  visitors.rows[1][2][1] = 11
+  assert.deepEqual(partyEnvelope({ world: visitors }, 0).world, visitors)
   remotePad(host, 1, p, 5)
   remotePad(host, 1, old.with(8, 3), 4)
   assert.equal(host.pads.get(1).current[8], 1)
   for (const edit of [
+    (w) => (w.rows[0][2][1] = 12),
     (w) => (w.rows[0][2][0] = 18),
     (w) => (w.rows[0][1][2] = Infinity),
     (w) => (w.meta[3] = 4),

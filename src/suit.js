@@ -350,6 +350,8 @@ const stances = [
   [0.194, 0.13, 0],
   [0.184, 0.25, -0.064],
   [0.207, 0.33, 0.047],
+  [0.17,0.36,0.051],
+  [0.212,0.23,-0.033],
 ]
 export function poseLegs(figure, id, lift, squat, time) {
   const { legs, pants, jacket } = figure.userData

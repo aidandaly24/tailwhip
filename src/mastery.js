@@ -10,6 +10,8 @@ export const missions = [
   ['Full charge', 'uses', 10, 'Use 10 items'],
   ['Night flight', 'tricks', 3, 'Land 3 tricks'],
   ['King of the hill', 'podium', 1, 'Finish on the podium'],
+  ['Catlike reflexes', 'clean', 3, 'Time 3 clean drift exits'],
+  ['Catch the beat', 'pads', 5, 'Hit 5 boost strips'],
 ]
 export const colors = [
   '#ff6429',
@@ -21,7 +23,7 @@ export const colors = [
   '#ff70c9',
   '#47ffe3',
   '#818dff',
-  '#ffd266',
+  '#ffd266', '#ff947d', '#46eaff',
 ]
 export const wings = [
   'Afterburn',
@@ -33,7 +35,7 @@ export const wings = [
   'Coral reef',
   'Ion vane',
   'Nightfall',
-  'Sunburst',
+  'Sunburst', 'Lucky paw', 'Soundwave',
 ]
 const steps = [0, 125, 350, 680, 1100, 1650]
 export const liveryXP = 2400

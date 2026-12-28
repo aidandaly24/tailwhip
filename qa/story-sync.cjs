@@ -87,7 +87,6 @@ async function main() {
       assert.equal((await progress(page)).tour, chapter + 1)
       await roundTrip(page, other, chapter + 1)
       await click(page, 'scene-skip')
-      await click(page, 'races')
       await click(page, 'home')
     }
     for (const [page, other, level, column, races] of [[a, b, 3, 'turbo', 3], [b, a, 4, 'elite', 4]]) {

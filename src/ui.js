@@ -85,7 +85,7 @@ export const panel = (title, html, sub = 'Tailwhip') =>
   '</div></section>'
 export const touch = matchMedia('(pointer:coarse)').matches
 export const face = (id, look = 0) =>
-  `<i aria-hidden="true" class="portrait" style="--offset:${(100 * id) / 9}%;--style:${(100 * look) / 3}%"></i>`
+  `<i aria-hidden="true" class="portrait${id >= 10 ? ' guest' : ''}" style="--offset:${id >= 10 ? (id-10)*100 : (100 * id) / 9}%;--style:${(100 * look) / 3}%"></i>`
 const stars = (n) => '<b class="stars">' + '★'.repeat(n) + '<i>' + '★'.repeat(3 - n) + '</i></b>'
 const clue = (id) => (id === 8 ? 'Make every jump count.' : 'The view is best from the top.')
 export function roster(s, p, preview, fresh = [], inGarage = false) {
@@ -102,9 +102,9 @@ export function roster(s, p, preview, fresh = [], inGarage = false) {
         ? chosen.secret || chosen.xp - p.xp + ' XP needed · Racing as ' + crew[s.character].name
         : next
           ? next.xp - p.xp + ' XP to ' + next.name
-          : unlocked(p, crew[8]) && unlocked(p, crew[9])
+          : crew.every((k) => unlocked(p,k))
             ? 'Full roster'
-            : 'Find the secret drivers'
+            : 'See Goals for driver unlocks'
   return (
     '<div class="roster"><div class="driver-title"><strong>' +
     (hidden ? '???' : chosen.name) +
@@ -149,8 +149,6 @@ const champion =
   '<svg class="cupMark" viewBox="0 0 40 40"><path fill="#ffb825" d="M9 4H31V7H38V12Q37 23 27 23L23 26V31H30V36H10V31H17V26L13 23Q2 23 2 12V7H9ZM9 11H6Q6 17 11 19ZM31 11 29 19Q34 17 34 11Z"/><path fill="#fff59b" d="M10 5H29V8H17L16 21 13 18Z"/><path fill="#ca5524" d="M20 9 22 13 27 13 23 16 24 21 20 18 16 21 17 16 13 13 18 13Z"/></svg>'
 const pennant =
   '<svg class="gridFlag" viewBox="0 0 44 40"><path fill="#fff6df" d="M12 3Q18 0 29 5 39 8 43 5L35 27Q29 29 22 26 16 23 10 25L5 38H1Z"/><path fill="#1e1623" d="M11 11 14 4H21L18 11ZM18 11 25 13 23 20 16 18ZM25 13 28 6 35 8 32 15ZM32 15H38L36 21H30ZM9 18H16L14 23H7ZM23 20 30 21 28 26 21 24Z"/></svg>'
-const helmets =
-  '<svg class="helmetMark" viewBox="0 0 48 40"><path fill="#f55729" d="M19 19Q20 4 32 4T47 20L45 32H19Z"/><path fill="#10152a" d="M35 13H46V18L36 20Q31 15 35 13Z"/><path fill="#fff4ce" stroke="#141626" stroke-width="2.6" d="M4 34Q-2 24 6 15T25 11Q35 15 35 34Z"/><path fill="#171a2c" d="M20 18H33L35 25H23Q15 21 20 18Z"/></svg>'
 export function menu(s, p, preview, saved, fresh = [], sync = 'Sign in') {
   const next = p.testDrive ? null : nextDriver(p.xp),
     from = next ? crew[next.id - 1].xp : 0
@@ -162,13 +160,15 @@ export function menu(s, p, preview, saved, fresh = [], sync = 'Sign in') {
     <button aria-label="Settings" class="round" data-action="settings">${icon('gear')}</button>
     ${p.testDrive ? exitDrive : `<button class="cloud-link" data-action="sync" aria-label="${sync}">${icon('account')}${sync}</button>`}</div>
     ${roster(s, p, preview, fresh)}
-    <nav class="grid-choices">
-      <button data-action="races" class="start-solo">${pennant}<strong>Solo race</strong></button>
-      <button data-action="${p.testDrive ? 'friends' : 'pit'}" class="start-pack">${helmets}<strong>${p.testDrive ? 'Race friends' : 'Multiplayer'}</strong></button>
-      <div class="start-features">
-        <button data-action="story" style="${coursePhoto(0)}"><span>Story</span><small>${p.tour === 5 ? 'All chapters' : p.tour ? 'Chapter ' + (p.tour + 1) : 'Chapter 1'}</small>${face([1, 4, 6, 2, 7][p.tour || 0] ?? 1)}</button>
-        <button data-action="party" style="${coursePhoto(1)}"><span>Party</span><small>8 modes</small>${face(4)}</button>
-      </div>
+    <nav class="grid-choices" aria-label="Play">
+      ${[
+        ['races', 'Solo race', '12 circuits', 0, 0],
+        [p.testDrive ? 'friends' : 'pit', p.testDrive ? 'Race friends' : 'Multiplayer', p.testDrive ? 'Private room' : 'Online', 1, 3],
+        ['story', 'Story', p.tour === 5 ? 'Replay chapters' : 'Chapter ' + ((p.tour || 0) + 1), 6, [1,4,6,2,7][p.tour || 0] ?? 10],
+        ['party', 'Party', '8 modes', 11, 4],
+      ].map(([action, title, sub, track, id]) =>
+        `<button data-action="${action}" class="mode-card" style="${coursePhoto(track)}">
+          <strong>${title}</strong><small>${sub}</small>${face(id)}</button>`).join('')}
     </nav>
     <nav class="dock"><button data-action="races-cup">${champion}Grand Prix</button>
       <button data-action="garage">${icon('wrench')}Garage</button>
@@ -365,10 +365,22 @@ export function controls(s) {
     'How to play',
     btn('school', 'Driving school', 'flag', true) +
       steeringChoices(s) +
+      '<div class="guide-keys">' +
       bindings.map(([name, key]) => '<div class="row">' + name + '<kbd>' + key + '</kbd></div>').join('') +
-      '<p><b>Tailwhip</b> · Hold a drift through a bend. When the bar turns gold, flick hard the other way as you release Drift. A perfect snap gives you speed, swats incoming shots and nudges karts on the outside. Mistime the flick and you lose speed. Follow another racer’s glowing line for a boost. Avoid fire!</p><details class="mixlist"><summary>Fuse two powers · 8 recipes</summary><p>Tap Fuse or press F or RB to spend both items. Practice any pair in Test Drive.</p>' +
+      '</div><details open><summary>Drifting &amp; tricks</summary><p><b>Drift</b> · Hold ' +
+      (touch ? 'Drift' : 'Space') +
+      ' in a bend. Steer into the corner to tighten your line or out to widen it. Release on blue, orange or violet for a boost.</p>' +
+      '<p><b>Tailwhip</b> · On gold, flick the other way as you release. Time it right to boost, swat shots and nudge rivals. A late flick costs speed.</p>' +
+      '<p><b>Trick</b> · Look for the yellow AIR signs. Tap ' + (touch ? 'Drift' : 'Space') +
+      ' just after takeoff. On the ground, tap while steering to hop over a trap.</p></details>' +
+      '<details class="mixlist"><summary>Fuse two powers · 8 recipes</summary><p>Tap Fuse or press F or RB to spend both items. Practice any pair in Test Drive.</p>' +
       recipeList(false) +
-      '</details><p>Double cores fill both slots. Tap the smaller item or press X to swap. Raise a shield or hold a defensive item in the final 0.32 seconds before impact to earn a Perfect Block boost.</p><p>Gamepad · RT accelerates, LT brakes, A drifts or tricks in the air, B fires, X aims back, Y looks behind and LB swaps items.</p><p>Carry a drift through a bend and release when the bar turns gold for a clean exit. Link another clean exit in the opposite direction within 2.65 seconds for a longer boost.</p><p>Style · Link drift boosts, tricks, slipstreams and perfect blocks within 3.5 seconds for up to ×5. Drive clean until the bar empties to bank your points. A crash breaks your combo. Style only scores this race.</p><p>Time your revs for a boost off the line.</p><p>Aim Seeker, Zap, Frost or Ricochet behind you. Oil and mines drop behind automatically. Hold Tail guard to block and release to fire.</p><p>Crownshot hunts the leader. Use a shield or tap Drift just as the gold bar runs out to hop over the hit.</p><p>Look for yellow AIR signs beside the track. Tap drift while steering to hop sideways over traps. Hold Drift to slide. Steer into the turn to tighten your line or steer out to widen it. Release on blue, orange or violet for a boost. Tap drift again in the air to trick. Follow close behind a kart for a slipstream. Follow the green arrows to take a shortcut. Hit a cyan switch with your kart, Tailwhip or a projectile for five seconds of control. Open Alpine’s pass, raise the Neon drawbridge, divert lava, stall the press, or surf the manta’s wake. Use Grapple near the helicopter on Coconut Coast. Burst through the noodle shop window at speed on Lantern Pass.</p><details><summary>All ' +
+      '</details><details><summary>Attack &amp; defense</summary><p>Double cores fill both slots. Tap the smaller item or press X to swap. Aim Seeker, Zap, Frost or Ricochet behind you. Oil and mines drop behind automatically.</p>' +
+      '<p>Hold Tail guard to block and release to fire. Raise a shield or hold a defensive item in the last 0.32 seconds for a Perfect Block boost. To dodge a Crownshot, tap Drift just as the gold bar runs out.</p></details>' +
+      '<details><summary>Speed, style &amp; shortcuts</summary><p>Time your revs for a boost off the line. Follow a kart for a slipstream or catch its glowing line. Avoid fire!</p>' +
+      '<p>Release a drift on gold for a clean exit. Link an opposite clean exit within 2.65 seconds for a longer boost. Chain boosts, tricks, slipstreams and perfect blocks within 3.5 seconds for up to ×5 style. Drive clean to bank the points.</p>' +
+      '<p>Green arrows mark shortcuts. Hit a cyan switch with your kart, Tailwhip or a projectile for five seconds of control. Open Alpine’s pass, raise the Neon drawbridge, divert lava, stall the press or surf the manta’s wake. Grapple the helicopter on Coconut Coast. Burst through the noodle shop window on Lantern Pass.</p></details>' +
+      '<details><summary>Gamepad</summary><p>RT accelerates, LT brakes, A drifts or tricks in the air, B fires, X aims back, Y looks behind and LB swaps items.</p></details><details><summary>All ' +
       reel.length +
       ' power-ups</summary>' +
       reel
@@ -409,8 +421,8 @@ export function prefs(s, testDrive = false) {
     '</div></div>'
   return panel(
     'Settings',
-    steeringChoices(s) +
-      '<div class="row"><span>Kart color</span><div class="paints">' +
+    '<h3>Driving</h3>' + steeringChoices(s) +
+      '<div class="row paint-row"><span>Kart color</span><div class="paints">' +
       palette
         .map(
           (color, i) =>
@@ -421,9 +433,9 @@ export function prefs(s, testDrive = false) {
             '" style="--paint:' +
             color +
             '" aria-pressed="' +
-            (s.color === i) +
+            (s.color === i && !s.wrap) +
             '" aria-label="' +
-            ['Vermilion', 'Azure', 'Yellow', 'Violet', 'Mint', 'White', 'Rose', 'Midnight', 'Indigo', 'Gold'][
+            ['Vermilion', 'Azure', 'Yellow', 'Violet', 'Mint', 'White', 'Rose', 'Midnight', 'Indigo', 'Gold', 'Coral', 'Cobalt'][
               i
             ] +
             '"></button>',
@@ -439,11 +451,13 @@ export function prefs(s, testDrive = false) {
         rivals.map((r) => r.name),
         rivals.map((r) => r.id),
       ) +
+      '<h3>Display</h3>' +
       row('quality', 'Graphics', ['Auto', 'Fast', 'High'], ['auto', 'fast', 'high']) +
       row('cam', 'Camera', ['Chase', 'Close']) +
       (s.quality === 'fast' || (s.quality === 'auto' && touch)
         ? ''
         : row('blur', 'Motion blur', ['Off', 'On'], [false, true])) +
+      '<h3>Sound</h3>' +
       row('sound', 'All sound', ['Off', 'On'], [false, true]) +
       row('music', 'Music', ['Off', 'On'], [false, true]) +
       row('banter', 'Driver banter', ['Off', 'On'], [false, true]) +
@@ -1070,21 +1084,12 @@ export function races(s, p, type, selected, active, page = 0) {
         : '<div class="difficulty"><span>Rivals</span>' +
           tabs(
             'set-level',
-            rivals.map((r) => [String(r.id), r.name]),
+            [s.level === 0 ? 0 : 1, 3, s.level === 4 ? 4 : 2].map((id) => [String(id), difficulty(id).name]),
             String(s.level),
           ) +
           '</div>' +
-          (p.races >= 3
-            ? '<div class="pace-note">' +
-              (s.level === 3
-                ? 'Turbo · Recommended for returning racers'
-                : s.level === 2
-                  ? 'Pro · Tight lines and fast counters'
-                  : s.level === 4
-                    ? 'Elite · Maximum pace and precision'
-                    : 'Ready for a challenge? Try Turbo.') +
-              '</div>'
-            : '')) +
+          '<div class="pace-note">' + ['Gentle pace', 'Relaxed pace', 'Fast, precise rivals', 'Close racing', 'Maximum pace'][s.level] +
+          ' · <button data-action="paces">All difficulties</button></div>') +
       (cup && active
         ? btn('continue', 'Resume ' + cups[active.id].name + ' · ' + (active.round + 1) + '/4', 'play', true)
         : '') +
@@ -1138,13 +1143,13 @@ export function stats(s, p, tab, history, status, active) {
       )
       .join('')
     body +=
-      '<h3>Secret drivers</h3>' +
+      '<h3>Driver challenges</h3>' +
       crew
         .slice(8)
         .map((k) =>
           mystery(p, k.id)
             ? row('<i class="unknown-mark">?</i> ???', clue(k.id))
-            : row(face(k.id) + k.name, 'Unlocked'),
+            : row(face(k.id) + k.name, unlocked(p,k) ? 'Unlocked' : k.secret),
         )
         .join('')
     if (!p.testDrive)
@@ -1209,7 +1214,6 @@ export function stats(s, p, tab, history, status, active) {
       '<div class="nickname"><input class="code" id="nickname" placeholder="Racing name" maxlength="14" value="' +
       safeName(s.nickname) +
       '"><button data-action="rename">Save</button></div><p>Best times by racing name from up to 48 friend races.</p>' +
-      last +
       boards +
       btn('friends', 'Race friends', 'group', true)
   }
@@ -1226,7 +1230,7 @@ export function stats(s, p, tab, history, status, active) {
           p.races +
           (p.races === 1 ? ' race · ' : ' races · ') +
           crew.filter((k) => unlocked(p, k)).length +
-          ' / 10 drivers',
+          ' / ' + crew.length + ' drivers',
   )
 }
 function looks(s, p, k, trying) {

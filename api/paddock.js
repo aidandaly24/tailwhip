@@ -20,8 +20,8 @@ export function goodGhost(r) {
   if (
     !r ||
     !whole(r.track, 11) ||
-    !whole(r.color, 9) ||
-    !whole(r.character, 9) ||
+    !whole(r.color, 11) ||
+    !whole(r.character, 11) ||
     !whole(r.look, 3) ||
     !Number.isFinite(r.time) ||
     r.time < 20 ||

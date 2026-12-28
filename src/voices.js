@@ -3,7 +3,9 @@ import { crew } from './career.js'
 // Each 1.6-second slot is one dry line. The shared pack holds just one
 // passing call per opponent, so an eight-kart grid needs two small files.
 const slot = 1.6
-const drivers = crew.map((d) => 'voices/' + d.name.toLowerCase())
+// The two guests share race callouts with their respective teammates.
+const cast = crew.map(({ id }) => id === 10 ? 5 : id === 11 ? 6 : id)
+const drivers = cast.map((id) => 'voices/' + crew[id].name.toLowerCase())
 const rivals = 'voices/pack'
 
 export function raceVoices(ctx, prepare, shot, fade, speech = () => {}) {
@@ -87,7 +89,7 @@ export function raceVoices(ctx, prepare, shot, fade, speech = () => {}) {
         // duel alternates a quip, a laugh and a second passing line.
         const ok = c.passAt > 0
           ? say(voice, [2, 4, 3][taunt++ % 3])
-          : drivers[c.passBy] && say(rivals, c.passBy, 0.245)
+          : drivers[c.passBy] && say(rivals, cast[c.passBy], 0.245)
         if (ok) nextPass = now + 9
       }
     }

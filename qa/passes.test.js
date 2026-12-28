@@ -127,7 +127,7 @@ test('every driver has a different pass and loss, with one firm grip through the
       assert.equal(hand.target.y, 0.756)
       paths.add(path.join(','))
     }
-    assert.equal(paths.size, 10)
+    assert.equal(paths.size, 12)
   }
 })
 
@@ -156,7 +156,7 @@ test('steering, other actions and reduced motion take priority, and ranking alon
   assert.deepEqual(pose(rig, { ...car, ...cue }, 8, -1, true), pose(rig, car, 8))
 })
 
-test('all ten podium entrances work before mastery and the runners-up recover', () => {
+test('all twelve podium entrances work before mastery and the runners-up recover', () => {
   const rig = pilot(false, true)
   const poses = new Set()
   for (const { id } of crew) {
@@ -175,5 +175,5 @@ test('all ten podium entrances work before mastery and the runners-up recover', 
     pose(rig, car, 0.79, 0, true)
     assert.equal(rig.userData.dance.weight, 0)
   }
-  assert.equal(poses.size, 10)
+  assert.equal(poses.size, 12)
 })

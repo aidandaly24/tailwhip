@@ -32,6 +32,8 @@ export const palette = [
   '#142132',
   '#4955e6',
   '#ff8826',
+  '#ff7067',
+  '#2870e2',
 ]
 export const clamp = (a, b, c) => Math.max(b, Math.min(a, c))
 export const mod = (n, d) => ((n % d) + d) % d
@@ -47,6 +49,8 @@ export const handling = [
   [4, 2, 3, 5],
   [3, 3, 5, 2],
   [5, 1, 2, 5],
+  [3, 4, 4, 2],
+  [4, 3, 2, 4],
 ].map(([speed, accel, grip, weight]) => ({ speed, accel, grip, weight }))
 const spec = (c) => handling[c.character] || handling[0]
 const weight = (c) => (c.giant ? 4 : 0.67 + spec(c).weight * 0.11)

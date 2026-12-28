@@ -31,15 +31,15 @@ export function board(rally, status = {}, now = Date.now()) {
     : pending ? 'Checking shared progress…'
     : prizes ? 'Unlocked ' + prizes
     : foil ? 'Both wraps collected'
-    : base ? 'Base wrap collected · Both goals earn foil'
-    : 'Your goal earns the wrap. Both earn foil.'
+    : base ? 'Wrap earned. When the community finishes, you get foil too.'
+    : 'Complete both goals to get the foil version.'
   return `<article class="rally-board" style="${inks(e)}">
-      <div class="rally-head"><b>Weekly rally</b><span>${left(starts(e.week + 1) - now)} left</span></div>
+      <div class="rally-head" title="Ends Monday 00:00 UTC"><b>Weekly rally</b><span>${left(starts(e.week + 1) - now)} left</span></div>
       <button data-action="wraps-${e.base}" class="rally-hero">${chip(e.base)}
-        <span>${e.name}<small>Preview kart wraps ›</small></span></button>
-      <div class="rally-copy">${e.objective} solo or with friends.<br>Finish by Monday 00:00 UTC.</div>
-      ${meter('You · Wrap', Math.min(points, e.goal), e.goal)}
-      ${meter('Everyone · Foil', total, e.target)}
+        <span>${e.name}<small>Preview on kart ›</small></span></button>
+      <div class="rally-copy">${e.objective} to earn the wrap. Solo and friend races count.</div>
+      ${meter('Your wrap', Math.min(points, e.goal), e.goal)}
+      ${meter('Community foil', total, e.target)}
       <div class="rally-status"><span role="status">${info}</span><button data-action="rally"${pending ? ' disabled' : ''}>${offline ? 'Retry' : 'Refresh'}</button></div>
       ${points ? `<small>Your contribution · ${points} / ${e.cap} max</small>` : ''}
     </article>`

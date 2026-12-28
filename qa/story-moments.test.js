@@ -12,7 +12,7 @@ import { rivalSeries, restoreBook } from '../src/grudge.js'
 import { finishChapter, episodes, storyGrid, stage, storyShot, pursuitGoal, trophyRun } from '../src/story.js'
 import { roomOrder } from '../src/scores.js'
 
-test('each driver takes part in the five chapters, which save without losing legacy records', () => {
+test('each original driver takes part in the five chapters, which save without losing legacy records', () => {
   const cast = new Set()
   const career = profile({ records: [[105, 108, 102, 98]] })
   const code = () => encodeSave(career, { character: 0, color: 0 }, [105, 108, 102])
@@ -48,7 +48,7 @@ test('each driver takes part in the five chapters, which save without losing leg
     assert.equal(storyShot(ending, toView, 10, true), true)
     assert(ending.lines.every(([n, text]) => ending.actors[n] && text.length < 90))
   }
-  assert.equal(cast.size, crew.length)
+  assert.deepEqual([...cast].sort(), crew.slice(0,10).map(k=>k.id))
   assert.equal(career.badges, 31)
   const after = code()
   assert.equal(saveChoice(before, after), 'account')
@@ -212,7 +212,7 @@ test('reject malformed highlight dimensions and numbers, sanitize the displayed 
     (r) => (r.frames[2][0][0] = 1e8),
     (r) => (r.frames[1][1][1] = NaN),
     (r) => (r.frames[0][0][0] = 6.2),
-    (r) => (r.cars[0][0] = 11),
+    (r) => (r.cars[0][0] = 12),
   ]) {
     const invalid = structuredClone(data)
     set(invalid)

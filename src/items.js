@@ -34,6 +34,8 @@ const specials = [
   ['Overload', '#32f9ee', 'Short out the nearest rivals on both sides'],
   ['Night wing', '#ae95fe', 'Slip through attacks and warp forward'],
   ['Sun roar', '#ffc451', 'Scatter nearby rivals while growing larger'],
+  ['Nine lives', '#ff8e7c', 'Dodge hits for two seconds. Get a longer boost on oil or ice'],
+  ['Icebreaker', '#60faff', 'Thaw out and freeze the nearest kart ahead within 24 m'],
 ]
 export const signatures = specials.map((_, i) => 'sig' + i)
 for (const [i, key] of signatures.entries()) items[key] = specials[i]
@@ -611,6 +613,17 @@ function signature(c, key, others) {
         1,
       )
       boost(1.26)
+      break
+    case 10:
+      boost(c.stun || c.iced || c.slide ? 1.92 : 1.21)
+      c.slide = c.stun = c.iced = c.reactionTime = c.reaction = 0
+      c.immune = Math.max(c.immune, 2)
+      break
+    case 11:
+      c.iced = 0
+      if (c.reaction === 7) c.reaction = c.reactionTime = 0
+      if (front && proximity(front) < 24) attack(c, [front], 7)
+      boost(1.37)
       break
   }
 }

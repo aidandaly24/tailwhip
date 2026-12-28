@@ -43,7 +43,7 @@ A well-timed Tailwhip gives an extra kick and can shove a nearby rival or deflec
 
 ## Story
 
-**The Runaway Trophy** is a five-chapter chase. Finish each race to open the next scene. The two drivers in each scene change with the chapter. You can race the featured driver in Story before you unlock them elsewhere. Tap a line to advance, pause to read or skip straight to the race. On the second lap the little trophy leads you toward a track switch. Complete the extra objective for a star. Replay a chapter to collect missed stars. Chapters and stars travel with your career save.
+**The Runaway Trophy** is a five-chapter chase. Pick an island to preview a stop or replay a race. Finish the route to unlock Miso. Finish each race to open the next scene. The two drivers in each scene change with the chapter. You can race the featured driver in Story before you unlock them elsewhere. Tap a line to advance, pause to read or skip straight to the race. On the second lap the little trophy leads you toward a track switch. Complete the extra objective for a star. Replay a chapter to collect missed stars. Chapters and stars travel with your career save.
 
 ## Tracks and cups
 
@@ -97,7 +97,7 @@ Look for the cyan switch and the distance cue. Drive through, flick a Tailwhip o
 
 ## Garage
 
-Ember and Reef start unlocked. Six more drivers unlock with XP. For clues about the last two, visit **Progress → Challenges**. Driver stats affect speed, acceleration, grip and weight. Kart bodies, wheels, paint, exhaust, outfits and mastery gear are cosmetic.
+Ember and Reef start unlocked. Six more drivers unlock with XP. Two secret drivers have clues in **Progress → Challenges**. The final two are Miso from Story and Riff from Party. Driver stats affect speed, acceleration, grip and weight. Kart bodies, wheels, paint, exhaust, outfits and mastery gear are cosmetic.
 
 **Garage → Suit** shows the driver on foot. Drag the driver, tap the turn buttons or use the left and right arrow keys to see the suit from all sides. Switch to **Body** to see the kart and change its paint.
 
@@ -156,7 +156,7 @@ Standings count wins, points and course records from the last 200 club races wit
 
 ## Party races
 
-Open **Party** on the home screen and pick **Play with CPU** or **Host a party**. In a private room the host can also change the rules between races. Party results are for fun and leave XP, best times, ranked standings and championships alone. Keep the host’s tab active. Its simulation runs the party.
+Open **Party** on the home screen and pick **Play with CPU** or **Host a party**. In a private room the host can also change the rules between races. Finish three different modes to unlock Riff. Playing as a spectator or leaving a race unfinished earns no stamp. Party results leave XP, best times, ranked standings and championships alone. Keep the host’s tab active. Its simulation runs the party.
 
 | Mode | Win condition |
 | --- | --- |
@@ -210,4 +210,4 @@ Ghost recordings, settings and friend history stay local. Public race entries, i
 
 ## Sound and graphics
 
-Settings has a master sound switch and separate options for music and driver voices. Each driver has their own jump calls, laughs and victory lines. Pass another kart to wave or hear a quip. If someone passes you, you can hear their driver too. Turning off Driver voices keeps the engine, boost and attack warnings audible. If racing feels choppy, try Fast quality or run the [20-second device test](https://www.playtailwhip.com/?benchmark=1). The test leaves XP and records alone.
+Settings has a master sound switch and separate options for music and driver voices. Story dialogue plays with captions. Miso shares Flurry’s race calls and Riff shares Bubbles’ calls. Pass another kart to wave or hear a quip. If someone passes you, you can hear their driver too. Turning off Driver voices keeps the engine, boost and attack warnings audible. If racing feels choppy, try Fast quality or run the [20-second device test](https://www.playtailwhip.com/?benchmark=1). The test leaves XP and records alone.

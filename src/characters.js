@@ -63,7 +63,7 @@ finish.onBeforeCompile = (s) => {
 // Facing -Z, screen right is -X. Style 0 is the main design, 1 is Classic,
 // 2 the two-star alternate, 3 the gilded variant of that alternate.
 export function sculpture(id, low = false, style = 0) {
-  if (style === 1 && id !== 0) {
+  if (style === 1 && id !== 0 && id < 10) {
     const old = classic(id, low)
     old.setAttribute('detail', new T.Uint8BufferAttribute(new Uint8Array(old.attributes.position.count), 1))
     return old
@@ -667,6 +667,56 @@ export function sculpture(id, low = false, style = 0) {
       [1, 0, 0],
       0.61,
     )
+  } else if (id === 10) {
+    // Miso's asymmetric markings wrap around the back, visible from the kart.
+    const marmalade = champ ? gold : ace ? 0x88c959 : 0xff8126
+    const soot = style === 1 ? 0xe5772e : ace ? 0x115f57 : 0x3d3036
+    oval(cream, 0, -0.014, 0, 0.413, 0.338, 0.356)
+    for (const s of sides) {
+      const fur = s > 0 ? marmalade : soot
+      oval(fur, s * 0.176, 0.13, 0.061, 0.224, 0.216, 0.301, -s * 0.47)
+      sweep(fur, [s*.218,.141,0], [s*.282,.342,-.018], [s*.345,.507,.001],.183,.142,[0,0,1],.82)
+      sweep(pink,[s*.238,.203,-.11],[s*.292,.323,-.134],[s*.329,.441,-.055],.093,.039)
+      oval(fur,s*.194,.147,-.18,.161,.182,.124,-s*.49,0,-s*.41)
+      oval(cream,s*.185,-.079,-.189,.209,.185,.152,-s*.16,0,-s*.46)
+      oval(0xffac99,s*.246,-.092,-.314,.05,.024,.012,0,0,-s*.44)
+      for (let j=0;j<2;j++) {
+        const y=-.088-j*.052
+        sweep(soot,[s*.284,y,-.287],[s*.387,y+.019,-.276],[s*.478,y+.055-j*.062,-.238],.011,.009)
+      }
+    }
+    eyes(.156,.002,-.341,1.03)
+    oval(0xc64d59,0,-.083,-.369,.039,.025,.02)
+    const muzzle=face(.413,.338,.356,-.014,0)
+    for(const s of sides) mouth(s*.054,-.105,.055,.04,.011,muzzle,-.014)
+    if(style!==1) {
+      oval(champ?gold:0xf33d3d,0,-.312,0,.257,.055,.219)
+      oval(gold,0,-.333,-.223,.055,.055,.055)
+    }
+  } else if (id === 11) {
+    // Riff sports padded headphones with an illuminated concentric earcup.
+    const plumage = ace ? 0x692657 : 0x122954
+    const rim = champ ? gold : ace ? 0xff895b : 0x22e7e9
+    oval(plumage,0,0,0,.379,.407,.365)
+    oval(white,0,-.132,-.127,.343,.258,.257)
+    for(const s of sides) {
+      oval(white,s*.126,.014,-.225,.181,.229,.15,-s*.14,0,-s*.35)
+      oval(0xff9674,s*.223,-.091,-.328,.044,.025,.02,0,0,-s*.5)
+      if(style!==1) {
+        oval(dark,s*.372,.008,.012,.093,.166,.156)
+        oval(rim,s*.416,.008,.012,.065,.146,.137)
+        oval(plumage,s*.448,.008,.012,.045,.107,.099)
+        oval(rim,s*.478,.008,.012,.02,.057,.055)
+      }
+    }
+    if(style!==1) {
+      sweep(rim,[-.398,.089,.016],[-.406,.494,.016],[0,.436,.016],.048,.066,[0,0,1],.36,.036)
+      sweep(rim,[.398,.089,.016],[.406,.494,.016],[0,.436,.016],.048,.066,[0,0,1],.36,.036)
+    }
+    eyes(.144,.01,-.367,1.1,.42)
+    oval(0xea5a1f,0,-.142,-.389,.082,.048,.074).userData.beak=true
+    sweep(0xffb623,[0,-.105,-.34],[0,-.048,-.469],[0,-.133,-.49],.059,.115,[1,0,0],.57)
+    for(const s of sides) sweep(plumage,[0,.325,-.13],[s*.05,.421,-.174],[s*.132,.45,-.097],.057,.065)
   } else {
     const sun = 0xffaa27
     oval(0xdc3911, 0, 0.032, 0.082, 0.429, 0.405, 0.273)
@@ -767,7 +817,7 @@ export function sculpture(id, low = false, style = 0) {
         joy[i + 2] = -0.003
       }
       const h = Math.max(0, y - 0.31)
-      const flex = [0.57, 0.26, 0.54, 0.28, 0.94, 0.89, 0.61, 0.42, 0.5, 0.14][id] * h * h
+      const flex = [0.57, 0.26, 0.54, 0.28, 0.94, 0.89, 0.61, 0.42, 0.5, 0.14, 0.62, 0.36][id] * h * h
       bend[i] = flex * 0.27
       bend[i + 1] = -flex * 0.47
       bend[i + 2] = flex * 1.27

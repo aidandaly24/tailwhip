@@ -135,7 +135,7 @@ async function handle(msg) {
       token: privateSeat,
       epoch: 0,
       seen: now(),
-      color: Math.max(0, Math.min(9, msg.color | 0)),
+      color: Math.max(0, Math.min(11, msg.color | 0)),
     }
   } else if (
     !host ||
@@ -152,8 +152,8 @@ async function handle(msg) {
       )
     const slot = slots.find((i) => i > 0 && !active(records[i]))
     if (!slot) return fail('This room is full.')
-    const color = [msg.color | 0, ...slots, 8, 9].find(
-      (c) => c >= 0 && c < 10 && !records.some((p) => active(p) && p.color === c),
+    const color = [msg.color | 0, ...slots, 8, 9, 10, 11].find(
+      (c) => c >= 0 && c < 12 && !records.some((p) => active(p) && p.color === c),
     )
     me = { slot, token: privateSeat, color, number: [27, 5, 88, 14, 62, 33, 19, 42][slot] }
   }
@@ -168,7 +168,7 @@ async function handle(msg) {
     // Club identifiers are scoped so records never join two clubs together.
     if (valid(msg.alias))
       me.alias = digest('rival:' + (host.club || 'private') + ':' + msg.alias).slice(0, 24)
-    me.character = pick(msg.character, 9)
+    me.character = pick(msg.character, 11)
     me.vote = pick(msg.vote)
     me.seat = String(now()) + '-' + me.slot
     me.kit = kit(msg.kit)

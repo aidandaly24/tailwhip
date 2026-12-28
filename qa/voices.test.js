@@ -36,7 +36,7 @@ test('only player and rival callouts load, and only in an audible race', () => {
     assert.deepEqual(loaded, [])
     step(3, { i: 0 })
     step(4)
-    const selected = 'voices/' + racer.name.toLowerCase()
+    const selected = 'voices/' + ({ Miso: 'Flurry', Riff: 'Bubbles' }[racer.name] || racer.name).toLowerCase()
     assert.deepEqual(loaded, [selected, 'voices/pack'])
     for (const file of loaded) {
       const bytes = readFileSync(new URL('../public/' + file + '.mp3', import.meta.url))

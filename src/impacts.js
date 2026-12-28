@@ -508,7 +508,13 @@ export function impactEffects(scene, camera) {
     // Speed plumes, feathered wings, arcing wakes, electrical rings and suds.
     const position = (x, y, z) => temp.position.set(x, y, z).applyQuaternion(g.quaternion).add(g.position)
     // Each special has a distinctive silhouette even before its target reacts.
-    if (id === 0 || id === 3) {
+    if (id === 10 || id === 11) {
+      for (let j = 0; j < 3; j++) {
+        const u = (t * 1.76 + j / 3) % 1
+        position(0, id === 10 ? 0.1 + u : 0.16, id === 10 ? 0 : -5*u)
+        ring(temp.position, 0.76+u, 0.09*(1-u), hue, contact.rotation)
+      }
+    } else if (id === 0 || id === 3) {
       const forward = id === 3
       for (let j = 0; j < 12; j++) {
         const u = (j * 0.37 + t * 1.79) % 1

@@ -10,6 +10,8 @@ const lines = [
   ['Position acquired.', 'Request denied.', 'Rear clearance critical.', 'Recalculating dignity.'],
   ['Try to keep up.', 'Saw that coming.', 'Right on my tail.', 'Feathers intact.'],
   ['Follow my lead!', 'I’ll take that.', 'A challenger!', 'Keep the mane dry!'],
+  ['Pardon my paws.', 'Bad luck!', 'Who rang the bell?', 'Eight lives left.'],
+  ['On the beat!', 'Skipped a beat?', 'I hear you.', 'That was the remix.'],
 ]
 const duos = {
   '4,1': 'Reef! Don’t step on the round one.',

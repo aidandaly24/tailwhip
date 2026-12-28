@@ -78,9 +78,12 @@ export function hub(s, state, account) {
   if (page === 'ranked')
     return panel(
       'Ranked',
-      `<p>Solo queue · 2–8 human drivers. Race through each other. No items, drafting or launch boosts. The server runs your inputs and scores each finish.</p>
-    ${p ? stats(p) : ''}<p>Beat stronger opponents for more rating points. Five results place you. Disconnects over 20s count as a DNF. Leaving early means a one-minute cooldown.</p>
-    ${action(account ? 'queue-ranked' : 'sync', need + 'Find ranked race', 'fire-up')}${tiers.map((k, i) => line(k, thresholds[i] + '+ RP')).join('')}` +
+      `<div class="rank-intro${p ? ' pit-stat' : ''}" style="${coursePhoto(1)}"><small>Solo queue · 2–8 drivers</small><b>${p ? p.rank : 'Race for a rank'}</b>
+      <span>${p ? score(p) : 'Five finishes set your starting rank'}</span></div>
+    <p>Everyone drives their own line. Karts pass through each other. Items, drafting and launch boosts are off.</p>
+    ${action(account ? 'queue-ranked' : 'sync', account ? 'Find ranked race' : 'Sign in to race', 'fire-up')}
+    <h3>Season ranks</h3><div class="rank-steps">${tiers.map((k, i) => line(k, thresholds[i] + '+ RP')).join('')}</div>
+    <p>Beat stronger rivals for more points. Leaving early starts a one-minute cooldown. Disconnects over 20 seconds count as a DNF.</p>` +
         alert,
       'Season · ' + seasonAt(now),
     )
@@ -130,7 +133,7 @@ export function hub(s, state, account) {
   return panel(
     'Multiplayer',
     `<div class="pit-live">${feed(data) || 'Checking the grid…'}</div>
-    <div class="pit-tiles">${tile('queue-casual', 'Quick Play', 'Items · CPU fill after 15s', 2, 'play')}${tile('pit-ranked', 'Ranked', p ? p.rank + ' · ' + score(p) : 'Solo queue · Humans only', 1, 'trophy')}</div>
+    <div class="pit-tiles">${tile('queue-casual', 'Quick Play', 'CPU joins after 15s', 2, 'play')}${tile('pit-ranked', 'Ranked', p ? (p.races < 5 ? score(p) : p.rank + ' · ' + score(p)) : 'Solo queue · Humans only', 1, 'trophy')}</div>
     <div class="pit-nav">${link('pit-rooms', 'Public lobbies', 'flag')}${link('friends', 'Race friends', 'group')}${link('pit-day', 'Daily Cup', 'trophy')}${link('pit-season', 'Leaderboards', 'arrow')}</div>
     <button class="pit-row" data-action="pit-profile">${face(s.character, s.looks[s.character])}<span>${flags[s.league?.flag || 0]} ${safeName(s.league?.name) || crew[s.character].name}<small>Profile · Stats · Online gear</small></span>${icon('right')}</button>${alert}`,
     'Tailwhip · Online',

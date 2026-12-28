@@ -32,7 +32,7 @@ export function partyEnvelope(msg, slot) {
       data.length !== 12 ||
       !data.every((n) => uint(n, 1e7)) ||
       data[0] > 7 ||
-      data[1] > 9 ||
+      data[1] > 11 ||
       data[4] > 8 ||
       data[5] > 8 ||
       data[7] > 9 ||

@@ -8,13 +8,18 @@
   <a href="https://www.playtailwhip.com/test-drive">Test Drive</a>
 </p>
 
-**Tailwhip is a 3D kart racer for the browser.** Snap your tail to deflect a shot, follow a rival’s glowing drift line or set it on fire. Race across 12 circuits, from the snowbanks of Alpine GP to the collapsing roads of Volcano Run. Pick one of 10 drivers and race with a keyboard, touchscreen or gamepad. You can play as a guest. Each driver has a distinct voice, a way to celebrate a pass and a victory routine.
+**Tailwhip is a 3D kart racer for the browser.** Snap your tail to deflect a shot, follow a rival’s glowing drift line or set it on fire. Race across 12 circuits, from the snowbanks of Alpine GP to the collapsing roads of Volcano Run. Pick one of 12 drivers and race with a keyboard, touchscreen or gamepad. You can play as a guest. Each driver has a signature power, a way to celebrate a pass and a victory routine.
+
+<p align="center">
+  <img src="docs/screenshots/start.webp" width="48%" alt="Four race modes and the twelve-driver lineup">
+  <img src="docs/screenshots/story.webp" width="48%" alt="Story route from Alpine GP to Neon Harbor">
+</p>
 
 ## Pick your race
 
-- **Story** — Chase a motorized trophy through five chapters. The whole cast takes turns behind the wheel. Earn a star for each optional objective.
-- **Party** — Tag a rival in Bounty Hunt, share the wheel in Relay Rush or let your friends vote on the next disaster in Chaos Director. [All eight modes](docs/how-to-play.md#party-races) work with CPU drivers and in private rooms.
-- **Quick Race** — Take on seven CPU drivers. Choose Rookie, Sport, Turbo, Pro or Elite. Turbo bridges the gap between Sport and Pro.
+- **Story** — Chase a motorized trophy through five chapters. Select a stop on the illustrated map and follow ten drivers through voiced scenes. Finish the route to unlock Miso the calico. Earn a star for each optional objective.
+- **Party** — Tag a rival in Bounty Hunt, share the wheel in Relay Rush or let your friends vote on the next disaster in Chaos Director. Finish three different modes to unlock Riff the penguin. [All eight modes](docs/how-to-play.md#party-races) work with CPU drivers and in private rooms.
+- **Quick Race** — Take on seven CPU drivers. Choose Sport, Turbo or Pro. Open **All difficulties** for Rookie and Elite. Your selected pace and best times are saved separately.
 - **Grand Prix** — Chase the podium across four races. Pass a rival late and they may guard the inside line next time.
 - **Time Trial** — Find the sector costing you time, then send a friend your ghost to beat.
 - **Quick Play** — Join a public grid as a guest, vote on a track and warm up while the grid fills. Watch an ongoing race to join the next round.

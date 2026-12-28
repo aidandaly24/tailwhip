@@ -82,8 +82,8 @@ test('an existing power can be used during a second spin, including Magnet and s
   c.trial = true
   assert(!pickup(c, cars, gates[3]))
 })
-test('all ten driver signatures can roll, have a unique decal, and produce character-specific effects', () => {
-  assert.equal(new Set(signatures.map((k) => decals[k])).size, 10)
+test('all twelve driver signatures can roll, have a unique decal, and produce character-specific effects', () => {
+  assert.equal(new Set(signatures.map((k) => decals[k])).size, 12)
   for (const [id, key] of signatures.entries()) {
     const c = kart(id),
       other = kart((id + 1) % 8, 60),
@@ -110,6 +110,8 @@ test('all ten driver signatures can roll, have a unique decal, and produce chara
         other.stun && back.stun,
         c.immune && c.warp,
         c.giant && c.wave,
+        c.immune && !c.warp,
+        other.iced && !back.iced,
       ][id],
       key,
     )
@@ -207,7 +209,7 @@ test('all signature effects, trailers, target markers and clash particles have b
     }),
   )
   const total = scene.children.length
-  for (let id = 1; id <= 10; id++) {
+  for (let id = 1; id <= signatures.length; id++) {
     emit.begin()
     for (const c of cars) {
       Object.assign(c, { signatureTime: 0.75, signatureID: id })

@@ -1,24 +1,31 @@
 import { games, eventNames } from './party-rules.js'
 import { partyLabel, partyStandings } from './party.js'
 import { courses } from './courses.js'
-import { crew, trackOpen, trackOrder } from './career.js'
+import { crew, partyCount, trackOpen, trackOrder } from './career.js'
 import { clock } from './sim.js'
 import { difficulty } from './difficulty.js'
 const artwork = [0, 5, 7, 1, 11, 3, 6, 2, 8]
 const casts = [0, 3, 8, 1, 2, 5, 0, 6, 4]
 const pts = [2, 5, 6]
+function partyPrize(ui, career) {
+  if (!career || career.testDrive) return ''
+  const n = partyCount(career)
+  return '<div class="driver-prize">' + ui.face(11) + '<span>' +
+    (n >= 3 ? '<b>Riff unlocked</b> · Pick him on the home grid' :
+      '<b>Unlock Riff</b> · Finish 3 unique modes') + '</span><strong>' + Math.min(3,n) + '/3</strong></div>'
+}
 export function partyMenu(ui, settings, career, id) {
   const cards = games
     .slice(1)
     .map(([title], i) => {
       const k = i + 1
-      return `<button class="party-card" style="${ui.coursePhoto(artwork[k])}" data-action="pickparty-${k}" aria-pressed="${id === k}">${ui.face(casts[k])}<span>${title}</span></button>`
+      return `<button class="party-card" style="${ui.coursePhoto(artwork[k])}" data-action="pickparty-${k}" aria-pressed="${id === k}">${career.partyModes & (1 << i) ? '<i class="party-check" aria-label="Completed">✓</i>' : ''}${ui.face(casts[k])}<span>${title}</span></button>`
     })
     .join('')
   const [name, text] = games[id]
   return ui.panel(
     'Party races',
-    '<div class="party-grid">' +
+    partyPrize(ui, career) + '<div class="party-grid">' +
       cards +
       '</div>' +
       '<section class="party-pick"><div class="party-rule"><b>' +
@@ -32,7 +39,7 @@ export function partyMenu(ui, settings, career, id) {
       ui.btn('partyrun', 'Play with CPU', 'play', true) +
       ui.btn('partyhost', 'Host a party', 'group') +
       '<div class="solo-links"><button class="textbtn" data-action="races">Solo race</button><button class="textbtn" data-action="home">Back to menu</button></div></section>',
-    crew[settings.character].name + ' · ' + difficulty(settings.level).name + ' · Free play',
+    crew[settings.character].name + ' · ' + difficulty(settings.level).name + ' · Party',
   )
 }
 export function nextMap(settings, career, dir) {
@@ -86,7 +93,7 @@ export function partyHud(p, count, root) {
       }
   }
 }
-export function partyPodium(ui, p) {
+export function partyPodium(ui, p, career) {
   const sorted = partyStandings(p)
   const who = (c) => (c.bot ? crew[c.character].name : ui.safeName(c.name || crew[c.character].name))
   const show = (c) => (c.done ? clock(c.done) : 'DNF')
@@ -127,7 +134,7 @@ export function partyPodium(ui, p) {
     : ui.btn('partyrun', 'Play again', 'retry', true) + ui.btn('party', 'Change mode', 'flag')
   return ui.panel(
     games[p.id][0],
-    '<ol class="party-board">' + rows + '</ol>' + options + ui.btn('home', 'Main menu', 'home'),
+    '<ol class="party-board">' + rows + '</ol>' + partyPrize(ui, career) + options + ui.btn('home', 'Main menu', 'home'),
     'Party results · ' +
       (p.id === 7 ? '30 second sprint' : p.id === 8 ? 'Second kart sets the time' : 'Free play'),
   )

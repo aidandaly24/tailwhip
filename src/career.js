@@ -13,6 +13,8 @@ export const crew = [
   ['Orbit', 'Robot', 2250],
   ['Rook', 'Raven', 0, 'Land 3 tricks in a race'],
   ['Sol', 'Lion', 0, 'Win a Grand Prix cup'],
+  ['Miso', 'Calico', 0, 'Finish all 5 Story chapters'],
+  ['Riff', 'Penguin', 0, 'Finish 3 different Party modes'],
 ].map(([name, species, xp, secret], id) => ({ name, species, xp, id, secret }))
 export const prizes = [15, 12, 10, 8, 6, 4, 2, 1]
 export const cups = [
@@ -83,6 +85,8 @@ export const alternate = [
   'Nova',
   'Scarlet',
   'Daybreak',
+  'Matcha',
+  'Sorbet',
 ]
 export function lookNames(id) {
   return ['Signature', 'Classic', alternate[id], 'Gold']
@@ -105,13 +109,29 @@ export const prices = {
   wheels: [0, 500, 1200, 2400],
   exhaust: [0, 150, 650, 1450],
 }
+export function partyCount(p) {
+  let n = 0
+  for (let bits = p.partyModes & 255; bits; bits &= bits - 1) n++
+  return n
+}
+export function stampParty(p, contest) {
+  if (p.testDrive || !contest.ended || !contest.target?.done || contest.target.dnf ||
+      contest.directors.includes(contest.me) || !Number.isInteger(contest.id) ||
+      contest.id < 1 || contest.id > 8) return false
+  const bit = 1 << (contest.id - 1)
+  if (p.partyModes & bit) return false
+  p.partyModes = (p.partyModes || 0) | bit
+  return true
+}
 export function unlocked(p, k) {
+  if (k?.id === 10) return !!p.testDrive || p.tour === 5
+  if (k?.id === 11) return !!p.testDrive || partyCount(p) >= 3
   return (
     k && (p.testDrive === true || (k.id === 8 ? p.aerial : k.id === 9 ? p.cups.includes(3) : p.xp >= k.xp))
   )
 }
 export function mystery(p, id) {
-  return !!crew[id]?.secret && !unlocked(p, crew[id])
+  return id < 10 && !!crew[id]?.secret && !unlocked(p, crew[id])
 }
 // Keep the starting field consistent when a saved cup is resumed. A secret
 // driver only takes a grid slot when the player explicitly races as them.
@@ -175,11 +195,12 @@ export function profile(data = {}) {
   return {
     ...(legacyTracks ? { legacyTracks } : {}),
     ...(n(data?.tour, 5) ? { tour: n(data.tour, 5), badges: n(data.badges, 31) } : {}),
-    mastery: array(data?.mastery, 10, 9999999),
-    hiddenGear: n(data?.hiddenGear, 1023),
+    ...(n(data?.partyModes, 255) ? { partyModes: n(data.partyModes, 255) } : {}),
+    mastery: array(data?.mastery, crew.length, 9999999),
+    hiddenGear: n(data?.hiddenGear, 4095),
     xp: n(data?.xp),
     races: n(data?.races),
-    stars: array(data?.stars, 10, 3),
+    stars: array(data?.stars, crew.length, 3),
     cups: array(data?.cups, 3, 3),
     ...(n(data?.cupPass, cups.length - 1) ? { cupPass: n(data.cupPass, cups.length - 1) } : {}),
     aerial: data?.aerial === true,
@@ -323,7 +344,7 @@ export function decodeSave(raw) {
     !unlocked(career, crew[character]) ||
     !Number.isInteger(color) ||
     color < 0 ||
-    color >= 10 ||
+    color >= crew.length ||
     !Array.isArray(bests) ||
     bests.length !== 3 ||
     !bests.every((t) => t === null || (Number.isFinite(t) && t > 0 && t < 86400))

@@ -53,7 +53,7 @@ export const motionKeys = [
 ]
 const max = [
   6900, 18, 60, 1.7, 1, 8, 20, 2, 1, 12, 3, 0.42, 1, 15, 4, 3, 1, 12, 14, 8, 2, 4, 1, 12, 3, 1, 1, 1.3, 2, 7,
-  1e4, 18, 10, 2, 6, 1, 1, 1.5, 1, 16, 15, 24, 1, 2, 9, 15, 15, 10000, 18,
+  1e4, 18, 12, 2, 6, 1, 1, 1.5, 1, 16, 15, 24, 1, 2, 9, 15, 15, 10000, 18,
 ]
 const min = {
   d: -50,
@@ -125,7 +125,7 @@ export function cleanMoment(m) {
   )
     return null
   for (const spec of m.cars)
-    if (!Array.isArray(spec) || spec.length !== 4 || !spec.every((v, i) => valid(v, 0, i < 2 ? 9 : 3)))
+    if (!Array.isArray(spec) || spec.length !== 4 || !spec.every((v, i) => valid(v, 0, i < 2 ? 11 : 3)))
       return null
   for (const frame of m.frames) {
     if (!Array.isArray(frame) || frame.length !== m.cars.length) return null

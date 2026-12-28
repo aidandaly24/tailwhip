@@ -111,6 +111,7 @@ let movie = null,
   lineRun = false,
   lineMargin = 0,
   waitingMoment = false
+let destination = null, mapBack = 'races'
 let chapter = null,
   scene = null
 let contest = null,
@@ -459,8 +460,12 @@ checkSelection()
 // Persist settings and progress together. Accept newer local progress from other tabs.
 function syncCareer() {
   const current = read(key)
-  if (!current?.career || current.career.races <= career.races) return
+  if (!current?.career) return
+  const stamps = (current.career.partyModes | career.partyModes) & 255
+  if (stamps) career.partyModes = stamps
+  if (current.career.races <= career.races) return
   career = profile(current.career)
+  if (stamps) career.partyModes = stamps
   settings.looks = driverLooks(career, current.settings?.looks)
   fresh = current.fresh || []
   bests = current.bests
@@ -569,6 +574,8 @@ function archive() {
     ...history.filter((r) => r.epoch !== epoch),
   ].slice(0, 48)
 }
+import { stampParty } from './career.js'
+import { speak, talking } from './story-voice.js'
 function showScene(index, ending = false, summary = null) {
   clear()
   enable()
@@ -615,6 +622,7 @@ function finish() {
   if (!testDrive) reward.rally = recordRally(career, player.stats)
   if (chapter !== null) {
     const result = finishChapter(chapter, player, cars[1], career)
+    if (chapter === 4 && result.first && !testDrive) fresh.push(10)
     save()
     showScene(chapter, true, { ...result, gain: reward.gain, place: ranking.indexOf(player) + 1 })
     return
@@ -690,6 +698,7 @@ async function openPit(page = 'menu') {
   trial = false
   mode = 'pit'
   const state = (dashboard = { page })
+  layer.querySelector('.arena-screen article')?.scrollTo(0, 0)
   renderUI()
   const op = ['day', 'season'].includes(page) ? page : 'list'
   try {
@@ -1011,7 +1020,7 @@ function start(kind = 'quick', resume = null) {
   const char = series?.character ?? settings.character
   const grid = chapter !== null ? storyGrid(chapter) : (series?.grid ?? soloGrid(char))
   cars = Array.from({ length: trial ? 1 : 8 }, (_, i) => {
-    const c = driver(i, (settings.color + i) % 10, trial ? 0 : i === 0 ? 5 : i === 5 ? 0 : i)
+    const c = driver(i, (settings.color + i) % crew.length, trial ? 0 : i === 0 ? 5 : i === 5 ? 0 : i)
     c.character = grid[i]
     if (chapter !== null) {
       c.color = c.character
@@ -1057,6 +1066,14 @@ function start(kind = 'quick', resume = null) {
 }
 function endParty() {
   if (!contest || mode === 'partyResult') return
+  if (!testDrive) {
+    syncCareer()
+    const hadRiff = unlocked(career, crew[11])
+    if (stampParty(career, contest)) {
+      if (!hadRiff && unlocked(career, crew[11])) fresh.push(11)
+      save()
+    }
+  }
   mode = 'partyResult'
   count = 0
   clear()
@@ -1312,7 +1329,15 @@ function change(action) {
     return
   }
   if (kind === 'scene' && mode === 'scene') return sceneControl(key)
+  if (kind === 'pin' && mode === 'story' && episodes[+key]) {
+    destination = +key
+    renderUI()
+    layer.querySelector('[data-action="pin-' + destination + '"]')?.focus({preventScroll:true})
+    return
+  }
   if (kind === 'story' && !online) {
+    if (mode !== 'scene') mapBack = mode === 'home' ? 'home' : 'races'
+    destination = null
     chapter = scene = lesson = tape = film = series = reward = null
     trial = false
     cars = []
@@ -1795,6 +1820,16 @@ function change(action) {
     settings.steering = key
     save()
   }
+  if (kind === 'paces' && mode === 'races') {
+    const picker = layer.querySelector('.difficulty .tabs')
+    if (picker) {
+      const all = [0,1,3,2,4].map(id => '<button data-action="set-level-' + id + '" aria-pressed="' +
+        (settings.level === id) + '">' + difficulty(id).name + '</button>').join('')
+      picker.innerHTML = all
+      layer.querySelector('.pace-note').textContent = 'Select a pace for your rivals'
+    }
+    return
+  }
   if (kind === 'set') {
     settings[key] = key === 'quality' ? val : JSON.parse(val)
     save()
@@ -1930,6 +1965,7 @@ addEventListener('resize', () => {
 })
 document.addEventListener('visibilitychange', () => {
   if (bench) bench = benchmark()
+  if (mode === 'scene') speak(scene, settings)
   if (document.hidden) studio?.interrupt()
   if (document.hidden) clear()
 })
@@ -1964,7 +2000,12 @@ addEventListener('keydown', (e) => {
     return
   }
   if (['party', 'partyResult'].includes(mode) && e.code === 'Escape') return change('home')
-  if (mode === 'story' && e.code === 'Escape') return change('races')
+  if (mode === 'story' && e.code === 'Escape') return change(mapBack)
+  if (mode === 'story' && ['ArrowRight','ArrowDown','ArrowLeft','ArrowUp'].includes(e.code)) {
+    e.preventDefault()
+    const delta = e.code === 'ArrowRight' || e.code === 'ArrowDown' ? 1 : -1
+    return change('pin-' + mod((destination ?? Math.min(career.tour || 0,4)) + delta, episodes.length))
+  }
   if (revealing() && e.target.tagName !== 'BUTTON') {
     if (!e.repeat && ['Escape', 'Enter', 'Space'].includes(e.code)) {
       e.preventDefault()
@@ -2055,6 +2096,11 @@ addEventListener('blur', () => {
   if (mode === 'race' && !test && !online && !bench) pause()
 })
 function renderUI() {
+  const returning = layer.dataset.menu === mode && ['settings','controls','party','races'].includes(mode)
+  const scroll = returning ? layer.querySelector('.panel')?.scrollTop : 0
+  const focusAction = returning ? document.activeElement?.dataset.action : null
+  layer.dataset.menu = mode
+  speak(mode === 'scene' ? scene : null, settings)
   if (mode !== 'results') {
     leaveStudio()
     replay = null
@@ -2079,22 +2125,14 @@ function renderUI() {
         ? `<section class="menu workshop">${ui.btn(wrapBack, 'Back', 'left', true)}${rallyUI.collection(career.rally, tryWrap, ui.icon)}</section>`
         : ui.garage(settings, career, garageTab, preview, fresh, tryLook)
   }
-  if (mode === 'home' || mode === 'garage') {
-    const selected = layer.querySelector('.picked')
-    if (selected) {
-      const rail = selected.parentElement
-      if (rail.scrollWidth > rail.clientWidth)
-        rail.scrollLeft = selected.offsetLeft - rail.clientWidth / 2 + selected.offsetWidth / 2
-    }
-  }
   if (mode === 'watchMoment')
     layer.innerHTML = waitingMoment
       ? ui.panel('Loading replay…', ui.btn('home', 'Cancel', 'home'))
       : watchUI(movie, ui)
   if (mode === 'lineResult') layer.innerHTML = lineResult(movie, lineMargin, ui)
   if (mode === 'party') layer.innerHTML = partyMenu(ui, settings, career, gameChoice)
-  if (mode === 'partyResult' && contest) layer.innerHTML = partyPodium(ui, contest)
-  if (mode === 'story') layer.innerHTML = storyMenu(ui, career, settings.level)
+  if (mode === 'partyResult' && contest) layer.innerHTML = partyPodium(ui, contest, career)
+  if (mode === 'story') layer.innerHTML = storyMenu(ui, career, settings.level, destination, mapBack)
   if (mode === 'scene') layer.innerHTML = dialogue(scene, ui)
   if (mode === 'races')
     layer.innerHTML = ui.races(settings, career, modeChoice, selectedCup, active, trackPage)
@@ -2133,6 +2171,14 @@ function renderUI() {
       racingName ?? settings.nickname,
     )
     if (scroll && layer.querySelector('.votes')) layer.querySelector('.panel').scrollTop = scroll
+  }
+  if (mode === 'home' || mode === 'garage' || mode === 'host' || mode === 'invited') {
+    const selected = layer.querySelector('.picked')
+    if (selected) {
+      const rail = selected.parentElement
+      if (rail.scrollWidth > rail.clientWidth)
+        rail.scrollLeft = selected.offsetLeft - rail.clientWidth / 2 + selected.offsetWidth / 2
+    }
   }
   if (mode === 'clubs') layer.innerHTML = clubsUI(clubList(), club, socialStatus)
   if (mode === 'challengeGhost') layer.innerHTML = ghostUI(ghostRun, socialStatus)
@@ -2265,6 +2311,12 @@ function renderUI() {
       'Performance · ' + settings.quality,
     )
   }
+  if (returning) {
+    const panel = layer.querySelector('.panel')
+    if (scroll && panel) panel.scrollTop = scroll
+    if (focusAction && !ui.touch) Array.from(panel?.querySelectorAll('button') || [])
+      .find(b=>b.dataset.action === focusAction)?.focus({preventScroll:true})
+  }
   if (mode === 'stats' || mode === 'results') drawRally()
   updateAudio()
 }
@@ -2347,7 +2399,7 @@ function frame(now) {
   const dt = Math.min(0.25, (now - last) / 1000) || 0.016
   last = now
   if (mode === 'scene' && scene) {
-    if (storyShot(scene, view, document.hidden ? 0 : dt, lowMotion)) sceneControl('next')
+    if (storyShot(scene, view, document.hidden ? 0 : dt, lowMotion) && (!talking() || scene.age > 8)) sceneControl('next')
     return
   }
   if (mode === 'watchMoment' && movie) {
