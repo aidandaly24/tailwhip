@@ -73,7 +73,7 @@ npm install --no-save --package-lock=false playwright
 npx playwright install chromium
 ```
 
-You can also set `CHROME` to an existing Chromium executable. With the local server running, run `node qa/preview.cjs` to check the title, descriptions and artwork for the home page and room links with JavaScript disabled.
+You can also set `CHROME` to an existing Chromium executable. With the local server running, run `node qa/preview.cjs` to check the home page, friend invites and replay links. The check disables JavaScript and verifies titles, descriptions, preview text and the actual 1200 × 630 image served to link readers.
 
 For other checks, run each script from the repo root with Node.js, for example `node qa/drive.cjs`.
 
@@ -83,9 +83,10 @@ For other checks, run each script from the repo root with Node.js, for example `
 | Controls and sound | `qa/launch.cjs` for touch, `DESK=1 node qa/launch.cjs` for keyboard, `qa/steering.cjs` for simultaneous inputs |
 | Unlocks and customization | `qa/progression.cjs`, `qa/roster.cjs`, `qa/looks.cjs`, `qa/suits.cjs`, `qa/tour.cjs` for mastery and rewards |
 | Weekly rally | `qa/weekly.cjs` checks two reward tiers, previews, equipment, reload and offline fallback. Use a local server with `RACING_DATABASE_URL` unset. |
-| Practice | `qa/school.cjs` for twelve stars and liveries, `qa/powerups.cjs` for items, `qa/practice.cjs` for save isolation |
+| Practice | `qa/school.cjs` for all 18 stars and liveries, `qa/powerups.cjs` for items, `qa/practice.cjs` for save isolation |
 | Rivals and highlights | `qa/competition.cjs` for saved cups, rivalry and all nine sectors. Repeat with `REDUCED=1` for reduced motion |
 | Replay Studio | `qa/studio.cjs` for cameras, cancellation and photo and video downloads. Set `CAPTURE_DIR` to an existing folder to keep exports |
+| Private parties | `qa/party-room.cjs` cycles through all eight modes in one two-browser room and checks guest votes, results and unchanged career totals |
 | Shared races | `qa/pair.cjs` with two clients, `--bots` for spectators or `--club` for a club rematch. `qa/season.cjs` covers clubs and ghosts. Set `PORTABLE=1` for device-only links |
 | Mobile and performance | `qa/phone.cjs` for touch and viewport changes, `qa/performance.cjs` for asset loading and the normal animation loop |
 
