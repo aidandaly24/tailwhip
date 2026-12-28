@@ -60,7 +60,7 @@ The moving start submitted 19% fewer draws and 24.1% fewer triangles. The matchi
 
 ## Replay and save checks
 
-Rook and Sol only enter a race when the player chooses them. Run `node qa/rival-cups.mjs` to test each in the player seat across all three cups and difficulties. This check uses CPU controls and settles each race when the player finishes. It restores the cup after the first three rounds, compares the rival and points, and samples each highlight at 24 fps. These 72 races are separate from the balance comparison above.
+Rook and Sol only enter a Grand Prix when the player chooses them. Run `node qa/rival-cups.mjs` to test each in the player seat across all three cups and difficulties. This check uses CPU controls and settles each race when the player finishes. It restores the cup after the first three rounds, compares the rival and points, and samples each highlight at 24 fps. These 120 races are separate from the balance comparison above.
 
 - `node qa/competition.cjs` compares saved cup totals across a reload, repeats with a legacy save, seeks across independent highlights, then compares a second time trial against all nine saved sectors.
 - `node qa/school.cjs` covers touch, keyboard, a release and re-press in the same render frame, the three-star goals and the difference between a preview and equipped gear. It also stalls four consecutive frames for 250 ms each during the blue warning. The shield must still earn three stars. The coach advances up to 50 ms per rendered frame at race speed, or 32.5 ms in slow motion. Competitive races use their own clock.

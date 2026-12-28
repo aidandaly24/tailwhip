@@ -1,6 +1,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { advance, driver, cpu, collide } from '../src/sim.js'
+import { rivals } from '../src/difficulty.js'
 import { courses, limits, selectCourse } from '../src/courses.js'
 
 function kart(overrides) {
@@ -193,7 +194,7 @@ if (process.env.KART_MATRIX)
       for (const course of courses) {
         selectCourse(course.id)
         const means = []
-        for (let level = 0; level < 3; level++) {
+        for (const { id: level } of rivals) {
           const cars = Array.from({ length: 8 }, (_, n) => driver(n, (course.id + n) % 10))
           for (let i = 1; i <= 120 * 245; i++) {
             for (const c of cars) {
@@ -214,7 +215,9 @@ if (process.env.KART_MATRIX)
           'mean finish times in seconds',
           means.map((t) => t.toFixed(2)),
         )
-        assert(means[0] > means[1] && means[1] > means[2])
+        for (let i = 1; i < means.length; i++) {
+          assert(means[i] < means[i - 1], course.name + ' · ' + rivals[i].name + ' pace')
+        }
       }
     } finally {
       selectCourse(0)

@@ -2,6 +2,7 @@
 // when selected, so exercise each one in the player seat for full cups.
 import assert from 'node:assert/strict'
 import { advance, collide, cpu, driver, order } from '../src/sim.js'
+import { rivals } from '../src/difficulty.js'
 import { selectCourse } from '../src/courses.js'
 import { crew, cups, newCup, scoreCup, validateCup, prizes, profile } from '../src/career.js'
 import { cupDuel } from '../src/duel.js'
@@ -75,7 +76,7 @@ function round(series) {
 const original = Math.random
 try {
   for (const driver of crew.filter((k) => k.secret)) {
-    for (let level = 0; level < 5; level++) {
+    for (const { id: level, name } of rivals) {
       for (const [id, cup] of cups.entries()) {
         let seed = driver.id * 100 + level * 10 + id
         Math.random = () => (seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0) / 4294967296
@@ -89,7 +90,7 @@ try {
           stats.reloads++
         }
         assert.equal(series.round, cup.tracks.length)
-        console.log(driver.name, cup.name, ['Rookie', 'Sport', 'Pro', 'Turbo', 'Elite'][level], 'passed')
+        console.log(driver.name, cup.name, name, 'passed')
       }
     }
   }

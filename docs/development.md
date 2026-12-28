@@ -49,7 +49,7 @@ These checks run directly in Node.js without a server.
 | `node --test qa/silhouette.test.js` | Suit colors, knee bends and boot contact on the podium, plus seated driver draw counts |
 | `KART_MATRIX=1 npm test` | All standard tests plus eight drivers on every course at every difficulty |
 | `node qa/balance.mjs --level=sport --seeds=3` | Finishing gaps, item use and wins by grid slot. Add `--json` for machine-readable results |
-| `node qa/rival-cups.mjs` | 18 full cups with Rook and Sol, 54 saved cup reloads and a frame check for each replay |
+| `node qa/rival-cups.mjs` | 30 full cups with Rook and Sol, 90 saved cup reloads and a frame check for each replay |
 
 See [race checks](race-checks.md) for the test conditions and measured results.
 
@@ -92,6 +92,8 @@ For other checks, run each script from the repo root with Node.js, for example `
 Driver voices use a 14.4-second mono MP3 for each driver. The nine 1.6-second slots contain two jump calls, two passes, a laugh, two reactions to hits and two wins. `public/voices/pack.mp3` holds one pass per driver in crew order. This lets a full grid use two files. Time Trial and Driving School only load the selected driver. Run `MIX_ONLY=1 node qa/motion.cjs` to render a jump and victory with the browser mixer.
 
 For account checks, run `node qa/cloud.cjs` after building. It starts a disposable server on port 4199 with a mock identity provider and in-memory saves. It covers verification, password resets, expired sessions, two-browser sync, offline retries, account switching and recovery from an older save prompt without sending email.
+
+Run `node qa/story-sync.cjs` separately to alternate between desktop and mobile browser contexts on the same fixture. This checks that Story chapters, stars, XP and the Turbo and Elite records follow the account after signing in once on each device.
 
 ### Visual checks
 
