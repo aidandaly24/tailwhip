@@ -2030,7 +2030,9 @@ addEventListener('keydown', (e) => {
   }
   if (mode === 'home' && ['ArrowLeft', 'ArrowRight'].includes(e.code)) {
     e.preventDefault()
-    change('driver-' + mod((preview ?? settings.character) + (e.code === 'ArrowLeft' ? -1 : 1), crew.length))
+    const index = ui.lineup.findIndex((k) => k.id === (preview ?? settings.character))
+    const next = mod(index + (e.code === 'ArrowLeft' ? -1 : 1), ui.lineup.length)
+    change('driver-' + ui.lineup[next].id)
     return
   }
   if (

@@ -127,10 +127,12 @@
 .islands .tall {display:none}
 .map-pin {
   position:absolute; left:var(--x); top:var(--y);
-  transform:translate(-50%,-16%);display:flex;flex-direction:column;align-items:center;
+  /* Keep the anchor independent of the global button:active transform. */
+  translate:-50% -16%;display:flex;flex-direction:column;align-items:center;
   font:italic 800 clamp(20px,2.6cqw,39px)/1 Condensed;
   filter:drop-shadow(0 4px 0 #14214455);
 }
+.map-pin:active {transform:none;filter:brightness(1.15)}
 .stop-0 {--x:11.17%;--y:61.875%}
 .stop-1 {--x:30.08%;--y:33.33%}
 .stop-2 {--x:49.33%;--y:68.54%}

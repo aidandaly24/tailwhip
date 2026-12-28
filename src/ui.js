@@ -88,6 +88,8 @@ export const face = (id, look = 0) =>
   `<i aria-hidden="true" class="portrait${id >= 10 ? ' guest' : ''}" style="--offset:${id >= 10 ? (id-10)*100 : (100 * id) / 9}%;--style:${(100 * look) / 3}%"></i>`
 const stars = (n) => '<b class="stars">' + '★'.repeat(n) + '<i>' + '★'.repeat(3 - n) + '</i></b>'
 const clue = (id) => (id === 8 ? 'Make every jump count.' : 'The view is best from the top.')
+// Display order only. Driver IDs are stable in saves, race packets and sprite sheets.
+export const lineup = [...crew.slice(0, 8), ...crew.slice(10), ...crew.slice(8, 10)]
 export function roster(s, p, preview, fresh = [], inGarage = false) {
   const chosen = crew[preview ?? s.character],
     hidden = mystery(p, chosen.id),
@@ -113,7 +115,7 @@ export function roster(s, p, preview, fresh = [], inGarage = false) {
     '<span>' +
     caption +
     '</span></div><div class="lineup">' +
-    crew
+    lineup
       .map((k) => {
         const locked = !unlocked(p, k)
         if (mystery(p, k.id))

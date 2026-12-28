@@ -55,6 +55,8 @@ const assert = require('node:assert/strict')
     assert.deepEqual(requests, ['crew.webp?v=13'])
     assert.equal(await page.locator('.driver').count(), 12)
     assert.equal(await page.locator('.driver.picked').getAttribute('data-action'), 'driver-2')
+    assert.deepEqual(await page.locator('.lineup .driver').evaluateAll(nodes =>
+      nodes.map(n => n.dataset.action)), [0,1,2,3,4,5,6,7,10,11,8,9].map(id => 'driver-' + id))
     await snap('zippy')
     await page.locator('[data-action="driver-0"]').tap()
     await page.evaluate(() => qa.step(0, 1))
