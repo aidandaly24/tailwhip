@@ -1,7 +1,7 @@
 import { wetness } from './courses.js'
 import { profile, shutter, stabilizeSun } from './photography.js'
 import { airSource } from './airlight.js'
-import { framePacer } from './pacing.js'
+import { framePacer, lightTier, raceRatio } from './pacing.js'
 import * as T from 'three'
 import { HDRLoader } from 'three/examples/jsm/loaders/HDRLoader.js'
 import { FullScreenQuad } from 'three/examples/jsm/postprocessing/Pass.js'
@@ -314,10 +314,11 @@ void main(){
  w/=w.w;
  float D=viewD(v);
  vec4 old=w;
+ bool racer=false;
  if(D<89.){
  for(int j=0;j<8;j++){
  vec3 r=abs(w.xyz-cars[j]);
- if(max(r.x,r.z)<1.45&&abs(r.y-.79)<.794){old.xyz-=delta[j];break;}
+ if(max(r.x,r.z)<1.45&&abs(r.y-.79)<.794){old.xyz-=delta[j];racer=true;break;}
  }}
  vec4 past=prevVP*old;
  vec2 uv=past.xy/max(.00001,past.w)*.5+.5;
@@ -339,7 +340,7 @@ void main(){
  vec3 bounded=clamp(hist.rgb,lo-.009,hi+.009);
  color=mix(color,bounded,mixHistory*accept);
  float speed=length(vel/pixel);
- if(blur>0.&&speed>1.5&&D<140.){
+ if(!racer&&blur>0.&&speed>1.5&&D<140.){
  vec2 span=vel*min(blur,13./speed);
  vec3 motion=color;float sum=1.;
  for(int i=1;i<=5;i++){
@@ -411,7 +412,8 @@ void main(){
   vec3 e=texture2D(img,v+vec2(p.x,-p.y)).rgb;
   vec3 avg=(a+b+d+e)*.25;
   float edge=dot(abs(avg-c),vec3(.2126,.7152,.0722));
-  c=mix(c,avg,.45*smoothstep(.035,.27,edge))+.052*max(avg-1.,vec3(0.));
+  // Keep narrow strokes and the driver silhouette clear in the light pass.
+  c=mix(c,avg,.27*smoothstep(.045,.32,edge))+.052*max(avg-1.,vec3(0.));
   // Project the reflected ray into this frame. A depth check rejects
   // foreground objects and the opposite side of the same road.
   if(surface.a<-.001){
@@ -550,28 +552,20 @@ export function upgrade(ctx, textures) {
   const mobile = matchMedia('(pointer:coarse)').matches
   function resize() {
     low = settings.quality === 'fast'
-    fast = low || (!menu && settings.quality === 'auto' && (mobile || auto < 0.89))
-    const cap = ceremony
-      ? low
-        ? 1120000
-        : 2300000
-      : low
-        ? 620000
-        : mobile && fast
-          ? 800000
-          : settings.quality === 'high'
-            ? 3600000
-            : menu
-              ? 2150000
-              : 1750000
-    const ratio =
-      Math.min(
-        Math.sqrt(cap / (innerWidth * innerHeight)),
-        Math.min(devicePixelRatio, ceremony ? 2.4 : low ? 1.32 : mobile && fast ? 1.72 : 2),
-      ) * (settings.quality === 'auto' && !menu && !ceremony && !fixed ? auto : 1)
-    w = Math.round(innerWidth * ratio)
-    h = Math.round(innerHeight * ratio)
+    const adaptive = settings.quality === 'auto' && !menu && !ceremony && !fixed
+    fast = low || (!menu && settings.quality === 'auto' && (mobile || (!fixed && auto <= lightTier)))
+    const cap = ceremony ? (low ? 1120000 : 2300000)
+      : low ? 620000 : settings.quality === 'high' ? 3600000
+      : menu ? 2150000 : mobile ? 800000 : 1750000
+    const ratio = adaptive
+      ? raceRatio(innerWidth, innerHeight, devicePixelRatio, mobile, auto)
+      : Math.min(devicePixelRatio, Math.sqrt(cap / (innerWidth * innerHeight)),
+          ceremony ? 2.4 : low ? 1.32 : mobile && fast ? 1.72 : 2)
     renderer.setDrawingBufferSize(innerWidth, innerHeight, ratio)
+    // Three floors fractional device pixels. A one-texel mismatch here
+    // resamples even a stationary picture in the final fullscreen pass.
+    w = renderer.domElement.width
+    h = renderer.domElement.height
     current.setSize(w, h)
     for (let buf of [read, write]) buf.setSize(fast || ceremony ? 1 : w, fast || ceremony ? 1 : h)
     if (fast || ceremony) {

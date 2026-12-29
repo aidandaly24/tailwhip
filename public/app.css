@@ -312,6 +312,31 @@ p {
   text-transform: uppercase;
   margin: 6px 0 24px;
 }
+.panel:has(.pause-sound) .eyebrow {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  min-height: 44px;
+}
+.pause-sound {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  min-height: 44px;
+  min-width: 124px;
+  padding: 0 12px;
+  border-radius: 4px;
+  background: #253452;
+  color: #fff;
+  font: italic 800 18px/1 Condensed;
+  letter-spacing: normal;
+  text-transform: uppercase;
+}
+.pause-sound[aria-checked='true'] {
+  background: var(--cream);
+  color: #10192e;
+}
 .panel p {
   font-size: 16px;
   line-height: 1.42;

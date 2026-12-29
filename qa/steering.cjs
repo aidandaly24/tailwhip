@@ -103,6 +103,16 @@ const assert = require('node:assert/strict')
     await touch('End')
     await tap('pause')
     assert.equal(await page.locator('[data-action="practice-pick"]').count(), 0)
+    const sound = page.getByRole('switch', { name: 'Game sound' })
+    const pausedAt = await page.evaluate(() => qa.sim)
+    for (const on of [false, true]) {
+      await sound.tap()
+      assert.equal(await sound.getAttribute('aria-checked'), String(on))
+      const state = await page.evaluate(() => [
+        qa.mode, qa.sim, qa.settings.sound, JSON.parse(localStorage.apexCareerV1).settings.sound,
+      ])
+      assert.deepEqual(state, ['paused', pausedAt, on, on])
+    }
     await select('drag')
     await snap('paused')
     await tap('pause')

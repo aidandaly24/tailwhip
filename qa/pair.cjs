@@ -106,6 +106,12 @@ const base = process.env.URL || 'http://localhost:' + (process.env.QA_PORT || 41
       for (const p of [g, a]) {
         await p.evaluate(() => qa.tick(0.05))
         await press(p, 'pause')
+        const sound = p.getByRole('switch', { name: 'Game sound' })
+        await sound.click()
+        assert.equal(await sound.getAttribute('aria-checked'), 'false')
+        await sound.press('Space')
+        assert.equal(await sound.getAttribute('aria-checked'), 'true')
+        assert.ok(await p.evaluate(() => qa.mode === 'race' && !!qa.net))
         await press(p, 'home')
       }
       console.log('Bots, spectating, changing live camera, standings and instant rematch passed')

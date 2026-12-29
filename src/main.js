@@ -2051,7 +2051,7 @@ addEventListener('keydown', (e) => {
     if (!e.repeat) change(e.code === 'ArrowLeft' ? 'turn-left' : 'turn-right')
     return
   }
-  if (e.target.tagName === 'BUTTON' && ['Enter', 'Space'].includes(e.code) && mode !== 'race') return
+  if (e.target.tagName === 'BUTTON' && ['Enter', 'Space'].includes(e.code) && (mode !== 'race' || exitPrompt)) return
   if (e.code === 'Escape' && !e.repeat) {
     if (mode === 'pit') return change(dashboard.page === 'menu' ? 'home' : 'pit')
     if (online?.publicRace && mode !== 'race') return change('pit')
@@ -2104,7 +2104,8 @@ addEventListener('blur', () => {
   if (mode === 'race' && !test && !online && !bench) pause()
 })
 function renderUI() {
-  const returning = layer.dataset.menu === mode && ['settings','controls','party','races'].includes(mode)
+  const returning = layer.dataset.menu === mode &&
+    (['settings', 'controls', 'party', 'races', 'paused'].includes(mode) || exitPrompt)
   const scroll = returning ? layer.querySelector('.panel')?.scrollTop : 0
   const focusAction = returning ? document.activeElement?.dataset.action : null
   layer.dataset.menu = mode
@@ -2211,6 +2212,7 @@ function renderUI() {
           ui.steeringChoices(settings) +
           ui.btn('pause', 'Keep racing', 'play', true) +
           ui.btn('home', 'Leave room', 'home'),
+        ui.pauseSound(settings.sound),
       )
     else {
       layer.innerHTML =
@@ -2256,6 +2258,7 @@ function renderUI() {
             : '') +
         ui.btn('restart', 'Restart', 'retry') +
         ui.btn('home', 'Main menu', 'home'),
+      ui.pauseSound(settings.sound),
     )
   if (mode === 'results' && online) {
     const scroll = layer.querySelector('.finish article')?.scrollTop

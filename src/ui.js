@@ -260,6 +260,11 @@ const tips = {
   drag: 'Touch the road and drag left or right. Lift to straighten.',
   stick: 'Touch anywhere in the lower left. Slide to steer and lift to center.',
 }
+export function pauseSound(on) {
+  return `Tailwhip<button class="pause-sound" data-action="sound" role="switch" aria-label="Game sound" aria-checked="${on}">
+    ${icon(on ? 'volume' : 'mute')} Sound ${on ? 'on' : 'off'}
+  </button>`
+}
 export function steeringChoices(s) {
   if (!touch) return ''
   return (
