@@ -23,7 +23,7 @@
 - **Grand Prix** — Chase the podium across four races. Pass a rival late and they may guard the inside line next time.
 - **Time Trial** — Find the sector costing you time, then send a friend your ghost to beat.
 - **Quick Play** — Join a public grid as a guest, vote on a track and warm up while the grid fills. Watch an ongoing race to join the next round.
-- **Ranked** — Match with two to eight human drivers. Complete five placement races, climb seven tiers and fight for the monthly Top 100.
+- **Ranked** — Match with two to eight human drivers. Complete five placement races, climb seven tiers and fight for the Top 100. If you’re still alone after 30 seconds, switch to Quick Play without losing a placement.
 - **Daily Cup** — Chase the fastest verified three-lap time on today's circuit and earn a limited-time kart wrap.
 - **Race friends** — Invite up to seven friends with one link. Vote on the track and keep score across rematches.
 
@@ -52,6 +52,10 @@
 
 **Win a new look.** Check [Weekly rally](docs/how-to-play.md#weekly-rally) under Progress → Challenges. Complete your goal for a permanent kart wrap. Help the community reach its target to unlock the foil edition, too.
 
+## Opening week
+
+From **January 1–7, 2027 UTC**, finish a Ranked race or a solo Daily Cup to keep the Founder’s wrap and badge for online races. Each day, get one point for completing the Cup and another for a Ranked win. See the Top 100 in Multiplayer. The first Ranked meetup is January 1, 20:00–21:00 UTC. Season 1 includes December placements and ends February 1 at 00:00 UTC.
+
 ## Run locally
 
 Tailwhip runs on Three.js and WebGL 2. Use Node.js 22 or 24 to build it.
@@ -64,4 +68,4 @@ npm start
 
 Open [localhost:4173](http://localhost:4173). Guest races and local rooms work without credentials. Rebuild after editing the game. Run `npm test` to check the simulation and progression.
 
-[Development guide](docs/development.md) · [Race checks](docs/race-checks.md) · [Credits](docs/credits.md) · [Report a bug](https://github.com/aidandaly24/tailwhip/issues/new?template=bug_report.yml)
+[Privacy and game data](https://www.playtailwhip.com/privacy) · [Development guide](docs/development.md) · [Race checks](docs/race-checks.md) · [Credits](docs/credits.md) · [Report a bug](https://github.com/aidandaly24/tailwhip/issues/new?template=bug_report.yml)

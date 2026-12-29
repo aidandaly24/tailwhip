@@ -18,8 +18,13 @@ const assert = require('node:assert/strict')
   const fixture = await require('./account-fixture.cjs')()
   try {
     const base = fixture.base
-    async function open() {
-      const p = await browser.newPage({ ignoreHTTPSErrors: true, viewport: { width: 393, height: 690 } })
+    async function open(phone = false) {
+      const p = await browser.newPage({
+        ignoreHTTPSErrors: true,
+        isMobile: phone,
+        hasTouch: phone,
+        viewport: phone ? { width: 393, height: 690 } : { width: 1024, height: 620 },
+      })
       p.setDefaultTimeout(70000)
       p.on('pageerror', (e) => {
         throw e
@@ -35,7 +40,7 @@ const assert = require('node:assert/strict')
     const sync = async (p) => {
       await click(p, 'sync')
     }
-    const [a, b] = await Promise.all([open(), open()])
+    const [a, b] = await Promise.all([open(), open(true)])
     for (const op of ['create', 'connect', 'reveal', 'unlink', 'read']) {
       const result = await a.request.post(base + '/api/save', {
         headers: { Origin: base, 'X-Race-Sync': '1' },
@@ -94,9 +99,23 @@ const assert = require('node:assert/strict')
         (c) => c.name === 'tailwhip' && c.httpOnly && c.sameSite === 'Strict',
       ),
     )
+    await click(a, 'cloud-status')
+    await wait(a, 'cloud-request')
+    await click(a, 'cloud-request')
+    await a.locator('.sync-error').waitFor()
+    await a.fill('#erase-confirm', 'DELETE')
+    await click(a, 'cloud-request')
+    await wait(a, 'cloud-cancel')
+    await click(a, 'cloud-tologin')
     await sync(b)
     await submit(b, { email, password })
     await stored(b, 1)
+    await click(b, 'cloud-status')
+    await wait(b, 'cloud-cancel')
+    await click(b, 'cloud-cancel')
+    await wait(b, 'cloud-request')
+    await click(b, 'cloud-tologin')
+    console.log('Confirmed a deletion request, viewed and cancelled from a second device')
     assert.equal(await b.locator('[data-action=cloud-remote]').count(), 0)
     assert.equal(await b.evaluate(() => qa.career.races), 1)
     assert.equal(await b.evaluate(() => qa.settings.looks[0]), 1)
@@ -157,10 +176,14 @@ const assert = require('node:assert/strict')
     await b.unroute('**/api/save')
     await staleRead(b)
     // Different track records are genuinely divergent. Keep the choice here.
-    await a.evaluate(() => { qa.career.records[0][0] = 71 })
+    await a.evaluate(() => {
+      qa.career.records[0][0] = 71
+    })
     await click(a, 'driver-0')
     await stored(a, 4)
-    await b.evaluate(() => { qa.career.records[1][0] = 82 })
+    await b.evaluate(() => {
+      qa.career.records[1][0] = 82
+    })
     await click(b, 'driver-2')
     await b.waitForFunction(() => JSON.parse(localStorage.tailwhipAccountV2).conflict)
     await b.unroute('**/api/save')
@@ -193,11 +216,14 @@ const assert = require('node:assert/strict')
     assert.equal(await b.evaluate(() => localStorage.getItem('tailwhipAccountV2')), null)
     assert.equal(await b.evaluate(() => qa.career.races), 2)
     // Even a strictly more advanced save needs confirmation if it belonged to another profile.
-    const advance = (page) => page.evaluate(() => {
-      qa.career.races++
-      qa.career.xp += 200
+    const advance = (page) =>
+      page.evaluate(() => {
+        qa.career.races++
+        qa.career.xp += 200
+      })
+    await b.evaluate(() => {
+      localStorage.tailwhipLastProfile = 'another-profile'
     })
-    await b.evaluate(() => { localStorage.tailwhipLastProfile = 'another-profile' })
     await advance(b)
     await submit(b, { email, password: changed })
     await wait(b, 'cloud-remote')
@@ -226,8 +252,8 @@ const assert = require('node:assert/strict')
     })
     await a.reload()
     await a.waitForSelector('body[data-ready]', { state: 'attached' })
-    await a.waitForFunction(() =>
-      qa.career.races === 3 && !JSON.parse(localStorage.tailwhipAccountV2).conflict,
+    await a.waitForFunction(
+      () => qa.career.races === 3 && !JSON.parse(localStorage.tailwhipAccountV2).conflict,
     )
     console.log('Automatic retry, account switch protection, device-ahead sign-in and old saves passed')
     console.log(

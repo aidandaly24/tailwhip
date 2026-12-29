@@ -1,8 +1,21 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { arena, simulate, delta } from '../server/arena.js'
+import { poller, syncBatch } from '../server/arena-batch.js'
 import { memoryStore } from '../server/arena-store.js'
-import { encodeInput, decodeInput, seedRun, rankName, dayAt } from '../src/league.js'
+import {
+  encodeInput,
+  decodeInput,
+  seedRun,
+  rankName,
+  dayAt,
+  seasonAt,
+  opening,
+  openingEnd,
+  seasonEnd,
+  quickOffer,
+  earned,
+} from '../src/league.js'
 import { driver, advance, cpu } from '../src/sim.js'
 import { selectCourse, courseId } from '../src/courses.js'
 
@@ -190,4 +203,131 @@ test('Disconnect grace, DNF penalty, zero finishers and no fabricated points', a
   assert.equal(db.drivers.get('first').races, 0)
   assert.ok((await arena(db, join(3), 'first', start + 41500)).error)
   assert.ok((await arena(db, join(3), 'first', start + 85000)).room)
+})
+test('Extended first season preserves December placements and resets exactly once', () => {
+  assert.equal(seasonAt(opening - 1), seasonAt(opening))
+  assert.equal(seasonAt(opening), seasonAt(seasonEnd - 1))
+  assert.equal(seasonAt(seasonEnd), '2027-02')
+})
+test('Opening week uses the server green light, grants once, limits points per day and keeps the wrap', async () => {
+  const db = memoryStore()
+  let serial = 1
+  const finish = async (when, kind = 'daily') => {
+    const a = ++serial
+    const { room } = await arena(db, join(a, kind), 'pilot', when)
+    if (kind === 'ranked') await arena(db, join(++serial), 'other', when)
+    const r = db.rooms.get(room)
+    if (!r.epoch) await arena(db, { op: 'sync', room, ...seat(a) }, null, when + 9100)
+    assert(r.epoch)
+    // Place both server checkpoints one packet from settlement.
+    r.players.forEach((p, i) => (p.state = [1300, 0, 40, 0, 0, 90 + i]))
+    const packet = { op: 'sync', room, epoch: r.epoch, ...seat(a) }
+    const settled = await arena(db, packet, null, r.epoch + 1000)
+    const retry = await arena(db, packet, null, r.epoch + 1200)
+    assert.deepEqual(retry.result, settled.result)
+    return settled.result
+  }
+  assert(!(await finish(opening - 5701)).unlock.includes(3))
+  assert((await finish(opening)).unlock.includes(3))
+  assert(!(await finish(opening + 120000)).unlock.includes(3))
+  assert.equal(db.drivers.get('pilot').openingScore, 1)
+  await finish(opening + 240000, 'ranked')
+  await finish(opening + 480000, 'ranked')
+  assert.equal(db.drivers.get('pilot').openingScore, 2)
+  assert(earned(db.drivers.get('other'))[3])
+  assert(!db.drivers.get('other').openingScore)
+  await finish(openingEnd - 5701)
+  assert.equal(db.drivers.get('pilot').openingScore, 3)
+  await finish(openingEnd + 200000)
+  const board = await arena(db, { op: 'opening' }, null, openingEnd + 300000)
+  assert.deepEqual(
+    board.top.map((p) => p.score),
+    [3],
+  )
+  assert(!('id' in board.top[0]))
+  const race = await arena(db, { ...join(++serial, 'daily'), paint: 3, badge: 3 }, 'pilot', seasonEnd)
+  assert.equal(race.grid[0].kit[7], 11)
+  assert.equal(race.grid[0].badge, 3)
+  assert.equal(db.drivers.get('pilot').races, 0)
+  const other = await arena(db, { ...join(++serial, 'daily'), paint: 3, badge: 3 }, 'new', seasonEnd)
+  assert(!other.grid[0].kit[7])
+  assert.equal(other.grid[0].badge, undefined)
+})
+test('Ranked offers Quick Play after 30s, without losing a matching opponent or penalising retries', async () => {
+  for (const matched of [true, false]) {
+    const db = memoryStore()
+    const { room } = await arena(db, join(1), 'one', start)
+    const poll = (ms, toQuickPlay = false) =>
+      arena(db, { op: 'sync', room, toQuickPlay, ...seat(1) }, null, start + ms)
+    const r = await poll(15000)
+    assert(!quickOffer({ ...r, now: () => start + 29999 }))
+    assert(quickOffer({ ...r, now: () => start + 30000 }))
+    assert(!(await poll(29999, true)).switched)
+    if (matched) await arena(db, join(2), 'two', start + 30001)
+    for (const t of [30002, 31000]) {
+      const reply = await poll(t, true)
+      if (matched) {
+        assert.equal(reply.members.length, 2)
+        assert.equal(db.drivers.get('one').active, room)
+      } else {
+        assert.equal(reply.switched, true)
+        assert.equal(db.drivers.get('one').active, null)
+        assert.equal(db.drivers.get('one').cooldown, 0)
+      }
+    }
+  }
+})
+test('No queue estimate without five recent independent grids', async () => {
+  const db = memoryStore()
+  for (let i = 0; i < 5; i++) {
+    const id = String(i),
+      epoch = start - i * 1000
+    await db.save({
+      id,
+      kind: 'ranked',
+      touched: start,
+      epoch,
+      players: [],
+      matchWait: [3000, 95000, 5000, 6000, 4000][i],
+    })
+    const out = await arena(db, { op: 'list' }, null, start)
+    assert.equal(out.typical, i === 4 ? 5 : undefined)
+  }
+  assert.equal((await arena(db, { op: 'list' }, null, start + 600001)).typical, undefined)
+})
+test('One locked read and write per batch, seat validation and committed replies only', async () => {
+  const db = memoryStore()
+  const { room } = await arena(db, join(1), 'one', start)
+  await arena(db, join(2), 'two', start)
+  const { epoch } = await arena(db, { ...seat(1), op: 'sync', room }, null, start + 9100)
+  let writes = 0,
+    reads = 0
+  const counted = {
+    ...db,
+    room: (id) => {
+      reads++
+      return db.room(id)
+    },
+    save: (r) => {
+      writes++
+      return db.save(r)
+    },
+  }
+  const msg = (i) => ({ ...seat(i), room, op: 'sync', epoch, inputs: [383], from: 0, gridKnown: i === 1 })
+  const poll = poller(
+    (fn) => fn(counted),
+    () => epoch + 100,
+  )
+  const replies = await Promise.all([poll(msg(1)), poll(msg(2)), poll(msg(3))])
+  assert.equal(replies[0].ack, 1)
+  assert.equal(replies[0].grid, undefined)
+  assert.equal(replies[1].grid.length, 2)
+  assert(replies[2].error)
+  assert.deepEqual([reads, writes], [1, 1])
+  await assert.rejects(syncBatch(db, [msg(1), { ...msg(2), room: 'wrong' }], epoch + 100))
+  const failing = poller(async () => {
+    throw Error('rollback')
+  })
+  const both = await Promise.allSettled([failing(msg(1)), failing(msg(2))])
+  assert(both.every((r) => r.status === 'rejected'))
 })

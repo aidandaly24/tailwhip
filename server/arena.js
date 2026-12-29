@@ -7,6 +7,7 @@ import {
   decodeInput,
   seedRun,
   rankName,
+  isOpening,
   dayAt,
   seasonAt,
   dailyTrack,
@@ -30,6 +31,7 @@ function badge(p) {
     wins: p.wins,
     rank: rankName(p),
     best: p.best,
+    score: p.openingScore || 0,
   }
 }
 async function profile(store, id, now) {
@@ -51,6 +53,7 @@ async function profile(store, id, now) {
       flag: p?.flag || 0,
       character: p?.character || 0,
       active: p?.active,
+      ...(p?.founder ? { founder: true } : {}),
       cooldown: p?.cooldown || 0,
     }
   if (p.day !== day) Object.assign(p, { day, best: null, dailyFinishes: 0 })
@@ -92,6 +95,10 @@ function lobby(r, now) {
     else if (!r.start) r.start = now + 9000
   }
   if (!r.start || now < r.start) return
+  if (r.kind === 'ranked') {
+    const [first, second] = r.players.map((p) => p.joined).sort((a, b) => a - b)
+    r.matchWait = Math.max(0, second - first)
+  }
   r.epoch = now + 5700
   r.deadline = r.epoch + 360000
   r.grid = r.players.map(member)
@@ -209,6 +216,17 @@ async function settle(store, r, now) {
           h[k.time < o.time ? 'wins' : 'losses']++
           p.rivals = [h, ...p.rivals.filter((x) => x.id !== o.id)].slice(0, 20)
         }
+      }
+    }
+    // Use the green light, never a client clock or retry timestamp.
+    if (finished && isOpening(r.epoch)) {
+      p.founder = true
+      const key = dayAt(r.epoch) + (daily ? '-cup' : '-win')
+      const stamps = (p.stamps ??= [])
+      if ((daily || i === 0) && !stamps.includes(key)) {
+        stamps.push(key)
+        p.openingScore = stamps.length
+        p.openingAt = now
       }
     }
     const record = {
@@ -367,8 +385,8 @@ async function join(store, msg, id, now, token) {
   if (user) {
     const gear = earned(user)
     if (msg.dress && gear[0]) p.kit[0] = 4
-    if ([1, 2].includes(msg.paint) && gear[msg.paint]) p.kit[7] = 8 + msg.paint
-    if (gear[msg.badge] === true && idx(msg.badge, 3)) p.badge = msg.badge
+    if ([1, 2, 3].includes(msg.paint) && gear[msg.paint]) p.kit[7] = 8 + msg.paint
+    if (gear[msg.badge] === true && idx(msg.badge, 4)) p.badge = msg.badge
     if (kind !== 'casual') {
       Object.assign(user, { name, flag, character, active: r.id })
       await store.write(user)
@@ -382,9 +400,20 @@ async function join(store, msg, id, now, token) {
 export async function arena(store, msg, id = null, now = Date.now()) {
   const { op } = msg
   if (op === 'list') {
-    const rooms = (await available(store, now)).filter((r) => r.kind !== 'daily')
+    const recent = await store.list(now - 600000)
+    const waits = recent
+      .filter((r) => r.kind === 'ranked' && r.epoch > now - 600000 && Number.isFinite(r.matchWait))
+      .map((r) => r.matchWait)
+      .sort((a, b) => a - b)
+    const rooms = recent
+      .filter((r) => r.kind !== 'daily')
+      .map((r) => ({ ...r, players: r.players.filter((p) => human(p, now)) }))
+      .filter((r) => r.players.length)
     return {
       now,
+      ...(waits.length >= 5
+        ? { typical: Math.max(1, Math.round(waits[Math.floor(waits.length / 2)] / 1000)) }
+        : {}),
       online: rooms.reduce((n, r) => n + r.players.length, 0),
       waiting: rooms.filter((r) => r.kind === 'ranked' && !r.epoch).reduce((n, r) => n + r.players.length, 0),
       rooms: rooms
@@ -393,6 +422,7 @@ export async function arena(store, msg, id = null, now = Date.now()) {
         .slice(0, 40),
     }
   }
+  if (op === 'opening') return { now, top: (await store.top(op)).map(badge) }
   if (op === 'season' || op === 'day') {
     const key = op === 'day' ? dayAt(now) : seasonAt(now)
     return { now, key, top: (await store.top(op, key)).map(badge) }
@@ -409,6 +439,7 @@ export async function arena(store, msg, id = null, now = Date.now()) {
   }
   const me = r.players.find((k) => k.token === token)
   if (!me) {
+    if (op === 'sync' && msg.toQuickPlay && r.switched === token) return { switched: true }
     // A lost response to a merge must not strand a driver in the old room.
     if (r.redirect && op === 'sync') {
       const target = await store.room(r.redirect, true)
@@ -430,6 +461,7 @@ export async function arena(store, msg, id = null, now = Date.now()) {
   }
   if (!['sync', 'leave'].includes(op)) return error('Invalid action.')
   if (!r.epoch && !human(me, now)) return error('Your seat has expired.')
+  if (r.closed && r.kind !== 'casual') return info(r, me, now)
   if (r.epoch) await settle(store, r, now)
   if (me.left && !r.closed) {
     await save(store, r, now)
@@ -444,6 +476,26 @@ export async function arena(store, msg, id = null, now = Date.now()) {
   if (!r.epoch) {
     if (idx(msg.vote, 12)) me.vote = msg.vote
     lobby(r, now)
+    // Compare and leave under the same row lock. A new opponent always wins
+    // the race with this request. A lost response can be retried safely.
+    if (
+      op === 'sync' &&
+      msg.toQuickPlay === true &&
+      r.kind === 'ranked' &&
+      r.players.length === 1 &&
+      !r.epoch &&
+      now - me.joined >= 30000
+    ) {
+      const owner = await profile(store, me.id, now)
+      if (owner.active === r.id) {
+        owner.active = null
+        await store.write(owner)
+      }
+      r.players = []
+      r.switched = token
+      await save(store, r, now)
+      return { switched: true }
+    }
     if (
       r.kind === 'ranked' &&
       !r.epoch &&

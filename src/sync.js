@@ -1,3 +1,4 @@
+import { launchTables } from './launch-config.js'
 import { saveChoice } from './save-choice.js'
 import { decodeSave, cups, crew } from './career.js'
 import { btn, panel, face } from './ui.js'
@@ -66,17 +67,21 @@ export function cloudSync(get, apply, idle, notify) {
     deferred = !!link,
     last = 0,
     screen = 'login',
+    requested = false,
     email = ''
   // Earlier builds asked on any difference, even a paint change. Recheck
   // those pending choices against a fresh account read once on upgrade.
   if (conflict && !priorAccount() && conflict.account === link.account) conflict = null
   function remember(remote) {
     if (!remote && link) {
-      try { localStorage.setItem(ownerKey, link.account) } catch {}
+      try {
+        localStorage.setItem(ownerKey, link.account)
+      } catch {}
     }
     link = remote
       ? {
           account: remote.account,
+          localFixture: !!remote.localFixture,
           clubMember: remote.clubMember,
           email: remote.email,
           payload: remote.payload,
@@ -146,6 +151,13 @@ export function cloudSync(get, apply, idle, notify) {
     }
     if (action === 'remote' && !conflict) return
     const expected = action === 'push' ? conflict : link
+    const privacy = ['request', 'cancel', 'status'].includes(action)
+    if (privacy && !link) return
+    if (action === 'request' && document.querySelector('#erase-confirm')?.value !== 'DELETE') {
+      error = 'Type DELETE to request removal.'
+      notify()
+      return
+    }
     const ownerAtStart = priorAccount()
     if (expected && ownerAtStart && ownerAtStart !== expected.account) {
       link = conflict = null
@@ -154,8 +166,9 @@ export function cloudSync(get, apply, idle, notify) {
       return
     }
     const payload = get()
-    const op =
-      action === 'push' || (action === 'refresh' && !deferred && link.payload !== payload)
+    const op = privacy
+      ? 'privacy'
+      : action === 'push' || (action === 'refresh' && !deferred && link.payload !== payload)
         ? 'write'
         : action === 'refresh' || action === 'remote'
           ? 'read'
@@ -179,6 +192,7 @@ export function cloudSync(get, apply, idle, notify) {
         headers: { 'Content-Type': 'application/json', 'X-Race-Sync': '1' },
         body: JSON.stringify({
           op,
+          ...(privacy ? { choice: action, ...(action === 'request' ? { confirm: 'DELETE' } : {}) } : {}),
           ...(auth ? { email } : {}),
           ...(['signup', 'login', 'reset'].includes(op) ? { password } : {}),
           ...(['verify', 'reset'].includes(op) ? { otp } : {}),
@@ -197,7 +211,10 @@ export function cloudSync(get, apply, idle, notify) {
       if (expected && !link) return
       if (response.status === 429) {
         if (action === 'refresh') retryLater(60000)
-        error = 'Too many attempts. Wait a minute and try again.'
+        error =
+          remote.error === 'mail_limit'
+            ? 'Email codes are temporarily unavailable. Sign in with a password, play as a guest, or try again later.'
+            : 'Too many attempts. Wait a minute and try again.'
         return
       }
       if (response.status >= 500) throw Error()
@@ -221,6 +238,13 @@ export function cloudSync(get, apply, idle, notify) {
           return
         }
         throw Error()
+      }
+      if (privacy) {
+        requested = !!remote.requested
+        screen = 'privacy'
+        if (action === 'cancel') notice = 'Request cancelled. Your account is unchanged.'
+        if (action === 'request') notice = 'Request received. Your account stays active until review.'
+        return
       }
       if (op === 'logout') {
         retry = retryAt = 0
@@ -279,9 +303,12 @@ export function cloudSync(get, apply, idle, notify) {
         // A clean copy of this account can follow a later completed cup
         // even when the newer save intentionally clears its active round.
         const cleanRead = !sign && !remote.conflict && local === expected.payload
-        const choice = sign && owner && owner !== remote.account
-          ? 'ask'
-          : cleanRead ? 'account' : saveChoice(local, remote.payload)
+        const choice =
+          sign && owner && owner !== remote.account
+            ? 'ask'
+            : cleanRead
+              ? 'account'
+              : saveChoice(local, remote.payload)
         if (choice === 'account') {
           accept(remote)
         } else {
@@ -319,6 +346,19 @@ export function cloudSync(get, apply, idle, notify) {
         summary(get(), 'On this device') +
         btn('cloud-local', 'Use device save', 'retry') +
         text('logout', 'Sign out instead')
+    } else if (link && screen === 'privacy') {
+      title = 'Account deletion'
+      html =
+        '<p class="account-email">' +
+        clean(link.email) +
+        '</p>' +
+        (requested
+          ? '<p>Your request is waiting for review. You can cancel it here before processing.</p>' +
+            btn('cloud-cancel', 'Cancel request', 'left')
+          : '<p>Request permanent removal of your login, cloud save, online gear and ranking. This is reviewed by the game owner. Progress stored in this browser stays here.</p>' +
+            '<label>Type DELETE to confirm<input id="erase-confirm" autocomplete="off" autocapitalize="characters" maxlength="6"></label>' +
+            text('request', 'Request deletion')) +
+        text('tologin', 'Back to account')
     } else if (link) {
       html =
         '<p class="account-email">' +
@@ -327,7 +367,8 @@ export function cloudSync(get, apply, idle, notify) {
         summary(get(), link.payload === get() && !error ? 'Synced' : 'On this device') +
         '<p>Your progress saves automatically. Sign in with this email on another device to continue.</p>' +
         (error ? btn('cloud-retry', 'Try again', 'cloud', true) : '') +
-        text('logout', 'Sign out')
+        text('logout', 'Sign out') +
+        (launchTables || link.localFixture ? text('status', 'Account deletion') : '')
     } else {
       const signup = screen === 'signup',
         verify = screen === 'verify',
@@ -386,6 +427,7 @@ export function cloudSync(get, apply, idle, notify) {
             ? '<p class="account-note" role="status">' + notice + '</p>'
             : '') +
         html +
+        '<a class="account-privacy" href="/privacy" target="_blank" rel="noopener noreferrer">Privacy &amp; data</a>' +
         (!busy ? btn('home', link ? 'Done' : 'Play as guest', 'left') : '') +
         '</div>',
       'Tailwhip · ' + (link ? 'Driver profile' : 'Optional account'),

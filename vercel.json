@@ -1,6 +1,7 @@
 {
   "regions": ["iad1"],
   "rewrites": [
+    { "source": "/privacy", "destination": "/privacy.html" },
     { "source": "/test-drive", "destination": "/index.html" },
     { "source": "/tailwhip-alpine.jpg", "destination": "/tailwhip-signature.jpg" }
   ],

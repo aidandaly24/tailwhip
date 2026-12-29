@@ -1,6 +1,6 @@
 import { Online } from './online.js'
 import { pack } from './packet.js'
-import { encodeInput, decodeInput, seedRun } from './league.js'
+import { encodeInput, decodeInput, seedRun, quickOffer } from './league.js'
 
 export async function postArena(event, account) {
   const res = await fetch(account ? '/api/save' : '/api/arena', {
@@ -76,6 +76,13 @@ export class Arena extends Online {
     this.pending = n
     this.pump()
   }
+  quickPlay() {
+    if (!this.stopped && quickOffer(this) && !this.switching) {
+      this.switching = true
+      this.pump()
+      this.events.refresh()
+    }
+  }
   async report(target, reason) {
     this.muted.add(target)
     try {
@@ -96,6 +103,8 @@ export class Arena extends Online {
       vote: this.vote,
       epoch: this.epoch,
       signal: this.pending,
+      gridKnown: !!this.epoch,
+      ...(this.switching ? { toQuickPlay: true } : {}),
     }
     this.pending = undefined
     if (this.epoch && !this.closed) {
@@ -123,6 +132,12 @@ export class Arena extends Online {
           postArena({ op: 'leave', room: r.room, token: this.token }).catch(() => {})
         return
       }
+      if (r.switched) {
+        this.stopped = true
+        this.events.quickPlay()
+        return
+      }
+      if (msg.toQuickPlay || r.start || r.epoch) this.switching = false
       if (r.error) {
         this.error = r.error
         this.stopped = true
@@ -135,12 +150,16 @@ export class Arena extends Online {
         this.offset = r.now - t - rt / 2
       }
       this.retrying = false
+      this.lastSuccess = Date.now()
       this.fails = 0
       this.apply(r)
     } catch (err) {
       if (this.stopped) return
       this.retrying = true
-      if (++this.fails >= 6) {
+      if (
+        ++this.fails >= 6 &&
+        (!this.competitive || !this.lastSuccess || Date.now() - this.lastSuccess > 20000)
+      ) {
         this.error = 'Connection lost. Reopen multiplayer to try again.'
         this.close()
         this.events.error()
@@ -193,6 +212,8 @@ export class Arena extends Online {
       const stamp = JSON.stringify([
         this.retrying,
         this.startAt,
+        quickOffer(this),
+        this.switching,
         this.course,
         this.members.map((p) => [
           p.seat,

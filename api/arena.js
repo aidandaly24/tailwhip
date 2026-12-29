@@ -1,13 +1,19 @@
+import { count } from '../server/launch.js'
+import { neon } from '@neondatabase/serverless'
+import { racePoll } from '../server/arena-batch.js'
 import { arena } from '../server/arena.js'
 import { transaction } from '../server/arena-store.js'
 import { validKey } from '../src/weekly.js'
 const limits = new Map()
+const db = process.env.RACING_DATABASE_URL ? neon(process.env.RACING_DATABASE_URL) : null
 
 // Only the session-checked route in save.js can pass an account identity.
 export async function dispatch(msg, account, req) {
   if (
     !msg ||
-    !['join', 'list', 'profile', 'season', 'day', 'leave', 'watch', 'sync', 'report'].includes(msg.op)
+    !['join', 'list', 'profile', 'season', 'day', 'opening', 'leave', 'watch', 'sync', 'report'].includes(
+      msg.op,
+    )
   )
     return { error: 'Invalid action.' }
   if (['sync', 'leave', 'watch', 'report'].includes(msg.op) && !validKey(msg.room))
@@ -24,6 +30,7 @@ export async function dispatch(msg, account, req) {
   if (limits.size > 12000) limits.clear()
   limits.set(key, n)
   if (n > (limited ? 60 : 3600)) return { error: 'Too many requests. Please wait a minute.' }
+  if (msg.op === 'sync' && Number.isSafeInteger(msg.epoch) && msg.epoch > 0) return racePoll(msg)
   return transaction((store) => arena(store, msg, account))
 }
 export default async function handler(req, res) {
@@ -59,6 +66,7 @@ export default async function handler(req, res) {
   try {
     return send(200, await dispatch(msg, null, req))
   } catch {
+    await count(db, 'arena_failed')
     return send(503, { error: 'Multiplayer is temporarily unavailable.' })
   }
 }

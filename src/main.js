@@ -438,6 +438,7 @@ let settings = {
   sensitivity: 1,
   driftAssist: false,
   haptics: true,
+  diagnostics: true,
   color: 0,
   character: 0,
   blur: true,
@@ -605,6 +606,7 @@ function sceneControl(action) {
 function finish() {
   if (reward || bench) return
   const player = cars[0]
+  if (!trial) window.raceHealth?.('finish')
   if (!testDrive && !online?.publicRace && film) rememberCrash(film, courseId, racerName())
   syncCareer()
   const before = career
@@ -700,11 +702,11 @@ async function openPit(page = 'menu') {
   const state = (dashboard = { page })
   layer.querySelector('.arena-screen article')?.scrollTo(0, 0)
   renderUI()
-  const op = ['day', 'season'].includes(page) ? page : 'list'
+  const op = ['day', 'season', 'opening'].includes(page) ? page : 'list'
   try {
     const [data, user] = await Promise.all([
       postArena({ op }),
-      cloud?.account && ['menu', 'profile', 'ranked'].includes(page)
+      cloud?.account && ['menu', 'profile', 'ranked', 'opening'].includes(page)
         ? postArena({ op: 'profile' }, cloud.account)
         : null,
     ])
@@ -734,20 +736,15 @@ setInterval(async () => {
   if (
     testDrive ||
     document.hidden ||
-    !['home', 'pit'].includes(mode) ||
-    (mode === 'pit' && !['menu', 'rooms'].includes(dashboard.page))
+    mode !== 'pit' ||
+    !['menu', 'rooms'].includes(dashboard.page)
   )
     return
   const current = dashboard
   try {
     const data = await postArena({ op: 'list' })
     if (current !== dashboard || data.error) return
-    if (mode === 'home') {
-      const button = layer.querySelector('.start-pack')
-      if (!button) return
-      button.querySelector('small')?.remove()
-      if (data.online) button.insertAdjacentHTML('beforeend', '<small>' + pit.feed(data) + '</small>')
-    } else if (mode === 'pit') {
+    if (mode === 'pit') {
       dashboard.data = data
       if (dashboard.page === 'rooms') renderUI()
       else if (layer.querySelector('.pit-live')) layer.querySelector('.pit-live').innerHTML = pit.feed(data)
@@ -805,6 +802,10 @@ function openRoom(join, request) {
         clearTimeout(alert.timer)
         alert.timer = setTimeout(() => (alert.textContent = ''), 3000)
       },
+      quickPlay() {
+        leave()
+        openRoom(null, { kind: 'casual' })
+      },
       available() {
         const room = online.room
         leave()
@@ -823,6 +824,7 @@ function openRoom(join, request) {
         renderUI()
       },
       error() {
+        if (online.epoch) window.raceHealth?.('disconnect')
         clear()
         focusIndex = 0
         mode = 'lobby'
@@ -854,6 +856,8 @@ function openRoom(join, request) {
         renderUI()
       },
       race(players) {
+        if (!online.watching)
+          window.raceHealth?.(online.publicRace ? (online.kind === 'casual' ? 'public' : online.kind) : 'friends')
         online.warming = false
         boardTab = null
         pickTrack(online.course)
@@ -986,6 +990,7 @@ function start(kind = 'quick', resume = null) {
   )
     return
   enable()
+  if (kind === 'quick' || kind === 'cup') window.raceHealth?.('race')
   preview = reward = null
   contest = null
   chapter = kind === 'story' ? resume : null
@@ -1533,6 +1538,7 @@ function change(action) {
     save()
     return renderUI()
   }
+  if (kind === 'switchqueue') return online?.quickPlay?.()
   if (kind === 'queue') {
     leave()
     club = reward = film = null
@@ -2706,6 +2712,7 @@ async function boot() {
   loader.remove()
   layer.inert = false
   document.body.dataset.ready = '1'
+  window.raceHealth?.('ready')
   // Decode previews after the first frame so paging between cups stays instant.
   for (const src of ['/routes.jpg', '/grand-prix.jpg']) {
     const preview = new Image()
@@ -2717,6 +2724,7 @@ async function boot() {
   else if (mode === 'home') cloud?.resume()
 }
 boot().catch((err) => {
+  window.raceHealth?.('boot_error')
   console.error(err)
   if (/webgl/i.test(err.message || '')) {
     el('load-message').textContent = 'Unable to start 3D. Enable WebGL 2 and try again.'

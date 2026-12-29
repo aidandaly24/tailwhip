@@ -38,6 +38,14 @@ export function memoryStore() {
       drivers.set(p.id, p)
     },
     async top(key, value) {
+      if (key === 'opening')
+        return [...drivers.values()]
+          .filter((p) => p.openingScore > 0)
+          .sort(
+            (a, b) =>
+              b.openingScore - a.openingScore || a.openingAt - b.openingAt || a.id.localeCompare(b.id),
+          )
+          .slice(0, 100)
       return [...drivers.values()]
         .filter((p) => String(p[key]) === String(value) && (key === 'season' ? p.races >= 5 : p.best))
         .sort(key === 'season' ? (a, b) => b.rating - a.rating : (a, b) => a.best - b.best)
@@ -59,6 +67,7 @@ export function summary(r) {
     course: r.course,
     start: r.start,
     created: r.created,
+    ...(r.kind === 'ranked' && r.epoch ? { matchWait: r.matchWait } : {}),
     players: r.players.filter((p) => !p.left).map(({ seen, rating, joined }) => ({ seen, rating, joined })),
   }
 }
@@ -105,6 +114,11 @@ export function postgres(client) {
       )
     },
     async top(key, value) {
+      if (key === 'opening')
+        return (
+          await rows(`SELECT data FROM tailwhip_ratings WHERE (data->>'openingScore')::int > 0
+          ORDER BY (data->>'openingScore')::int DESC,(data->>'openingAt')::bigint,id LIMIT 100`)
+        ).map((r) => r.data)
       const filter =
         key === 'season'
           ? "data->>'season'=$1 AND (data->>'races')::int>=5 ORDER BY (data->>'rating')::int DESC"

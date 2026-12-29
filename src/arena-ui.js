@@ -1,4 +1,20 @@
-import { flags, signals, medals, prizes, earned, dailyTrack, tiers, thresholds, seasonAt } from './league.js'
+import {
+  flags,
+  signals,
+  medals,
+  prizes,
+  earned,
+  dailyTrack,
+  tiers,
+  thresholds,
+  seasonLabel,
+  opening,
+  openingEnd,
+  firstGrid,
+  seasonEnd,
+  isOpening,
+  quickOffer,
+} from './league.js'
 import { icon, face, safeName, coursePhoto } from './ui.js'
 import { courses } from './courses.js'
 import { crew } from './career.js'
@@ -31,6 +47,53 @@ export function feed(data) {
   const busy = data.rooms.find((r) => !r.epoch)
   return `<i></i>${data.online} racing or queued${busy ? ' · ' + busy.count + ' waiting at ' + track(busy.course) : data.waiting ? ' · ' + data.waiting + ' in ranked queue' : ''}`
 }
+const swatch = '<i class="founder-paint" aria-hidden="true"></i>'
+function launch(now, p) {
+  if (now < opening - 7 * 86400000 || now >= seasonEnd) return ''
+  const hint =
+    now < opening
+      ? 'Jan 1–7 · Earn the Founder’s wrap'
+      : now >= openingEnd
+        ? 'Opening week standings'
+        : p?.founder
+          ? 'Founder’s wrap unlocked'
+          : 'Finish Ranked or the Daily Cup by Jan 8 UTC'
+  return `<button class="pit-row opening-week" data-action="pit-opening">${swatch}<span>Season 1 <small>${hint}</small></span>${icon('right')}</button>`
+}
+function openWeek(now, p, top, error) {
+  const active = isOpening(now),
+    finished = now >= openingEnd
+  const schedule =
+    now < firstGrid ? 'Jan 1 · 20:00–21:00 UTC' : now < firstGrid + 3600000 ? 'Live now · Join Ranked' : ''
+  return panel(
+    'Opening week',
+    `<div class="pit-row opening-week">${swatch}<span>Founder’s wrap<small>${p?.founder ? 'Unlocked · Yours to keep' : finished ? 'Event closed' : 'Jan 1–7 · Yours to keep'}</small></span>${p?.founder ? action('pit-profile', 'Equip') : ''}</div>` +
+      (finished
+        ? ''
+        : '<p>Finish a Ranked race or a solo Daily Cup during opening week to keep this gold wrap for online races. Sign in first. Races count from the green light.</p>') +
+      (schedule ? line('Ranked kickoff', schedule) : '') +
+      (!finished
+        ? `<div class="pit-actions">${action('pit-ranked', 'Ranked', 'fire-up')}${action('pit-day', active ? 'Today’s Cup' : 'Daily Cup')}</div>`
+        : '') +
+      '<h3>Opening week top 100</h3><p>One point for finishing the Daily Cup and one for winning a Ranked race each day. Two per day, 14 total. Ties go to the first to reach the score.</p>' +
+      (p && active ? line('Your score', (p.openingScore || 0) + ' / 14') : '') +
+      (error ||
+        (!top
+          ? loading
+          : top
+              .map(
+                (k, i) =>
+                  `<div class="pit-row"><b>${i + 1}</b>${face(k.character)}<span>${driver(k)}</span><b>${k.score} / 14</b></div>`,
+              )
+              .join('') ||
+            (now < opening
+              ? '<p>Scoring starts Jan 1 at 00:00 UTC.</p>'
+              : finished
+                ? '<p>No scores recorded.</p>'
+                : '<p>Finish today’s Cup to get on the board.</p>'))),
+    'Season 1 · Jan 1–7 UTC',
+  )
+}
 export function hub(s, state, account) {
   const { page, data, profile: p, top, error } = state
   const now = data?.now || Date.now(),
@@ -39,6 +102,7 @@ export function hub(s, state, account) {
   const alert = error
     ? '<p role="status">Couldn’t reach the grid. ' + action('pit-' + page, 'Retry') + '</p>'
     : ''
+  if (page === 'opening') return openWeek(now, p, top, alert)
   if (page === 'rooms')
     return panel(
       'Public lobbies',
@@ -58,11 +122,12 @@ export function hub(s, state, account) {
   if (page === 'season' || page === 'day') {
     const day = page === 'day'
     return panel(
-      day ? 'Daily Cup' : 'World top 100',
+      day ? (isOpening(now) ? 'Opening Cup' : 'Daily Cup') : 'World top 100',
       `<div class="pit-actions">${action('pit-season', 'Season', day ? '' : 'bright')}${action('pit-day', 'Today', day ? 'bright' : '')}</div>` +
+        launch(now, p) +
         (day
           ? `<div class="pit-row">${photo(today)}<span>${track(today)}<small>Fastest three laps · Resets at 00:00 UTC</small></span></div><p>Solo run · No items or launch boosts. Finish today to wear Daybreak foil until midnight UTC.</p>${action(account ? 'queue-daily' : 'sync', need + 'Enter cup', 'fire-up')}`
-          : '<p>Five ranked races to qualify. Monthly seasons start on the first at 00:00 UTC.</p>') +
+          : '<p>Five ranked races to qualify. ' + seasonLabel(now) + '.</p>') +
         alert +
         (!top
           ? loading
@@ -72,7 +137,7 @@ export function hub(s, state, account) {
                   `<div class="pit-row"><b>${i + 1}</b>${face(k.character)}<span>${driver(k)}<small>${k.rank}</small></span><b>${day ? (k.best / 1000).toFixed(3) + ' s' : k.rating + ' RP'}</b></div>`,
               )
               .join('') || '<p>Be the first to qualify.</p>'),
-      day ? 'Daily tournament · UTC' : 'Global standings · ' + seasonAt(now),
+      day ? 'Daily tournament · UTC' : seasonLabel(now),
     )
   }
   if (page === 'ranked')
@@ -81,11 +146,12 @@ export function hub(s, state, account) {
       `<div class="rank-intro${p ? ' pit-stat' : ''}" style="${coursePhoto(1)}"><small>Solo queue · 2–8 drivers</small><b>${p ? p.rank : 'Race for a rank'}</b>
       <span>${p ? score(p) : 'Five finishes set your starting rank'}</span></div>
     <p>Everyone drives their own line. Karts pass through each other. Items, drafting and launch boosts are off.</p>
+    ${data?.typical ? '<p>Recent grids found a rival in about ' + data.typical + 's.</p>' : ''}
     ${action(account ? 'queue-ranked' : 'sync', account ? 'Find ranked race' : 'Sign in to race', 'fire-up')}
     <h3>Season ranks</h3><div class="rank-steps">${tiers.map((k, i) => line(k, thresholds[i] + '+ RP')).join('')}</div>
     <p>Beat stronger rivals for more points. Leaving early starts a one-minute cooldown. Disconnects over 20 seconds count as a DNF.</p>` +
         alert,
-      'Season · ' + seasonAt(now),
+      seasonLabel(now),
     )
   if (page === 'profile') {
     const gear = s.league || {}
@@ -102,11 +168,11 @@ export function hub(s, state, account) {
               line('Ranked wins / podiums', p.wins + ' / ' + p.podiums) +
               line('Average place · ' + p.races + ' races', p.races ? (p.places / p.races).toFixed(1) : '—') +
               line('Best today', p.best ? (p.best / 1000).toFixed(3) + ' s' : '—') +
-              '<h3>Online gear</h3><p>Equip for public races. Season prizes last this month. Daybreak lasts today.</p>' +
+              '<h3>Online gear</h3><p>Equip for public races. Daybreak lasts today. Season gear lasts until reset. Founders keep their gold wrap.</p>' +
               earned(p)
                 .map(
                   (won, i) =>
-                    `<div class="pit-row"><span>${prizes[i]}<small>${['Place this season', 'Win a ranked race', 'Finish the Daily Cup'][i]}</small></span>${won ? action('gear-' + i, (i ? gear.paint === i : gear.dress) ? 'Remove' : 'Wear') + action('crest-' + i, (gear.badge === i ? '✓ ' : '') + medals[i]) : icon('lock')}</div>`,
+                    `<div class="pit-row">${i === 3 ? swatch : ''}<span>${prizes[i]}<small>${['Place this season', 'Win a ranked race', 'Finish the Daily Cup', 'Opening week · Jan 1–7 UTC'][i]}</small></span>${won ? action('gear-' + i, (i ? gear.paint === i : gear.dress) ? 'Remove' : 'Wear') + action('crest-' + i, (gear.badge === i ? '✓ ' : '') + medals[i]) : icon('lock')}</div>`,
                 )
                 .join('') +
               '<h3>Rivals · head to head</h3>' +
@@ -135,7 +201,7 @@ export function hub(s, state, account) {
     `<div class="pit-live">${feed(data) || 'Checking the grid…'}</div>
     <div class="pit-tiles">${tile('queue-casual', 'Quick Play', 'CPU joins after 15s', 2, 'play')}${tile('pit-ranked', 'Ranked', p ? (p.races < 5 ? score(p) : p.rank + ' · ' + score(p)) : 'Solo queue · Humans only', 1, 'trophy')}</div>
     <div class="pit-nav">${link('pit-rooms', 'Public lobbies', 'flag')}${link('friends', 'Race friends', 'group')}${link('pit-day', 'Daily Cup', 'trophy')}${link('pit-season', 'Leaderboards', 'arrow')}</div>
-    <button class="pit-row" data-action="pit-profile">${face(s.character, s.looks[s.character])}<span>${flags[s.league?.flag || 0]} ${safeName(s.league?.name) || crew[s.character].name}<small>Profile · Stats · Online gear</small></span>${icon('right')}</button>${alert}`,
+    ${launch(now, p)}<button class="pit-row" data-action="pit-profile">${face(s.character, s.looks[s.character])}<span>${flags[s.league?.flag || 0]} ${safeName(s.league?.name) || crew[s.character].name}<small>Profile · Stats · Online gear</small></span>${icon('right')}</button>${alert}`,
     'Tailwhip · Online',
     'home',
   )
@@ -171,9 +237,9 @@ export function grid(r) {
     titles[r.kind],
     `<div class="pit-stat"><strong>${r.members.length} / 8</strong><b id="pit-clock">${timer(r)}</b></div>
     <div class="pit-drivers">${r.members.map((p) => `<div class="pit-row">${face(p.character, p.kit[4])}<span>${driver(p)}${p.slot === r.slot ? ' · You' : ''}<small>${p.rank} ${medals[p.badge] || ''}</small></span></div>`).join('')}</div>
-    <div class="pit-actions">${action('warm', 'Practice while waiting', 'bright')}</div>
+    <div class="pit-actions">${action('warm', 'Practice while waiting', 'bright')}${quickOffer(r) ? action('switchqueue', r.switching ? 'Switching…' : 'Switch to Quick Play', 'fire-up') : ''}</div>
     <h3>Vote · ${track(r.course)} leads</h3><div class="pit-vote">${courses.map((c) => action('vote-' + c.id, c.name + ' · ' + r.members.filter((p) => p.vote === c.id).length, r.vote === c.id ? 'bright' : '')).join('')}</div>
-    <p>${ranked ? 'Starts with 2+ humans. Search widens every 5s.' : 'Empty seats fill with CPU drivers.'} ${latest(r)}</p>${chat(r)}${report(r)}`,
+    <p>${ranked ? (quickOffer(r) ? 'Keep waiting or race now. Quick Play fills empty seats with CPUs after 15s.' : 'Starts with 2+ humans. Search widens every 5s.') : 'Empty seats fill with CPU drivers.'} ${latest(r)}</p>${chat(r)}${report(r)}`,
     'Online · ' + (ranked ? 'Solo queue' : 'Public lobby'),
   )
 }

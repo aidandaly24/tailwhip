@@ -133,6 +133,8 @@ Run the [20-second device test](https://www.playtailwhip.com/?benchmark=1) or op
 4. Set `RACING_DATABASE_URL` to the restricted login's Neon connection string and `NEON_AUTH_BASE_URL` to the branch auth endpoint. Keep both in the server environment and out of version control.
 5. Deploy the Vercel functions with `npm run build` and output directory `dist`. [vercel.json](../vercel.json) defines the Test Drive route, asset caching and room function settings.
 
+For the optional health counters and account-removal queue, follow the [release checklist](launch.md) before enabling them. Multiplayer works with the existing arena tables. You can keep Neon’s shared account emails or use the signed handler after verifying a custom sender.
+
 ### Account sync and sign-in limits
 
 On an existing deployment, apply [auth-limits.sql](../tools/auth-limits.sql) as the owner of the racing database before deploying this version. The account endpoint uses the table for shared per-action limits on both email and network address. Only hashed keys, expiry times and counts are stored. Buckets last one minute. Later auth attempts prune expired rows in batches. Race traffic, session refresh and save writes skip the table.
@@ -143,7 +145,7 @@ The browser reads the account on startup and on return to the game. It checks vi
 
 Apply [arena.sql](../tools/arena.sql) as the owner on an existing racing database. The three new tables hold public rooms, competitive profiles and reports. An account-verified join and profile read go through the existing save endpoint so the session cookie remains scoped to that path. The public API accepts a random seat key for further updates. Only casual rooms appear in the browser.
 
-The server serializes joins and locks one race row per update. It advances a separate kart for every competitive driver from quantized controls at 120 Hz, caps simulation time to the race clock, and commits all ratings with the final standings. This verifies physical results. Automated driving and collusion remain possible. Casual positions and CPU karts still come from clients. The current public transport polls regional snapshots. Measure database latency, write volume and lock waits before scaling up.
+The server serializes joins. Same-room race polls arriving on one instance within 6 ms can share a transaction, up to eight at a time. The database row stays locked until commit and the instance discards the batch afterward. Different instances use the same Postgres row lock. It advances a separate kart for every competitive driver from quantized controls at 120 Hz, caps simulation time to the race clock, and commits all ratings with the final standings. This verifies physical results. Automated driving and collusion remain possible. Casual positions and CPU karts still come from clients. The current public transport polls regional snapshots. Measure database latency, write volume and lock waits before scaling up.
 
 Review reports in `tailwhip_reports` as the owner. The game login has insert-only access. No automatic bans are issued. Profile history keeps the last 30 competitive results and 20 rivals within a season. Room cleanup runs on joins.
 

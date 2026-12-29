@@ -328,7 +328,15 @@ function foil(material) {
           float edge = 1. - smoothstep(.022-a,.022+a,abs(w-.24));
           vec3 base = mix(inkA, inkB, band);
           base = mix(base, mix(inkB,vec3(1.),.60), edge);
-          if (wrapId > 4.5) {
+          if (wrapId > 10.5) {
+            // A gold chequered sash, ivory piping and a travelling highlight.
+            vec2 tile = vec2(u, vPanel.z + .62*vPanel.y) * 34.;
+            float grid = sin(tile.x) * sin(tile.y);
+            float aa = clamp(fwidth(grid), .05, 1.);
+            vec3 champagne = mix(inkB, vec3(1.,.88,.54), smoothstep(-aa,aa,grid));
+            float shine = pow(max(0.,cos(2.3 + 5.*vPanel.z - foil.y * 6.)),12.);
+            base = mix(base, champagne + shine*vec3(.55,.4,.15), band);
+          } else if (wrapId > 4.5) {
             // Foil keeps an iridescent finish even with reduced motion.
             float phase = .6*vPanel.z + .43*abs(vPanel.x) - foil.y;
             vec3 glint = .5 + .5*cos(6.28318*(phase+vec3(.0,.33,.66)));

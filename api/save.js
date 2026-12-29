@@ -1,4 +1,6 @@
+import { launchTables } from '../src/launch-config.js'
 import { attemptBudget, authLimited } from '../server/auth-limits.js'
+import { erasure, count, codeLimit } from '../server/launch.js'
 import { dispatch } from './arena.js'
 import { neon } from '@neondatabase/serverless'
 import { createHash } from 'node:crypto'
@@ -11,7 +13,19 @@ const authURL = process.env.NEON_AUTH_BASE_URL?.replace(/\/$/, '')
 const hash = (s) => createHash('sha256').update(s).digest('hex')
 const sessionCookie = '__Secure-neon-auth.session_token'
 const cookie = process.env.VERCEL ? '__Secure-tailwhip' : 'tailwhip'
-const actions = ['signup', 'login', 'verify', 'resend', 'forgot', 'reset', 'logout', 'read', 'write', 'arena']
+const actions = [
+  'signup',
+  'login',
+  'verify',
+  'resend',
+  'forgot',
+  'reset',
+  'logout',
+  'read',
+  'write',
+  'arena',
+  'privacy',
+]
 function limit(source, op) {
   const key = hash(source + '-' + op),
     now = Date.now()
@@ -86,7 +100,7 @@ export default async function handler(req, res) {
   if (limit(source, op)) return send(429)
   const email = typeof body.email === 'string' ? body.email.toLowerCase().trim() : ''
   if (
-    !['read', 'write', 'logout', 'arena'].includes(op) &&
+    !['read', 'write', 'logout', 'arena', 'privacy'].includes(op) &&
     (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) || email.length > 254)
   )
     return send(400, { error: 'email' })
@@ -116,7 +130,7 @@ export default async function handler(req, res) {
     ?.split(/; */)
     .find((x) => x.startsWith(cookie + '='))
     ?.slice(cookie.length + 1)
-  const authenticated = ['read', 'write', 'logout', 'arena'].includes(op)
+  const authenticated = ['read', 'write', 'logout', 'arena', 'privacy'].includes(op)
   if (authenticated && (!session || !/^[a-zA-Z0-9.+_~%=-]{8,1024}$/.test(session))) {
     storeSession()
     return send(op === 'logout' ? 200 : 401, { error: 'session' })
@@ -132,12 +146,15 @@ export default async function handler(req, res) {
     reset: ['email-otp/reset-password', { email, otp, password }],
     logout: ['sign-out', {}],
     arena: ['get-session'],
+    privacy: ['get-session'],
     read: ['get-session'],
     write: ['get-session'],
   }
   try {
     if (!authURL || (!localHost && !authURL.startsWith('https://'))) return send(503)
     if (db && !authenticated && (await authLimited(db, op, source, email))) return send(429)
+    const codeRequest = ['signup', 'forgot', 'resend'].includes(op)
+    if (codeRequest && (await codeLimit(db))) return send(429, { error: 'mail_limit' })
     const [endpoint, data] = calls[op]
     const response = await fetch(authURL + '/' + endpoint, {
       method: data ? 'POST' : 'GET',
@@ -155,6 +172,7 @@ export default async function handler(req, res) {
       storeSession()
       return send(200)
     }
+    if (codeRequest && (await codeLimit(db))) return send(429, { error: 'mail_limit' })
     if (response.status === 429) return send(429)
     if (response.status >= 500) return send(503)
     const json = await response.json()
@@ -192,6 +210,13 @@ export default async function handler(req, res) {
     // Account must still match on writes even if another tab has signed in.
     if (authenticated && body.account !== account) return send(401, { error: 'changed' })
     if (signed) storeSession(signed, Math.min(2592000, Number(fresh.match(/Max-Age=(\d+)/i)?.[1] || 604800)))
+    const localFixture = localHost && !db && process.env.LOCAL_RACING_TEST === '1'
+    if (op === 'privacy') {
+      if (!launchTables && !localFixture) return send(404)
+      if (!['request', 'cancel', 'status'].includes(body.choice)) return send(400)
+      if (body.choice === 'request' && body.confirm !== 'DELETE') return send(400)
+      return send(200, await erasure(db, id, body.choice))
+    }
     if (op === 'arena') {
       if (!['join', 'profile'].includes(body.event?.op)) return send(400)
       return send(200, await dispatch(body.event, hash('tailwhip-league:' + user.id), req))
@@ -201,12 +226,19 @@ export default async function handler(req, res) {
     // Stable across sign-ins and separate from the identifier used for saves.
     // The room server scopes this again per club. Peers see only racing names.
     const clubMember = hash('tailwhip-club-member:' + user.id).slice(0, 32)
-    return send(row.conflict ? 409 : 200, { ...row, account, clubMember, email: user.email })
+    return send(row.conflict ? 409 : 200, {
+      ...row,
+      account,
+      clubMember,
+      email: user.email,
+      ...(localFixture ? { localFixture } : {}),
+    })
   } catch {
     if (op === 'logout') {
       storeSession()
       return send(200)
     }
+    await count(db, 'save_failed')
     return send(503)
   }
 }

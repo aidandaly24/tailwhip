@@ -1,3 +1,4 @@
+import { launchTables } from './launch-config.js'
 import { rivalryIntro } from './grudge.js'
 import { nextSwitch } from './switches.js'
 import { recipes, fusion } from './fusion.js'
@@ -478,6 +479,8 @@ export function prefs(s, testDrive = false) {
         : '<button class="textbtn save-settings" data-action="sync">' +
           icon('account') +
           ' Account</button>') +
+      (launchTables && !testDrive && !navigator.globalPrivacyControl && navigator.doNotTrack !== '1' ? row('diagnostics','Game diagnostics',['Off','On'],[false,true]) : '') +
+      '<a class="account-privacy" href="/privacy" target="_blank" rel="noopener noreferrer">Privacy &amp; data</a>' +
       '<button class="bench-link" data-action="benchmark">Run a 20-second performance test ›</button>' +
       btn('home', 'Done', 'left', true),
   )
