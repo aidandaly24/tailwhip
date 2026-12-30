@@ -1,4 +1,5 @@
 import * as T from 'three'
+import { canyon } from './redrock.js'
 import { pi, box, rod, torus, place, sphere, surface, combine } from './parts.js'
 import { L, road, hazards, branchWidth } from './courses.js'
 
@@ -353,72 +354,6 @@ function reef({ along, anchor, stone, random, animate, compact }) {
       }
     }
     for (let j = 0; j < 3; j++) put(white, -s * 4, 2 + j * 1.24, random() * 2, 0.24, 0.24, 0.24, bud)
-  })
-}
-
-function canyon({ along, anchor, stone, cylinder, random, globe }) {
-  const sand = surface(0xffffff, 0.88, 0, { flatShading: true })
-  sand.userData.volcanic = true
-  sand.userData.range = 255
-  const mesa = new T.CylinderGeometry(0.39, 0.56, 1, 9)
-  const ledge = [0x903525, 0xc64920, 0xf68138, 0xffac60, 0xb94b26]
-  along(22, 44, 19, (put, d, s) => {
-    let height = 17 + random() * 41
-    const w = 13 + random() * 21
-    for (let i = 0; i < 5; i++) {
-      const width = w * (1.22 - i * 0.13)
-      put(
-        ledge[i],
-        0,
-        -5 + height * (0.1 + i * 0.2),
-        0,
-        width,
-        9 + height * 0.2,
-        width * 0.92,
-        mesa,
-        0,
-        0,
-        0.21 * i,
-        sand,
-      )
-    }
-    put(0xffba78, 0, height - 1.18, 0, w * 0.81, 3.71, w * 0.71, stone, 0, 0, 0, sand)
-  })
-  along(26, 21, 8, (put, d, s) => {
-    if (Math.cos(d * 0.021 - s) < -0.29) return
-    let h = 5 + random() * 13
-    put(ledge[0], 0, h * 0.32, 0, 10, h * 1.54, 9, mesa, 0, 0, 0, sand)
-    put(ledge[2], 0, h * 0.88, 0, 8, h * 0.43, 8, mesa, 0.08, 0, 0, sand)
-    put(ledge[4], 0, h * 1.16, 0, 12, 3.91, 12, stone, -0.06, 0, 0, sand)
-  })
-  for (const f of [0.046, 0.184, 0.342, 0.49, 0.508, 0.67, 0.885]) {
-    const d = L * f,
-      put = anchor(road(d))
-    const w = 15 + Math.max(branchWidth(d, -1), branchWidth(d, 1))
-    for (const s of both) {
-      put(ledge[1], s * w, 4, 0, 13, 27, 12, mesa, 0, 0, 0, sand)
-      put(ledge[3], s * w, 9, 0, 12, 1.51, 13, mesa, 0, 0, 0, sand)
-      put(ledge[0], s * (w * 0.78), 12, 0, w * 0.83, 9, 12, stone, s * 0.49, 0, 0, sand)
-    }
-    put(ledge[1], 0, 16, 0, w * 2 + 9, 8.8, 14, stone, 0, 0, 0, sand)
-    put(ledge[3], -2, 19, 0, w * 1.71, 3.2, 12, stone, 0.08, 0, 0, sand)
-  }
-  along(11, 13, 3, (put, d, s) => {
-    if (random() < 0.48) {
-      const h = random() * 4 + 3,
-        green = random() > 0.5 ? 0x659734 : 0x408556
-      put(green, 0, h * 0.5 - 0.78, 0, 0.77, h + 1.5, 0.77, cylinder)
-      put(green, 0, h, 0, 0.77, 0.75, 0.77, globe)
-      for (const j of both) {
-        const y = h * (0.3 + j * 0.1 + random() * 0.22)
-        put(green, j * 0.71, y, 0, 0.57, 1.5, 0.57, cylinder, pi / 2)
-        put(green, j * 1.34, y + 0.72, 0, 0.58, 2, 0.58, cylinder)
-        put(0xef4a38, j * 1.34, y + 1.8, 0, 0.5, 0.5, 0.5, globe)
-      }
-    } else
-      for (let j = 0; j < 3; j++) {
-        put(ledge[j], random() * 3, -0.52, random() * 5, 3, 1 + random() * 4, 3.9, stone, j, 0, 0, sand)
-      }
   })
 }
 

@@ -29,6 +29,11 @@
 .grid-choices .mode-card:nth-child(4){--paint:#6d27b3;--edge-color:#ef86fb}
 .grid-choices .mode-card::after {display:none}
 .mode-card strong,.mode-card small {position:relative; z-index:1}
+.mode-card .online-count {display:flex; align-items:center; gap:.38em; font-variant-numeric:tabular-nums}
+.mode-card .online-count::before {
+  content:''; width:.51em; height:.51em; border-radius:50%;
+  background:#66ffb1; box-shadow:0 0 .5em #24edaa69;
+}
 .mode-card small {font-size:.5em;letter-spacing:.05em;color:white}
 .grid-choices .mode-card .portrait {
   position:absolute;

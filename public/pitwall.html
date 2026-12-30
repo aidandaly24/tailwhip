@@ -1,0 +1,83 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="robots" content="noindex,nofollow,noarchive" />
+    <meta name="theme-color" content="#0b1222" />
+    <title>Pit wall · Tailwhip</title>
+    <link rel="icon" href="/tailwhip-icon.png" />
+    <link rel="stylesheet" href="/pitwall.css" />
+    <script src="/pitwall.js" type="module"></script>
+  </head>
+  <body>
+    <header>
+      <div class="shell">
+        <a href="/" aria-label="Tailwhip home"><img src="/tailwhip.webp" alt="Tailwhip" /></a
+        ><span class="brand">Pit wall</span>
+        <a href="/" class="back"
+          >Back to game
+          <svg
+            width="16"
+            height="16"
+            viewBox="0 0 20 20"
+            fill="none"
+            stroke="currentColor"
+            stroke-width="2"
+            aria-hidden="true"
+          >
+            <path d="M5 15 15 5M5 5h10v10" /></svg
+        ></a>
+      </div>
+    </header>
+    <main class="shell">
+      <div id="gate" role="status">Checking your game session…</div>
+      <section id="panel" hidden>
+        <div class="heading">
+          <div>
+            <small id="stamp"></small>
+            <h1 id="title">Race activity</h1>
+          </div>
+          <div class="controls">
+            <select aria-label="Reporting period" id="window">
+              <option value="1">Today</option>
+              <option value="7" selected>Last 7 days</option>
+              <option value="30">Last 30 days</option>
+            </select>
+            <button type="button" id="refresh" aria-label="Refresh data">
+              <svg
+                width="16"
+                height="16"
+                viewBox="0 0 20 20"
+                fill="none"
+                stroke="currentColor"
+                stroke-width="2"
+                aria-hidden="true"
+              >
+                <path d="M17 4v5h-5M17 9a7 7 0 1 0-1.5 5.5" />
+              </svg>
+              Refresh
+            </button>
+          </div>
+        </div>
+        <nav aria-label="Dashboard sections">
+          <button type="button" data-tab="home" aria-pressed="true">Overview</button>
+          <button type="button" data-tab="online" aria-pressed="false">Multiplayer</button>
+          <button type="button" data-tab="speed" aria-pressed="false">Performance</button>
+          <button type="button" data-tab="health" aria-pressed="false">Reliability</button>
+        </nav>
+        <div class="watch">
+          <label><input id="watch" type="checkbox" /> Live checks</label>
+          <span id="notice" role="status">Check for new errors every minute while this tab is open.</span>
+        </div>
+        <div id="issues" aria-live="polite"></div>
+        <div id="report"></div>
+        <footer>
+          Optional browser diagnostics • UTC dates • Counts can miss opt-outs and interrupted connections.
+          <a href="/privacy">Privacy</a>
+        </footer>
+      </section>
+      <noscript>Enable JavaScript to view this dashboard.</noscript>
+    </main>
+  </body>
+</html>

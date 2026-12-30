@@ -14,6 +14,7 @@ const server = http.createServer(async (req, res) => {
   if (file === '/api/save') return save(req, res)
   if (file === '/api/room') return room.emit('request', req, res)
   if (file === '/privacy') file='/privacy.html'
+  if (file === '/pitwall') file='/pitwall.html'
   if (file === '/' || file === '/test-drive') file = '/index.html'
   try {
     const bytes = await readFile('./dist' + file)

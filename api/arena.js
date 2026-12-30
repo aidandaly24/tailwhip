@@ -4,6 +4,7 @@ import { racePoll } from '../server/arena-batch.js'
 import { arena } from '../server/arena.js'
 import { transaction } from '../server/arena-store.js'
 import { validKey } from '../src/weekly.js'
+import { population } from '../server/presence.js'
 const limits = new Map()
 const db = process.env.RACING_DATABASE_URL ? neon(process.env.RACING_DATABASE_URL) : null
 
@@ -11,7 +12,7 @@ const db = process.env.RACING_DATABASE_URL ? neon(process.env.RACING_DATABASE_UR
 export async function dispatch(msg, account, req) {
   if (
     !msg ||
-    !['join', 'list', 'profile', 'season', 'day', 'opening', 'leave', 'watch', 'sync', 'report'].includes(
+    !['presence', 'join', 'list', 'profile', 'season', 'day', 'opening', 'leave', 'watch', 'sync', 'report'].includes(
       msg.op,
     )
   )
@@ -20,16 +21,22 @@ export async function dispatch(msg, account, req) {
     return { error: 'Invalid room.' }
   if (['sync', 'leave', 'join', 'report'].includes(msg.op) && !validKey(msg.token))
     return { error: 'Invalid seat.' }
+  const ping = msg.op === 'presence'
+  if (ping && (!validKey(msg.key) || Object.keys(msg).length !== 2)) return { error: 'Invalid presence.' }
   const limited = ['report', 'join'].includes(msg.op)
   const key = [
     req.headers['x-vercel-forwarded-for'] || req.socket.remoteAddress,
-    limited,
+    ping ? 'presence' : limited,
     Math.floor(Date.now() / 60000),
   ].join('/')
   const n = (limits.get(key) || 0) + 1
   if (limits.size > 12000) limits.clear()
   limits.set(key, n)
-  if (n > (limited ? 60 : 3600)) return { error: 'Too many requests. Please wait a minute.' }
+  if (n > (ping ? 90 : limited ? 60 : 3600)) return { error: 'Too many requests. Please wait a minute.' }
+  if (ping) {
+    try { return await population(db, msg.key) }
+    catch { return { error: 'Count unavailable.' } }
+  }
   if (msg.op === 'sync' && Number.isSafeInteger(msg.epoch) && msg.epoch > 0) return racePoll(msg)
   return transaction((store) => arena(store, msg, account))
 }

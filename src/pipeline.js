@@ -116,7 +116,7 @@ function lighting(ctx, textures) {
   for (const t of [rm, nm]) repeat(t)
   const grainify = (obj) => {
     let mat = obj.material
-    if (!mat?.isMeshStandardMaterial || mat === track.asphalt || mat.normalMap) return
+    if (!mat?.isMeshStandardMaterial || mat === track.asphalt || mat.normalMap || mat.userData.sandstone) return
     if (mat.userData.infield !== undefined) {
       const { map, normalMap, roughnessMap } = mat.userData.infield >= 4 ? track.rock : track.grass
       Object.assign(mat, { map, normalMap, roughnessMap })
@@ -242,6 +242,12 @@ function reflection({ camera, scene, renderer, track }, rt, dome) {
   const slope = new T.Euler()
   function prepare(focus, car, enabled, skip, screen) {
     finish.value = profile(dome.material.uniforms.theme.value).polish * (0.42 + 0.58 * wetness(track.clock.value))
+    // Redrock's bone-dry finish contributes less than 1% even at grazing
+    // angles. Keep the HDR reflections and skip the second full scene pass.
+    if (dome.material.uniforms.theme.value === 9) {
+      weight.value = 0
+      return null
+    }
     weight.value = enabled ? 1 : screen ? -1 : 0
     if (!enabled) return null
     if (skip) return bounds

@@ -24,6 +24,7 @@ import {
   shortcuts,
 } from './courses.js'
 import { scenery } from './scenery.js'
+import { desertFloor } from './redrock.js'
 import { atmosphere } from './weather.js'
 const mod = (n, d) => ((n % d) + d) % d
 function label(title, color, base) {
@@ -121,6 +122,7 @@ function build(scene, prev) {
   ]
   const asphalt = prev.asphalt || surface(0x4c4d50, 0.86, 0, { side: T.DoubleSide })
   const grass = prev.grass || surface(0x717a3a, 0.93, 0, { side: T.DoubleSide })
+  const ground = id === 9 ? desertFloor() : grass
   const rumble = surface(0xffffff, 0.58, 0.04, { side: T.DoubleSide, vertexColors: true })
   const stripes = surface(0xeee8d7, 0.53, 0.01, { side: T.DoubleSide })
   const edge = surface(0x3e4245, 0.72, 0.09, { side: T.DoubleSide })
@@ -286,7 +288,7 @@ function build(scene, prev) {
     )
     if (id !== 4 && id !== 11)
       strip(
-        grass,
+        ground,
         pts([
           [7.56, -0.02],
           ...(id === 2
@@ -696,7 +698,7 @@ function build(scene, prev) {
     tree,
     compact,
     paint,
-    grass,
+    grass: ground,
   })
   const sector = sectorArt(scene, id, compact, label)
   const panel = switchArt(scene, id, label)

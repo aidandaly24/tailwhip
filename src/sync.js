@@ -105,6 +105,7 @@ export function cloudSync(get, apply, idle, notify) {
   }
   function retryLater(delay) {
     if (!link || conflict) return
+    if (!retry) globalThis.raceHealth?.batch?.(['sync_retry'])
     retry = delay || Math.min(60000, (retry || 1500) * 2)
     retryAt = Date.now() + retry
     queue(retry)
@@ -219,6 +220,7 @@ export function cloudSync(get, apply, idle, notify) {
       }
       if (response.status >= 500) throw Error()
       if (response.status === 401) {
+        if (op === 'write' || op === 'read') globalThis.raceHealth?.batch?.(['sync_session'])
         retry = retryAt = 0
         conflict = null
         // A stale tab must never clear a newer account's cache.
@@ -275,6 +277,10 @@ export function cloudSync(get, apply, idle, notify) {
       if (!remote.payload || !remote.account || !Number.isSafeInteger(remote.revision)) throw Error()
       if (!sign && remote.account !== expected?.account) throw Error()
       decodeSave(remote.payload)
+      const outcomes = []
+      if (retry && (op === 'write' || op === 'read')) outcomes.push('sync_back')
+      if (op === 'write') outcomes.push(remote.conflict ? 'write_conflict' : 'write_ok')
+      if (outcomes.length) globalThis.raceHealth?.batch?.(outcomes)
       last = Date.now()
       retry = retryAt = 0
       const local = get()
@@ -315,6 +321,7 @@ export function cloudSync(get, apply, idle, notify) {
           // Rebase on the latest revision. A concurrent write triggers another
           // comparison on 409, never an unconditional overwrite.
           conflict = choice === 'ask' ? remote : null
+          if (conflict) globalThis.raceHealth?.batch?.(['sync_choice'])
           remember(remote)
           if (!conflict) pending = true
         }

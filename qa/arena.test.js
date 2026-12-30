@@ -55,7 +55,12 @@ test('Casual lobbies, signals, moderation, voting, bot fill, spectator privacy a
   const room = a.room
   const b = await call({ ...join(2, 'casual'), room })
   assert.equal(a.room, b.room)
-  assert.equal((await call({ op: 'list' })).online, 2)
+  const list = await call({ op: 'list' })
+  assert.equal(list.online, 2)
+  assert.equal(list.casualWaiting, 2)
+  assert.equal(list.waiting, 0)
+  assert.equal((await call({ op: 'list' }, 16000)).casualWaiting, 0)
+  assert.equal((await call({ op: 'list' }, 21000)).online, 0)
   const sync = (i, t, body) => call({ op: 'sync', room, ...seat(i), ...body }, t)
   const c = await sync(1, 200, { vote: 2, signal: 1 })
   assert.equal(c.course, 2)
@@ -118,6 +123,8 @@ test('Competitive seats require accounts, never accept a chosen room, time or bo
 test('Five ranked finishes, history, rivals, rewards, repeat settlement, reset and daily standings', async () => {
   const db = memoryStore()
   let now = start
+  const settlements = []
+  db.settled = (kind, n) => settlements.push([kind, n])
   const call = (m, id) => arena(db, m, id, now)
   const runs = [tape(), tape(0, 500)]
   for (let round = 0; round < 5; round++) {
@@ -142,6 +149,7 @@ test('Five ranked finishes, history, rivals, rewards, repeat settlement, reset a
   }
   const p = (await call({ op: 'profile' }, 'a')).profile
   assert.equal(p.wins, 5)
+  assert.deepEqual(settlements, Array(5).fill(['ranked', 2]))
   assert.equal(p.rivals[0].wins, 5)
   assert.equal(p.history.length, 5)
   assert.equal(p.rank, rankName(p))
@@ -163,6 +171,7 @@ test('Five ranked finishes, history, rivals, rewards, repeat settlement, reset a
     })
   }
   assert.equal((await call({ op: 'day' })).top[0].best, Math.round(run.time * 1000))
+  assert.deepEqual(settlements.slice(5), [['daily', 1]])
   now += 86400000
   assert.equal((await call({ op: 'day' })).top.length, 0)
   now += 31 * 86400000

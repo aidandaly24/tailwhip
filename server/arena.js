@@ -181,6 +181,8 @@ async function settle(store, r, now) {
   const waitingBots = casual && r.grid.some((g) => g.bot && !r.bots.find((b) => b.slot === g.slot)?.state[5])
   if (now < r.deadline && (running.length || (waitingBots && r.players.some((p) => human(p, now))))) return
   r.closed = now
+  // This branch runs once while holding the room lock, including batched polls.
+  store.settled?.(r.kind, finishers.length)
   if (casual) return
   const players = r.players
     .map((p) => ({ ...p, time: p.state?.[5] || Infinity }))
@@ -416,6 +418,9 @@ export async function arena(store, msg, id = null, now = Date.now()) {
         : {}),
       online: rooms.reduce((n, r) => n + r.players.length, 0),
       waiting: rooms.filter((r) => r.kind === 'ranked' && !r.epoch).reduce((n, r) => n + r.players.length, 0),
+      casualWaiting: rooms
+        .filter((r) => r.kind === 'casual' && !r.epoch && (!r.start || r.start > now) && r.players.length < 8)
+        .reduce((n, r) => n + r.players.length, 0),
       rooms: rooms
         .filter((r) => r.kind === 'casual')
         .map(({ id, course, epoch, players, start }) => ({ id, course, epoch, count: players.length, start }))

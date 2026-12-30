@@ -2,6 +2,7 @@
   "regions": ["iad1"],
   "rewrites": [
     { "source": "/privacy", "destination": "/privacy.html" },
+    { "source": "/pitwall", "destination": "/pitwall.html" },
     { "source": "/test-drive", "destination": "/index.html" },
     { "source": "/tailwhip-alpine.jpg", "destination": "/tailwhip-signature.jpg" }
   ],
@@ -16,6 +17,7 @@
         { "key": "Permissions-Policy", "value": "camera=(), microphone=(), geolocation=()" }
       ]
     },
+    { "source": "/pitwall", "headers": [{ "key": "X-Robots-Tag", "value": "noindex, nofollow" }, { "key": "Cache-Control", "value": "private,no-store" }] },
     { "source": "/test-drive", "headers": [{ "key": "X-Robots-Tag", "value": "noindex, nofollow" }] },
     {
       "source": "/(.*)\\.(hdr|webp|woff2|mp3)",

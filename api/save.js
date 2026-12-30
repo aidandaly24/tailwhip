@@ -1,3 +1,4 @@
+import { dashboardOwner, dashboardData } from '../server/diagnostics.js'
 import { launchTables } from '../src/launch-config.js'
 import { attemptBudget, authLimited } from '../server/auth-limits.js'
 import { erasure, count, codeLimit } from '../server/launch.js'
@@ -25,6 +26,7 @@ const actions = [
   'write',
   'arena',
   'privacy',
+  'metrics',
 ]
 function limit(source, op) {
   const key = hash(source + '-' + op),
@@ -100,7 +102,7 @@ export default async function handler(req, res) {
   if (limit(source, op)) return send(429)
   const email = typeof body.email === 'string' ? body.email.toLowerCase().trim() : ''
   if (
-    !['read', 'write', 'logout', 'arena', 'privacy'].includes(op) &&
+    !['read', 'write', 'logout', 'arena', 'privacy', 'metrics'].includes(op) &&
     (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) || email.length > 254)
   )
     return send(400, { error: 'email' })
@@ -130,7 +132,7 @@ export default async function handler(req, res) {
     ?.split(/; */)
     .find((x) => x.startsWith(cookie + '='))
     ?.slice(cookie.length + 1)
-  const authenticated = ['read', 'write', 'logout', 'arena', 'privacy'].includes(op)
+  const authenticated = ['read', 'write', 'logout', 'arena', 'privacy', 'metrics'].includes(op)
   if (authenticated && (!session || !/^[a-zA-Z0-9.+_~%=-]{8,1024}$/.test(session))) {
     storeSession()
     return send(op === 'logout' ? 200 : 401, { error: 'session' })
@@ -147,6 +149,7 @@ export default async function handler(req, res) {
     logout: ['sign-out', {}],
     arena: ['get-session'],
     privacy: ['get-session'],
+    metrics: ['get-session'],
     read: ['get-session'],
     write: ['get-session'],
   }
@@ -211,6 +214,12 @@ export default async function handler(req, res) {
     if (authenticated && body.account !== account) return send(401, { error: 'changed' })
     if (signed) storeSession(signed, Math.min(2592000, Number(fresh.match(/Max-Age=(\d+)/i)?.[1] || 604800)))
     const localFixture = localHost && !db && process.env.LOCAL_RACING_TEST === '1'
+    if (op === 'metrics') {
+      if (!launchTables || process.env.VERCEL_ENV !== 'production' || !db ||
+          !dashboardOwner(user, process.env.TAILWHIP_METRICS_OWNER)) return send(403)
+      try { return send(200, await dashboardData(db)) }
+      catch { return send(503) }
+    }
     if (op === 'privacy') {
       if (!launchTables && !localFixture) return send(404)
       if (!['request', 'cancel', 'status'].includes(body.choice)) return send(400)
@@ -238,7 +247,7 @@ export default async function handler(req, res) {
       storeSession()
       return send(200)
     }
-    await count(db, 'save_failed')
+    if (op !== 'metrics') await count(db, 'save_failed')
     return send(503)
   }
 }

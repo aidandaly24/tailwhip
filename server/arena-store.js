@@ -1,4 +1,6 @@
-import { Pool, neonConfig } from '@neondatabase/serverless'
+import { waitUntil } from '@vercel/functions'
+import { recordBatch } from './diagnostics.js'
+import { Pool, neonConfig, neon } from '@neondatabase/serverless'
 import WebSocket from 'ws'
 
 neonConfig.webSocketConstructor = WebSocket
@@ -144,6 +146,13 @@ export function postgres(client) {
     },
   }
 }
+const totals = process.env.VERCEL_ENV === 'production' && process.env.RACING_DATABASE_URL
+  ? neon(process.env.RACING_DATABASE_URL) : null
+export function matchCounters(kind, finishers) {
+  if (!['casual','ranked','daily'].includes(kind) || !Number.isInteger(finishers) || finishers<0 || finishers>8) return []
+  const mode = kind === 'casual' ? 'public' : kind
+  return [(finishers ? 'matched_' : 'abandoned_') + mode, ...Array(finishers).fill('classified_' + mode)]
+}
 const local = memoryStore()
 let tail = Promise.resolve()
 export async function transaction(run) {
@@ -156,8 +165,15 @@ export async function transaction(run) {
   const c = await pool.connect()
   try {
     await c.query('BEGIN')
-    const result = await run(postgres(c))
+    const store = postgres(c)
+    const events = []
+    if (totals) store.settled = (kind,n) => events.push(...matchCounters(kind,n))
+    const result = await run(store)
     await c.query('COMMIT')
+    // Never hold the room lock for telemetry or invalidate a committed finish.
+    if (events.length) {
+      try { waitUntil(recordBatch(totals, events)) } catch {}
+    }
     return result
   } catch (e) {
     await c.query('ROLLBACK')

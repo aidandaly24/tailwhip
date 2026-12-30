@@ -39,7 +39,7 @@ In the December 29 local run, all 204 drivers finished. At 100 drivers, measured
 
 1. Apply [launch.sql](../tools/launch.sql) after [arena.sql](../tools/arena.sql) as the owner of the game database. This creates two empty tables and a partial standings index. The app role only needs SELECT, INSERT and UPDATE on the new tables.
 2. Confirm that the app can insert and cancel a request in an isolated environment. Verify it still has no DELETE permission on player saves. Set `launchTables` in [launch-config.js](../src/launch-config.js) to true, rebuild and deploy. A false setting hides the related controls, disables health traffic and leaves the existing leaderboards functional without the index.
-3. Check daily totals and the pending request count as the owner. Browser signals are optional, untrusted, counted once per event type per page load and never used for player rewards. Provider retries can increment service counters more than once.
+3. Check daily totals and the pending request count as the owner. Browser signals are optional, untrusted and never used for player rewards. Starts and finishes count attempts. Errors count once per category per page load. Provider retries can increment service counters more than once.
 
 ```sql
 SELECT day, event, hits FROM tailwhip_totals
@@ -48,6 +48,24 @@ ORDER BY day DESC, event;
 SELECT count(*) AS pending, min(requested_at) AS oldest
 FROM tailwhip_erasure_requests WHERE NOT cancelled;
 ```
+
+### Active players
+
+After the launch migration, apply [presence.sql](../tools/presence.sql) once as the owner. Only the presence table needs DELETE for lease cleanup. Keep the game role’s permissions on saves and authentication tables unchanged.
+
+Visible game tabs check in every 20 seconds. Tabs with shared storage reuse the same short-lived random key. The server stores its digest and last check-in separately from accounts. A lease stops counting after 50 seconds and later requests remove expired rows in bounded batches. The number includes solo players, guests and yourself. Devices with separate storage count separately. It excludes CPU drivers, QA and test drives. The queue totals come from current human seats in the public match service.
+
+If check-ins fail, the menu falls back to “Online” and racing continues. To roll back, redeploy the last working build. The presence table can remain in place.
+
+### Owner dashboard
+
+Set `TAILWHIP_METRICS_OWNER` to the verified owner email in the production server environment. Redeploy and sign in to the game on the same origin as `/pitwall`. The API requires a current session, matching account and verified email. Remove the variable and redeploy to disable access. No dashboard key belongs in the URL or client bundle.
+
+- Race starts, finishes, track and driver choices, queue times, frame rates and reconnects use optional aggregate counters. The Settings switch, Global Privacy Control and Do Not Track stop browser diagnostics. Day-one and day-seven returns use dates stored locally and completed UTC days. A new device counts separately.
+- Completed public matches and server failures use independent service counters. Compare attempts to attempts and server results to server results. Inspect the queue and race APIs if failures rise. An unavailable counter must never delay gameplay.
+- Filter Vercel logs for `Tailwhip diagnostic`. Error samples carry a release prefix and up to six game file locations. To look up a minified frame, check out that exact release, run `npm ci`, then `TAILWHIP_LOCAL_MAPS=1 npm run build` and `node tools/trace.mjs game LINE COLUMN`. For boot errors, read the unbundled `public/boot.js`. Keep `.work/maps` private.
+- Enable **Live checks** in Pit wall to check for new browser reports and save or multiplayer API failures every minute. The tab title shows the new count. Refresh clears that count. Closing the tab or losing access stops checks. A background tab may be throttled by the browser.
+- For off-site browser error notifications, set an optional production `SENTRY_DSN` from a Sentry SaaS project and redeploy. The server limits forwarding to the first 25 reports per error category per UTC day. Configure the alert recipient in Sentry and verify a test issue and notification before depending on delivery. Leave the variable unset to keep reports in Tailwhip and its hosting logs. Monitor hosting, database and provider usage independently.
 
 ### Handling removal requests
 

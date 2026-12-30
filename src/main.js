@@ -29,6 +29,7 @@ import { banter, showBanter } from './banter.js'
 import { recipes } from './fusion.js'
 import { difficulty, validLevel } from './difficulty.js'
 import { Arena, postArena } from './arena-client.js'
+import { startPresence } from './presence.js'
 import * as pit from './arena-ui.js'
 import { signals } from './league.js'
 import { ownsWrap, recordRally, weekAt, wrapKit } from './weekly.js'
@@ -48,6 +49,7 @@ import * as mobile from './steering.js'
 import { startStyle, scoreStyle, styleFor } from './style.js'
 import { canAimBack, deck, markLeader } from './items.js'
 import { benchmark } from './benchmark.js'
+import { raceMetrics, visits, bin, loading, deviceType } from './diagnostics.js'
 import { cloudSync } from './sync.js'
 import { courses, courseId, selectCourse, L, ramps } from './courses.js'
 import { recording } from './ghost.js'
@@ -453,6 +455,9 @@ if (!validLevel(settings.level)) settings.level = 1
 if (!Object.hasOwn(mobile.modes, settings.steering)) settings.steering = 'buttons'
 if (!unlocked(career, crew[settings.character])) settings.character = 0
 settings.looks = driverLooks(career, settings.looks)
+const metrics = window.raceHealth?.batch && !test && !testDrive
+  ? raceMetrics(window.raceHealth.batch, undefined, deviceType(navigator.userAgent, navigator.maxTouchPoints))
+  : null
 function checkSelection() {
   settings.wrap = career.rally?.wear || 0
   if (!trackOpen(career, settings.track)) settings.track = 0
@@ -607,6 +612,7 @@ function sceneControl(action) {
 function finish() {
   if (reward || bench) return
   const player = cars[0]
+  metrics?.finish()
   if (!trial) window.raceHealth?.('finish')
   if (!testDrive && !online?.publicRace && film) rememberCrash(film, courseId, racerName())
   syncCareer()
@@ -691,7 +697,20 @@ const inputs = new Set()
 const tricks = mobile.trickBuffer()
 let online = null,
   exitPrompt = false
-let dashboard = {}
+let dashboard = {}, presence
+function showOnline(count) {
+  const counter = layer.querySelector('.mode-card[data-action="pit"] small')
+  if (counter) {
+    const label = count >= 10000 ? count.toLocaleString('en-US', { notation: 'compact' }) : count
+    counter.textContent = count ? label + ' online' : 'Online'
+    counter.classList.toggle('online-count', !!count)
+  }
+  const feed = layer.querySelector('.pit-live')
+  if (!feed) return
+  if (dashboard.stale) {
+    feed.textContent = count ? count.toLocaleString('en-US') + ' online · Updating queues…' : 'Checking the grid…'
+  } else if (dashboard.data && !dashboard.data.error) feed.innerHTML = pit.feed(dashboard.data, count)
+}
 async function openPit(page = 'menu') {
   leave()
   cars = []
@@ -733,25 +752,36 @@ setInterval(async () => {
   const target = el('pit-clock')
   if (target && online?.publicRace) target.textContent = pit.timer(online)
 }, 250)
-setInterval(async () => {
+async function refreshQueues() {
   if (
     testDrive ||
     document.hidden ||
     mode !== 'pit' ||
-    !['menu', 'rooms'].includes(dashboard.page)
-  )
-    return
+    !['menu', 'rooms'].includes(dashboard.page) ||
+    dashboard.polling
+  ) return
   const current = dashboard
+  current.polling = true
+  let data
   try {
-    const data = await postArena({ op: 'list' })
-    if (current !== dashboard || data.error) return
-    if (mode === 'pit') {
-      dashboard.data = data
-      if (dashboard.page === 'rooms') renderUI()
-      else if (layer.querySelector('.pit-live')) layer.querySelector('.pit-live').innerHTML = pit.feed(data)
-    }
+    data = await postArena({ op: 'list' })
   } catch {}
-}, 12000)
+  current.polling = false
+  if (current !== dashboard || mode !== 'pit') return
+  current.stale = !Array.isArray(data?.rooms)
+  if (!current.stale) current.data = data
+  if (current.page === 'rooms') {
+    if (!current.stale) renderUI()
+  } else showOnline(presence?.read())
+}
+setInterval(refreshQueues, 12000)
+document.addEventListener('visibilitychange', () => {
+  if (mode !== 'pit') return
+  if (document.hidden) {
+    dashboard.stale = true
+    showOnline(null)
+  } else refreshQueues()
+})
 function warm(up) {
   if (!online?.publicRace || online.epoch) return
   clear()
@@ -783,6 +813,8 @@ function openRoom(join, request) {
   preview = null
   let lastScore = ''
   const Session = request ? Arena : Online
+  const network = !request ? 'friends' : request.kind === 'casual' ? 'public' : request.kind
+  if (!request?.watch) metrics?.queue(network)
   online = new Session(
     request || join,
     settings.color,
@@ -824,7 +856,9 @@ function openRoom(join, request) {
         focusIndex = 0
         renderUI()
       },
+      connection: event => metrics?.network(event),
       error() {
+        metrics?.network('failed')
         if (online.epoch) window.raceHealth?.('disconnect')
         clear()
         focusIndex = 0
@@ -870,6 +904,9 @@ function openRoom(join, request) {
         lastScore = ''
         cars = players
         contest = online.game ? party(online.game, cars, online) : null
+        if (!online.watching && !online.director)
+          metrics?.start(network, courseId, online.game ? online.character : cars[0].character, online.game)
+        else metrics?.leave()
         if (!online.watching) startStyle(cars[0])
         resetFilm()
         mode = online.watching ? 'spectate' : 'race'
@@ -902,6 +939,7 @@ function openRoom(join, request) {
   renderUI()
 }
 function leave() {
+  metrics?.leave()
   online?.close()
   online = null
   contest = null
@@ -991,7 +1029,7 @@ function start(kind = 'quick', resume = null) {
   )
     return
   enable()
-  if (kind === 'quick' || kind === 'cup') window.raceHealth?.('race')
+  if (!bench && (kind === 'quick' || kind === 'cup')) window.raceHealth?.('race')
   preview = reward = null
   contest = null
   chapter = kind === 'story' ? resume : null
@@ -1051,6 +1089,9 @@ function start(kind = 'quick', resume = null) {
     return c
   })
   contest = kind === 'party' ? party(gameChoice, cars) : null
+  if (!bench && !practice && !lineRun)
+    metrics?.start(kind, courseId, cars[0].character, contest ? gameChoice : 0)
+  else metrics?.leave()
   resetFilm()
   if (!practice && !bench) startStyle(cars[0])
   if (practice) {
@@ -1072,6 +1113,7 @@ function start(kind = 'quick', resume = null) {
 }
 function endParty() {
   if (!contest || mode === 'partyResult') return
+  metrics?.finish()
   if (!testDrive) {
     syncCareer()
     const hadRiff = unlocked(career, crew[11])
@@ -1233,6 +1275,7 @@ function lapTick(dt) {
   }
 }
 function pause() {
+  metrics?.pause()
   if (bench) {
     change('home')
     return
@@ -1850,6 +1893,7 @@ function change(action) {
   }
   if (kind === 'set') {
     settings[key] = key === 'quality' ? val : JSON.parse(val)
+    if (key === 'diagnostics') window.raceHealth?.preference?.(settings[key])
     save()
     if ((key === 'sound' || key === 'music') && settings.sound) enable()
     if (key === 'quality') view.resize()
@@ -2025,6 +2069,7 @@ addEventListener('resize', () => {
   if (bench) bench = benchmark()
 })
 document.addEventListener('visibilitychange', () => {
+  metrics?.pause()
   if (bench) bench = benchmark()
   if (mode === 'scene') speak(scene, settings)
   if (document.hidden) studio?.interrupt()
@@ -2173,6 +2218,7 @@ function renderUI() {
   repaint()
   if (mode === 'home') {
     layer.innerHTML = ui.menu(settings, career, preview, saved, fresh, cloud?.badge)
+    showOnline(presence?.read())
     if (cloud?.alert) document.querySelector('.career')?.classList.add('sync-alert')
   }
   if (mode === 'mastery')
@@ -2209,7 +2255,7 @@ function renderUI() {
   if (mode === 'pit' || (mode === 'lobby' && online?.publicRace)) {
     const scroll = layer.querySelector('.arena-screen article')?.scrollTop || 0
     const focus = document.activeElement?.dataset.action
-    layer.innerHTML = mode === 'pit' ? pit.hub(settings, dashboard, cloud?.account) : pit.grid(online)
+    layer.innerHTML = mode === 'pit' ? pit.hub(settings, dashboard, cloud?.account, presence?.read()) : pit.grid(online)
     layer.querySelector('.arena-screen article').scrollTop = scroll
     if (focus)
       Array.from(layer.querySelectorAll('button'))
@@ -2488,6 +2534,8 @@ function frame(now) {
     if (progress === 1) dirty = 0
     return
   }
+  if (metrics && mode === 'race' && !bench && !online?.warming && settings.diagnostics)
+    metrics.frame(now, !document.hidden && count <= 0 && !exitPrompt, settings.quality)
   const previousPad = gamepad
   gamepad = mode === 'race' && !exitPrompt ? controller() : null
   if (gamepad?.drift && !previousPad?.drift && count <= 0) queuedTrick = true
@@ -2770,7 +2818,13 @@ async function boot() {
   loader.remove()
   layer.inert = false
   document.body.dataset.ready = '1'
-  window.raceHealth?.('ready')
+  if (!test && !testDrive && !query.has('benchmark')) presence = startPresence(showOnline)
+  if (window.raceHealth?.allowed?.()) {
+    const device = deviceType(navigator.userAgent, navigator.maxTouchPoints)
+    const keys = ['ready', 'load_' + device + '_' + bin(performance.now(), loading)]
+    try { keys.push(...visits(localStorage, Math.floor(Date.now() / 86400000))) } catch {}
+    window.raceHealth.batch(keys)
+  }
   // Decode previews after the first frame so paging between cups stays instant.
   for (const src of ['/routes.jpg', '/grand-prix.jpg']) {
     const preview = new Image()
@@ -2782,7 +2836,7 @@ async function boot() {
   else if (mode === 'home') cloud?.resume()
 }
 boot().catch((err) => {
-  window.raceHealth?.('boot_error')
+  window.raceHealth?.error?.('boot_error', err)
   console.error(err)
   if (/webgl/i.test(err.message || '')) {
     el('load-message').textContent = 'Unable to start 3D. Enable WebGL 2 and try again.'

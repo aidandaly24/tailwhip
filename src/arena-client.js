@@ -149,12 +149,14 @@ export class Arena extends Online {
         this.latency = rt
         this.offset = r.now - t - rt / 2
       }
+      if (this.retrying) this.events.connection?.('back')
       this.retrying = false
       this.lastSuccess = Date.now()
       this.fails = 0
       this.apply(r)
     } catch (err) {
       if (this.stopped) return
+      if (!this.retrying) this.events.connection?.('retry')
       this.retrying = true
       if (
         ++this.fails >= 6 &&

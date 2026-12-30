@@ -1037,6 +1037,7 @@ export const safeName = (str) =>
 const trackGoal = (id) => 'Finish ' + courses[trackOrder[trackOrder.indexOf(id) - 1]].name
 const cupGoal = (id) => 'Top 3 in ' + cups[id - 1].name
 export function coursePhoto(id) {
+  if (id === 9) return `--tone:${courses[id].accent};--photo:url(/redrock.jpg) center / cover`
   const image =
     id < 6
       ? `url(/routes.jpg) center ${id * 20}% / 100% 600%`

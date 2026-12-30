@@ -533,6 +533,7 @@ export class Online {
       if (this.game !== 3) this.director = false
       this.members = r.members
       const refresh = this.retrying || old !== stamp()
+      if (this.retrying) this.events.connection?.('back')
       this.retrying = false
       this.fails = 0
       if (this.epoch !== r.epoch) {
@@ -557,6 +558,7 @@ export class Online {
     } catch {
       if (this.stopped) return
       this.fails = (this.fails || 0) + 1
+      if (!this.retrying) this.events.connection?.('retry')
       this.retrying = true
       if (this.fails >= 5) {
         this.error = 'Could not reach the room. Check your connection and rejoin.'

@@ -14,7 +14,7 @@ const climates = [
   [0xbaa3ff, 0xba6375, 1.05, 0xffae73, 2.46, 0x8b516d, 0.008, 0.62, 0xac93a5, 0x583a54, 0x847496],
   [0xffc490, 0xd0724c, 0.89, 0xffae49, 2.85, 0xa26644, 0.009, 0.54, 0x907f70, 0x664b37, 0x786452],
   [0x56e9ff, 0x466bd8, 1.34, 0x6efff9, 2.65, 0x035574, 0.013, 0.62, 0x7abfcb, 0x337484, 0x466686],
-  [0xa8d7ff, 0xffb57e, 0.99, 0xffd6a4, 4.38, 0xb8a1a2, 0.0053, 0.88, 0xcbac9c, 0xffb265, 0xd67d55],
+  [0xffe4d3, 0xff967a, 1.23, 0xffe6bf, 3.23, 0xbe97a2, 0.0063, 0.76, 0xc5b8ac, 0xffbc77, 0xef8850],
   [0x7ddcff, 0x6567ff, 1.22, 0xbddfff, 2.63, 0x154961, 0.0058, 0.65, 0xa0c4f5, 0xd6faff, 0xa6e7ff],
   [0xa9eaff, 0xffdabc, 0.92, 0xffefd6, 3.63, 0x62aff0, 0.0046, 1, 0xdddbe4, 0x94d67c, 0xbda199],
 ]
@@ -124,9 +124,12 @@ void main(){
      c=mix(vec3(.001,.019,.066),vec3(.01,.62,.74),smoothstep(.03,.95,y)*(.32+.5*ripples));
      c+=vec3(.02,.26,.3)*rays*rays*(.19+sun*sun)*smoothstep(.0,.25,y);
    }else if(theme==9.){
-     c=mix(vec3(.045,.32,.72),vec3(1.6,.91,.47),haze);
-     c+=vec3(.8,.6,.43)*smoothstep(.6,.95,noise2(sky*vec2(.8,5.)+clock*.018))*.46;
-     c+=vec3(1.,.79,.46)*(1.8*pow(sun,23.)+14.*pow(sun,2600.));
+     c=mix(vec3(.009,.175,.59),vec3(.1,.67,1.24),exp(-5.*y));
+     c=mix(c,vec3(1.82,.93,.46),exp(-10.*y));
+     vec2 q=sky*vec2(.7,1.8)+vec2(.009*clock,0.);
+     float cloud=.66*noise2(q)+.24*noise2(q*2.25)+.1*noise2(q*5.7);
+     c=mix(c,vec3(1.6,1.34,.97),smoothstep(.56,.66,cloud)*smoothstep(.05,.16,y)*.76);
+     c+=vec3(1.,.67,.33)*(1.18*pow(sun,36.)+16.*pow(sun,2700.));
    }else if(theme==10.){
      c=vec3(.002,.009,.057)+vec3(.037,.13,.21)*haze+stars(sky*68.)*.73;
      float a=atan(v.x,v.z);

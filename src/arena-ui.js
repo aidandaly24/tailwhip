@@ -42,10 +42,19 @@ const score = (p) => (p.races < 5 ? p.races + ' / 5 placements' : p.rating + ' R
 function stats(p) {
   return `<div class="pit-stat"><strong>${p.rank}</strong><b>${score(p)}</b></div>`
 }
-export function feed(data) {
-  if (!data) return ''
-  const busy = data.rooms.find((r) => !r.epoch)
-  return `<i></i>${data.online} racing or queued${busy ? ' · ' + busy.count + ' waiting at ' + track(busy.course) : data.waiting ? ' · ' + data.waiting + ' in ranked queue' : ''}`
+export function feed(data, online) {
+  if (!Array.isArray(data?.rooms)) return ''
+  const casual = data.casualWaiting ??
+    data.rooms.filter((r) => !r.epoch && r.count < 8).reduce((total, r) => total + r.count, 0)
+  const status = []
+  if (Number.isSafeInteger(online) && online > 0) status.push(online.toLocaleString('en-US') + ' online')
+  if (casual) status.push(casual + ' waiting in Quick Play')
+  if (data.waiting) status.push(data.waiting + ' waiting in Ranked')
+  if (!casual && !data.waiting) {
+    if (data.online) status.push(data.online + ' in public multiplayer')
+    else status.push('Start a Quick Play lobby')
+  }
+  return '<i aria-hidden="true"></i>' + status.join(' · ')
 }
 const swatch = '<i class="founder-paint" aria-hidden="true"></i>'
 function launch(now, p) {
@@ -94,7 +103,7 @@ function openWeek(now, p, top, error) {
     'Season 1 · Jan 1–7 UTC',
   )
 }
-export function hub(s, state, account) {
+export function hub(s, state, account, online) {
   const { page, data, profile: p, top, error } = state
   const now = data?.now || Date.now(),
     today = dailyTrack(now)
@@ -198,7 +207,7 @@ export function hub(s, state, account) {
   const link = (key, title, mark) => action(key, icon(mark) + title)
   return panel(
     'Multiplayer',
-    `<div class="pit-live">${feed(data) || 'Checking the grid…'}</div>
+    `<div class="pit-live" role="status">${feed(data, online) || (error ? 'Live count unavailable' : 'Checking the grid…')}</div>
     <div class="pit-tiles">${tile('queue-casual', 'Quick Play', 'CPU joins after 15s', 2, 'play')}${tile('pit-ranked', 'Ranked', p ? (p.races < 5 ? score(p) : p.rank + ' · ' + score(p)) : 'Solo queue · Humans only', 1, 'trophy')}</div>
     <div class="pit-nav">${link('pit-rooms', 'Public lobbies', 'flag')}${link('friends', 'Race friends', 'group')}${link('pit-day', 'Daily Cup', 'trophy')}${link('pit-season', 'Leaderboards', 'arrow')}</div>
     ${launch(now, p)}<button class="pit-row" data-action="pit-profile">${face(s.character, s.looks[s.character])}<span>${flags[s.league?.flag || 0]} ${safeName(s.league?.name) || crew[s.character].name}<small>Profile · Stats · Online gear</small></span>${icon('right')}</button>${alert}`,
