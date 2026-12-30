@@ -24,7 +24,9 @@ New to the track? Open [Driving School](https://www.playtailwhip.com/test-drive?
 | Look behind | Hold R | Hold the mirror under Pause | Hold Y |
 | Pause solo or open the online menu | Esc | Pause icon | — |
 
-**On touch**, choose Steering in Settings or while paused. Press an arrow or slide between the two buttons. With Drag, slide across the road. With Thumbstick, start anywhere in the lower left. The stick follows long swipes. Lift to center. You can adjust sensitivity for Drag and Thumbstick. This device remembers your choice.
+**On touch**, choose Steering in Settings or while paused. Press an arrow or slide between the two buttons. If both arrows are down, the newest press takes over. With Drag, slide across the road. With Thumbstick, start anywhere in the lower left. The stick follows long swipes. Lift to center. You can adjust sensitivity for Drag and Thumbstick. This device remembers your choice.
+
+**Stuck at a barrier?** Steer away from the wall to get moving immediately. After a brief stop your kart turns back onto the road automatically. Release Brake to accelerate.
 
 ## Drifting
 

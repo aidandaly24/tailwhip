@@ -5,6 +5,26 @@ const clamp = (v, n) => Math.max(-n, Math.min(n, v))
 export function canStart(mode, x, y, width, height) {
   return mode === 'drag' || (mode === 'stick' && x <= width * 0.56 && y >= height * 0.32)
 }
+// Touch.identifier and PointerEvent.pointerId are different namespaces.
+// The Touch target stays at the original element when sliding across arrows.
+// Bind once by target, then track the exact contact, including identifier 0.
+export function stillTouching(state, event) {
+  const { touches, changedTouches, type } = event
+  const matches = (t) => t.target === state.target || state.target.contains(t.target)
+  if (state.touchId == null && type === 'touchstart') {
+    for (const t of changedTouches) {
+      if (matches(t)) {
+        state.touchId = t.identifier
+        break
+      }
+    }
+  }
+  for (const t of touches) {
+    if (state.touchId != null ? state.touchId === t.identifier : matches(t)) return true
+  }
+  return false
+}
+
 export function begin(mode, x, y, width, height, rect) {
   const buttons = mode === 'buttons',
     stick = mode === 'stick'

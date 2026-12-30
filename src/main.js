@@ -90,6 +90,7 @@ let cloud,
   queuedSwap = false,
   queuedFuse = false,
   queuedRelease = false,
+  queuedCorrection = 0,
   steering = null,
   aiming = null
 let saved = true,
@@ -1130,6 +1131,8 @@ function lapTick(dt) {
       inputs.has('ShiftRight') ||
       inputs.has('KeyE'),
   }
+  if (player.rail && !controls.steer) controls.steer = queuedCorrection
+  queuedCorrection = 0
   queuedRear = queuedItem = queuedFuse = queuedSwap = queuedRelease = false
   if (!releaseDrift) queuedTrick = false
   if (lesson && !lesson.begin(controls)) return
@@ -1151,6 +1154,7 @@ function lapTick(dt) {
         ? cpu(c, player.d, series?.level ?? settings.level, cars)
         : controls
     const input = competitive ? online.input(raw) : raw
+    const pinned = c.rail
     advance(
       c,
       input,
@@ -1164,6 +1168,13 @@ function lapTick(dt) {
           },
       competitive ? [c] : cars,
     )
+    // Center a pinned thumb only once. It can still slide away from the wall.
+    // Leave brake, drift and item touches alone.
+    if (c === player && pinned && c.railAssist && steering && steering.axis * pinned > 0) {
+      steering.ignoreSide = pinned
+      steering.axis = 0
+      steering.pad.classList.remove('active')
+    }
     if (contest) saveVault(c, dt)
   }
   if (online?.warming) {
@@ -1245,6 +1256,7 @@ const pointers = new Map()
 function clear() {
   inputs.clear()
   tricks.clear()
+  queuedCorrection = 0
   queuedRear = queuedItem = queuedTrick = queuedFuse = queuedSwap = queuedRelease = false
   for (const b of pointers.values()) b.classList.remove('held', 'backwards')
   pointers.clear()
@@ -1860,15 +1872,26 @@ layer.addEventListener('click', (e) => {
 })
 layer.addEventListener('pointerdown', (e) => {
   const b = e.target.closest('button')
+  // A primary touch starts a new sequence when all previous fingers are up.
+  // A delayed or missing pointerup must not keep control of the next gesture.
+  if (e.pointerType === 'touch' && e.isPrimary && steering?.touch)
+    release({ pointerId: steering.id, type: 'pointercancel' })
   if (b?.dataset.key) {
     e.preventDefault()
     let key = b.dataset.key
     if (key === 'ArrowLeft' || key === 'ArrowRight') {
-      if (steering) return
+      // A second thumb can correct a held or orphaned direction. Forget
+      // the first pointer so its eventual move/up cannot undo the new one.
+      if (steering) {
+        if (steering.mode !== 'buttons') return
+        release({ pointerId: steering.id, type: 'pointercancel' })
+      }
       const pad = b.closest('.steering'),
         rect = pad.getBoundingClientRect()
       steering = {
         ...mobile.begin('buttons', e.clientX, e.clientY, innerWidth, innerHeight, rect),
+        touch: e.pointerType === 'touch',
+        target: b,
         id: e.pointerId,
         pad,
       }
@@ -1882,8 +1905,8 @@ layer.addEventListener('pointerdown', (e) => {
       if (key === 'KeyF') queuedFuse = true
     }
     if (key === 'Space') queuedTrick = true
-    b.setPointerCapture(e.pointerId)
     pointers.set(e.pointerId, b)
+    if (!capture(b, e)) return
     b.classList.add('held')
   } else if (
     !b &&
@@ -1900,12 +1923,13 @@ layer.addEventListener('pointerdown', (e) => {
     e.preventDefault()
     steering = {
       ...mobile.begin(settings.steering, e.clientX, e.clientY, innerWidth, innerHeight),
+      touch: e.pointerType === 'touch',
+      target: e.target,
       id: e.pointerId,
       pad,
     }
     pad.style.setProperty('--reach', steering.range + 'px')
-    layer.setPointerCapture(e.pointerId)
-    turnThumb(e)
+    if (capture(layer, e)) turnThumb(e)
   } else if (
     !b &&
     (mode === 'home' || mode === 'garage' || mode === 'mastery') &&
@@ -1916,8 +1940,25 @@ layer.addEventListener('pointerdown', (e) => {
     layer.setPointerCapture(e.pointerId)
   }
 })
+function capture(target, e) {
+  try {
+    target.setPointerCapture(e.pointerId)
+    return true
+  } catch {
+    // The contact may have ended while the main thread was busy.
+    release({ pointerId: e.pointerId, type: 'pointercancel' })
+    return false
+  }
+}
 function turnThumb(e) {
   mobile.move(steering, e.clientX, e.clientY)
+  if (steering.ignoreSide && steering.axis * steering.ignoreSide > 0) {
+    steering.axis = 0
+    return
+  }
+  steering.ignoreSide = 0
+  // A quick press and release can both arrive between physics ticks.
+  if (cars[0]?.rail * steering.axis < -0.085) queuedCorrection = steering.axis
   const { mode, pad, axis, center, y, dx, dy } = steering
   if (mode === 'buttons') pad.style.setProperty('--turn', axis)
   else {
@@ -1928,7 +1969,10 @@ function turnThumb(e) {
   steering.pad.classList.add('active')
 }
 layer.addEventListener('pointermove', (e) => {
-  if (steering?.id === e.pointerId) turnThumb(e)
+  if (steering?.id === e.pointerId) {
+    if (!e.buttons && e.pointerType !== 'touch') return release(e)
+    turnThumb(e)
+  }
   if (aiming?.id === e.pointerId) {
     aiming.back = e.clientY - aiming.y > 22
     pointers.get(e.pointerId)?.classList.toggle('backwards', aiming.back)
@@ -1961,7 +2005,18 @@ function release(e) {
   }
   if (drag?.id === e.pointerId) drag = null
 }
-for (const name of ['pointerup', 'pointercancel', 'lostpointercapture']) layer.addEventListener(name, release)
+// A browser can retarget the end of a gesture outside the control layer.
+for (const name of ['pointerup', 'pointercancel', 'lostpointercapture']) addEventListener(name, release, true)
+// Safari can finish a native touch without a matching pointer event reaching
+// the pad. Use the native contact list only to reconcile steering. It must
+// never fire an item, release Drift, or impose a time limit on a held turn.
+function reconcileSteering(e) {
+  if (steering?.touch && !mobile.stillTouching(steering, e))
+    release({ pointerId: steering.id, type: 'pointercancel' })
+}
+for (const name of ['touchstart', 'touchmove', 'touchend', 'touchcancel'])
+  addEventListener(name, reconcileSteering, { capture: true, passive: true })
+addEventListener('pagehide', clear)
 addEventListener('resize', () => {
   studio?.interrupt()
   if (replay) replay.changed = true

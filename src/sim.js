@@ -134,6 +134,9 @@ export function driver(i, color = i, grid = i) {
     sling: 0,
     blocked: false,
     rail: 0,
+    railAge: 0,
+    railAssist: 0,
+    railRecovered: false,
     wallLoad: 0,
     item: null,
     roll: 0,
@@ -482,13 +485,20 @@ function barrier(c, steer, dt, notify) {
   const side = c.x <= lo ? -1 : c.x >= hi ? 1 : 0
   const protectedCar = c.shield || c.giant
   if (c.rail) {
-    // Read the actual thumb direction here. Waiting for the wheel to unwind
-    // used to swallow short recovery taps, especially on an analog control.
-    if (steer * c.rail < -0.085 || protectedCar || (c.x > lo + 0.6 && c.x < hi - 0.6)) {
+    // Countersteering always wins. Bound the stop even with a neutral or
+    // stuck thumb. Use simulation time so ranked replays take the same line.
+    c.railAge += dt
+    const clear = c.x > lo + 0.6 && c.x < hi - 0.6
+    const manual = steer * c.rail < -0.085 || protectedCar || clear
+    if (manual || (!c.railRecovered && c.railAge >= 0.75)) {
+      if (!manual) {
+        c.railRecovered = true
+        c.railAssist = -c.rail * 0.5
+      }
       c.slide = -c.rail * 3.3
       c.heading = -c.rail * 0.24
-      c.steer = steer
-      c.wallLoad = c.rail = 0
+      c.steer = manual ? steer : 0
+      c.wallLoad = c.railAge = c.rail = 0
       c.blocked = false
       c.x = clamp(c.x, lo + 0.06, hi - 0.06)
     } else {
@@ -521,15 +531,14 @@ function barrier(c, steer, dt, notify) {
       }
       c.cool = 0.4
     }
-    // Continuing to push into a rail or repeatedly touching it without
-    // correcting the line still requires steering back onto the course.
+    // Repeated contact costs speed even if the driver uses the automatic release.
     if (!protectedCar && steer * side >= -0.085) c.wallLoad += dt * 5
     if (!protectedCar && c.wallLoad > 1 && steer * side >= -0.085) {
       c.rail = side
+      c.railAge = c.railAssist = 0
       c.blocked = true
       c.v = c.slide = 0
       c.heading = side * 0.36
-      notify(side > 0 ? 'Steer left' : 'Steer right')
     } else {
       c.slide = -side * (protectedCar ? 3.3 : 1.15 + 1.55 * severity)
       c.heading = -side * (0.039 + 0.043 * severity)
@@ -619,7 +628,21 @@ export function advance(c, keys, dt, elapsed, notify = silent, cars = [c]) {
   c.openTime = board(c, cars)
   powerTick(c, keys, dt, cars, notify)
   aerial(c, keys, dt, notify)
-  const steer = c.stun ? 0 : clamp(keys.steer || 0, -1, 1)
+  let steer = c.stun ? 0 : clamp(keys.steer || 0, -1, 1)
+  // One automatic release per driving attempt. An unattended phone with
+  // auto-throttle must not be able to complete laps by bouncing off walls.
+  if (Math.abs(steer) > 0.085 || keys.brake || keys.drift || keys.use || !keys.gas)
+    c.railRecovered = false
+  if (c.railAssist && !c.stun && !keys.brake && (keys.gas || c.v > 0)) {
+    // Hold just enough inward steering to clear the rail from rest, without
+    // moving the kart forward artificially or delaying a deliberate turn.
+    const away = Math.sign(c.railAssist)
+    if (away * steer > 0.085) c.railAssist = 0
+    else {
+      steer = away * 0.56
+      c.railAssist = away * Math.max(0, Math.abs(c.railAssist) - dt)
+    }
+  }
   // Small thumb movements get a finer steering range. Reversing the wheel
   // bypasses some of the damping, but the chassis and tires keep momentum.
   const input = keys.touch ? steer * (0.78 + 0.22 * Math.abs(steer)) : steer
@@ -759,8 +782,8 @@ export function advance(c, keys, dt, elapsed, notify = silent, cars = [c]) {
   events(c, last, elapsed, notify, cars)
   if (c.warp) {
     c.d = Math.min(c.d + c.warp, L * laps)
-    c.warp = c.heading = c.slide = c.rail = c.wallLoad = 0
-    c.blocked = false
+    c.warp = c.heading = c.slide = c.rail = c.railAge = c.railAssist = c.wallLoad = 0
+    c.railRecovered = c.blocked = false
     c.x = clamp(c.x, -4.7, 4.7)
   }
   const lap = Math.floor(c.d / L)

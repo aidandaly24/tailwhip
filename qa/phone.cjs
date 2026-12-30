@@ -31,6 +31,13 @@ const assert = require('node:assert/strict')
       if (msg.type() === 'error') console.log(msg.text())
     })
     page.setDefaultTimeout(90000)
+    // Register ahead of the game so the native touch fallback is truly tested.
+    await page.addInitScript(() => {
+      for (const type of ['pointerup', 'pointercancel', 'lostpointercapture'])
+        window.addEventListener(type, (e) => {
+          if (window.missingRelease && e.target.closest?.('.steering')) e.stopImmediatePropagation()
+        }, true)
+    })
     await page.goto(base + '/?qa')
     await page.waitForSelector('body[data-ready]', { state: 'attached' })
     const snap = async (name) => {
@@ -76,6 +83,42 @@ const assert = require('node:assert/strict')
     await step(0.025, 0)
     assert.deepEqual(await page.evaluate(() => [qa.input, qa.cars[0].shot]), [0, 6])
     console.log('multi-touch steering, neutral and rear shot passed')
+    // Reproduce a missing pointerup on either side with a live second thumb.
+    // Native touchend must still release the steering finger, never the brake.
+    const brake = await pos('[data-key=ArrowDown]')
+    const driftBtn = await pos('[data-key=Space]')
+    await page.evaluate(() => { window.missingRelease = true })
+    const held = () => page.evaluate(() => [
+      qa.input, !!document.querySelector('.steering.active'),
+      !!document.querySelector('[data-key=Space].held'),
+      !!document.querySelector('[data-key=ArrowDown].held')
+    ])
+    for (const dir of [left, right]) {
+      await touch('Start', dir)
+      await touch('Start', dir, driftBtn)
+      assert.deepEqual(await held(), [dir === left ? -1 : 1, true, true, false])
+      await touch('End', dir)
+      assert.deepEqual(await held(), [0, false, true, false])
+      await touch('End')
+      assert.deepEqual(await held(), [0, false, false, false])
+      await touch('Start', dir)
+      await touch('Start', dir, brake)
+      await touch('End', dir)
+      assert.deepEqual(await held(), [0, false, false, true])
+      await touch('End')
+      await touch('Start', dir)
+      await touch('Cancel')
+      assert.deepEqual(await held(), [0, false, false, false])
+    }
+    await page.evaluate(() => { window.missingRelease = false })
+    await touch('Start', left)
+    await touch('Start', left, right)
+    assert.equal(await page.evaluate(() => qa.input), 1)
+    await touch('End', left)
+    assert.equal(await page.evaluate(() => qa.input), 1)
+    await touch('End')
+    assert.equal(await page.evaluate(() => qa.input), 0)
+    console.log('touch recovery, independent hold, cancellation and direction handoff passed')
     await page.evaluate(() => {
       qa.cars[0].item = 'bounce'
       qa.cars[0].heldUse = false
