@@ -1,6 +1,7 @@
 import * as T from 'three'
 import { canyon } from './redrock.js'
-import { pi, box, rod, torus, place, sphere, surface, combine } from './parts.js'
+import { formation, relief, canopy, coralFan } from './landforms.js'
+import { pi, box, rod, torus, place, sphere, surface, combine, canvas as texture } from './parts.js'
 import { L, road, hazards, branchWidth } from './courses.js'
 
 const both = [-1, 1]
@@ -16,7 +17,7 @@ export function districts(c) {
   const { scene, paint, instance, random, clear, updates, id } = c
   const cylinder = new T.CylinderGeometry(0.5, 0.5, 1, 12)
   const globe = new T.SphereGeometry(0.5, 12, 8)
-  const stone = new T.DodecahedronGeometry(0.5, 0)
+  const masonry = new T.CylinderGeometry(0.43, 0.53, 1, 12)
   const point = new T.CylinderGeometry(0.04, 0.5, 1, 7)
   const distant = surface(0xffffff, 0.74, 0.04)
   distant.userData.range = 265
@@ -60,7 +61,7 @@ export function districts(c) {
       if (group.visible) update(group, t, pose.p)
     })
   }
-  const kit = { ...c, anchor, along, animate, cylinder, globe, stone, point, distant }
+  const kit = { ...c, anchor, along, animate, cylinder, globe, masonry, point, distant }
   ;[festival, foundry, reef, canyon, fjord, regatta][id - 6](kit)
 }
 
@@ -71,6 +72,17 @@ function festival({ anchor, along, random, globe, cylinder, prop, compact }) {
     gold = 0xffaf46
   const paper = light(0xff4d14, 2.3),
     lamp = light(0xffb539, 1.6)
+  paper.map = paper.emissiveMap = texture(64, 128, (ctx, w, h) => {
+    const wash = ctx.createLinearGradient(0, 0, 0, h)
+    wash.addColorStop(0, '#41152b')
+    wash.addColorStop(0.43, '#ffecad')
+    wash.addColorStop(0.6, '#fff7b8')
+    wash.addColorStop(1, '#63112d')
+    ctx.fillStyle = wash
+    ctx.fillRect(0, 0, w, h)
+    ctx.fillStyle = '#4c19394a'
+    for (let j = 0; j < h; j += 9) ctx.fillRect(0, j, w, 1.5)
+  })
   // The processional gate sequence crests the hill just before the first descent.
   for (const f of [0.039, 0.103, 0.116, 0.129, 0.142, 0.318, 0.479, 0.56, 0.83, 0.938]) {
     const d = f * L
@@ -113,18 +125,22 @@ function festival({ anchor, along, random, globe, cylinder, prop, compact }) {
     put(gold, 0, count * 4.64 + 4, 0, 0.34, 6, 0.34, cylinder)
     put(gold, 0, count * 4.64 + 6, 0, 0.95, 0.95, 0.95, globe)
   })
-  const blossom = new T.IcosahedronGeometry(0.5, compact ? 1 : 2)
-  // Shared displaced canopy with a scattering of blossom clusters.
-  const leaves = blossom.attributes.position
-  for (let i = 0; i < leaves.count; i++) {
-    const x = leaves.getX(i),
-      y = leaves.getY(i),
-      z = leaves.getZ(i)
-    const k = 1 + 0.14 * Math.sin(14 * x + 3 * z) * Math.cos(18 * z - 14 * y)
-    leaves.setXYZ(i, x * k, y * k, z * k)
-  }
-  blossom.computeVertexNormals()
-  const cluster = new T.IcosahedronGeometry(0.5, 0)
+  // Gradually lighten the blossom clumps from the branch to the sunlit tips.
+  const bloom = relief(true), blossom = canopy(compact), cluster = canopy(compact, true)
+  bloom.emissive.set(0x580f31)
+  bloom.map = texture(128, 128, (ctx, w, h) => {
+    ctx.fillStyle = '#f4e6f0'
+    ctx.fillRect(0, 0, w, h)
+    for (let i = 0; i < 640; i++) {
+      ctx.fillStyle = i % 4 ? '#ffeedaac' : '#a2468070'
+      ctx.beginPath()
+      ctx.arc((i * 23.7) % w, (i * 0.847 * i) % h, 0.65 + (i % 4) * 0.47, 0, 2 * pi)
+      ctx.fill()
+    }
+  })
+  bloom.emissiveMap = bloom.map
+  bloom.map.wrapS = bloom.map.wrapT = T.RepeatWrapping
+  bloom.map.repeat.set(4, 2)
   along(8, 16, 4, (put, d, s) => {
     const h = 4 + random() * 4
     const z = random() * 5
@@ -132,22 +148,17 @@ function festival({ anchor, along, random, globe, cylinder, prop, compact }) {
     for (const k of both) {
       put(wood, 1.4 * k, h - 1, z, 0.48, 5, 0.48, cylinder, -k * 0.79)
       for (let j = 0; j < 3; j++) {
-        const tone = [0xd34e86, 0xf789ac, 0xffbccc][j]
+        const tone = [0xf792c0, 0xffcbda, 0xffe4ee][j]
         const x = k * (j === 2 ? 0.62 : 2.7) + random(),
           l = z + random() * 4 - 2
-        put(tone, x, h + j * 1.15, l, 5 + random() * 4, 3.9, 5.8, blossom, k * 0.26)
-        for (let i = 0; i < 4; i++)
-          put(
-            i === 1 ? 0xffdbe4 : tone,
-            x - 2.7 * s + random(),
-            h + j * 1.35 + random(),
-            l - 2 + i * 1.24,
-            2.1,
-            1.63,
-            1.93,
-            cluster,
-            i,
-          )
+        const y = h + j * 1.16 + 0.45 * Math.sin(d + k * j)
+        const w = 5.1 + random() * 3.6
+        put(tone, x, y, l, w, 4.1, 5.91, blossom, k * 0.26, 0, d * k, bloom)
+        for (let i = 0; i < 2; i++) {
+          const a = i * 2.4 + d + s
+          put(i === 1 ? 0xffdadd : tone, x + 2.37 * Math.cos(a), y + random() * 2 - 0.57,
+            l + 2.64 * Math.sin(a), 2.62, 1.87, 2.39, cluster, k * 0.23, 0, a, bloom)
+        }
       }
     }
   })
@@ -162,12 +173,50 @@ function festival({ anchor, along, random, globe, cylinder, prop, compact }) {
     }
 }
 
-function foundry({ along, anchor, cylinder, animate, prop, dark, steel, random, instance, globe }) {
+function foundry({ along, anchor, cylinder, animate, prop, dark, steel, random, instance, globe, masonry }) {
   const iron = 0x29323e,
-    brick = 0x744132,
     oxide = 0xc25424,
     brass = surface(0xeb9329, 0.27, 0.62),
     hot = light(0xff700b, 2.2)
+  // Brick bond and recessed windows break up the end walls. These details
+  // are baked once on entering the course and cost one draw for the district.
+  const brick = surface(0xffffff, 0.83, 0, {
+    map: texture(256, 192, (ctx, w, h) => {
+      ctx.fillStyle = '#593733'
+      ctx.fillRect(0, 0, w, h)
+      for (let y = 0; y < h; y += 6)
+        for (let x = (y % 12 ? -9 : 0); x < w; x += 18) {
+          ctx.fillStyle = Math.sin(x * 17 + y * 3) < 0 ? '#935441' : '#aa6045'
+          ctx.fillRect(x, y, 17, 5)
+        }
+      for (let i = 0; i < 5; i++) {
+        const x = 10 + i * 50
+        ctx.fillStyle = '#2a2730'
+        ctx.fillRect(x, 6, 36, 180)
+        for (let j = 0; j < 15; j++)
+          for (let k = 0; k < 3; k++) {
+            ctx.fillStyle = Math.cos(j + 4 * i) > 0.48 ? '#feb666' : '#664846'
+            ctx.fillRect(x + 3 + k * 11, 9 + j * 12, 8, 9)
+          }
+      }
+    }),
+  })
+  const plume = new T.MeshBasicMaterial({
+    transparent: true, depthWrite: false, side: T.DoubleSide, forceSinglePass: true,
+    map: texture(128, 128, (ctx) => {
+      for (let i = 0; i < 20; i++) {
+        const x = 62 + Math.sin(5 * i) * 18, y = 62 + Math.cos(3 * i) * 18
+        const fade = ctx.createRadialGradient(x, y, 0, x, y, 24 + 9 * Math.cos(i))
+        fade.addColorStop(0, i % 3 ? '#57434247' : '#eed3a353')
+        fade.addColorStop(1, '#704a3900')
+        ctx.fillStyle = fade
+        ctx.fillRect(0, 0, 128, 128)
+      }
+    })
+  })
+  plume.userData.noShadow = true
+  plume.userData.range = 183
+  const billow = new T.PlaneGeometry()
   const cog = new T.Group()
   torus(cog, brass, 0, 0, 0, 4.5, 0.68, 0, 0, 32)
   rod(cog, brass, 1.28, [0, 0, -1.25], [0, 0, 1.25])
@@ -191,12 +240,25 @@ function foundry({ along, anchor, cylinder, animate, prop, dark, steel, random, 
       put(oxide, -s * 7.42, h * 0.45, k * 12, 0.88, h * 1.33, 0.88, cylinder)
     }
     for (let j = -3; j < 4; j++) put(iron, -s * 7.25, h * 0.45, j * 4, 0.35, h * 1.21, 0.23)
-    put(oxide, 0, h + 5, 3, 6.74, 11, 6.74, cylinder)
-    put(iron, 0, h + 13, 3, 4.71, 13, 4.71, cylinder)
-    for (let i = 0; i < 3; i++)
-      put(i === 2 ? hot : 0xe8d2a0, 0, h + 14 + i * 2.56, 3, 4.88, 0.91, 4.88, cylinder)
-    for (let j = 0; j < 4; j++) {
-      put(0x51413d, j * 3, h + 21 + j * 1.67, 3, 5 + j * 1.77, 4 + j * 1.1, 5 + j * 1.9, globe)
+    const stacks = h === 11 ? [-7, 7] : [3]
+    for (const z of stacks) {
+      const tall = 0.81 + 0.32 * Math.cos(d * 1.47 + z)
+      const top = h + 10 + 12 * tall
+      put(oxide, 0, h + 5, z, 6.74, 11, 6.74, masonry)
+      put(iron, 0, h + 10 + 6 * tall, z, 4.7, 12 * tall, 4.7, masonry)
+      for (let i = 0; i < 3; i++)
+        put(i === 2 ? hot : 0xe8d2a0, 0, top + (i - 2) * 2.56, z, 4.74, 0.85, 4.74, cylinder)
+      if (Math.sin(d + z) > -0.5) {
+        for (let j = 0; j < 5; j++) {
+          const x = s * j * 2.8
+          put(plume, x, top + 1.5 + 2 * j, z, 8 + j * 2.85, 7 + j * 1.9, 1, billow, 0, 0, 0.84 * j)
+        }
+      }
+    }
+    if (stacks.length === 1) {
+      put(oxide, 0, h + 2, -8, 8.3, 5, 8.3, cylinder)
+      put(0x883f28, 0, h + 4, -8, 8.4, 6.8, 8.4, globe)
+      put(iron, 0, h + 4, -8, 8.68, 0.55, 8.68, cylinder)
     }
     if (Math.sin(d * s) > 0.06) {
       const r = road(d, s * (14 + branchWidth(d, s)), 6.84)
@@ -248,7 +310,7 @@ function foundry({ along, anchor, cylinder, animate, prop, dark, steel, random, 
   }
 }
 
-function reef({ along, anchor, stone, random, animate, compact }) {
+function reef({ along, anchor, random, animate, compact }) {
   const aqua = light(0x29efff, 1.22),
     pink = light(0xfe5bd6, 1.07),
     white = light(0x65ddff, 0.62)
@@ -311,80 +373,44 @@ function reef({ along, anchor, stone, random, animate, compact }) {
       g.scale.set(k, 1.8 - k, k)
     })
   })
-  // Tapered branches and tiny buds share two low-poly geometries.
-  const branch = new T.CylinderGeometry(0.16, 0.5, 1, 5)
+  const rock = relief(), mound = formation('sponge', compact)
+  const branch = coralFan(compact)
+  const coral = new T.MeshBasicMaterial({ vertexColors: true })
+  coral.userData.noShadow = true
   const bud = new T.IcosahedronGeometry(0.5, 0)
-  const stem = light(0xf74d78, 0.37),
-    teal = light(0x13c9ad, 0.36)
-  along(10, 16, 5, (put, d, s) => {
-    const h = 1.73 + random() * 4
-    put(blue, 0, -1, 0, 10, 2 + h, 12, stone)
-    const ink = random() > 0.4 ? stem : teal
-    for (let j = -1; j <= 1; j++) {
-      const y = h * (0.5 + random() * 0.75)
-      const a = j * 0.49 + (random() - 0.5) * 0.42
-      const x = j * 0.66
-      put(ink, x + Math.sin(a) * y * 0.5, 1 + y * 0.5 * Math.cos(a), 1, 0.86, y, 0.86, branch, -a)
-      for (let k of both) {
-        const angle = a + k * 0.69
-        const l = y * 0.47
-        const u = x + Math.sin(a) * y * 0.66,
-          v = 1 + Math.cos(a) * y * 0.66
-        put(
-          ink,
-          u + Math.sin(angle) * l * 0.5,
-          v + Math.cos(angle) * l * 0.5,
-          1,
-          0.42,
-          l,
-          0.42,
-          branch,
-          -angle,
-        )
-        put(
-          ink === stem ? pink : aqua,
-          u + Math.sin(angle) * l,
-          v + Math.cos(angle) * l,
-          1,
-          0.29,
-          0.37,
-          0.29,
-          bud,
-        )
-      }
-    }
+  // Leave gaps for the jellyfish, with a second ridge in the blue haze.
+  along(28, 36, 12, (put, d, s) => {
+    const h = 8 + 6 * Math.sin(0.051 * d + s) + 2.4 * Math.cos(0.24 * d)
+    if (h < 5) return
+    put(rock, 0, -2, 0, 18, h, 18, mound, 0, 0, d)
+    put(0x75ffdf, 0, 0.89 * h - 2, 0, 8, 7, 7, branch, 0, 0, d, coral)
+  })
+  along(11, 16, 5, (put, d, s) => {
+    const h = 1.42 + random() * 2.8
+    put(rock, 0, -2.1, 0, 8.3, 2 + h, 8.6, mound, 0, 0, d)
+    const tone = [0xff5d75, 0xffa272, 0x70ffeb, 0xff67cc][Math.floor(random() * 4)]
+    const height = 3.8 + random() * 3.6
+    put(tone, 0, h - 0.62, 0, height, height, height, branch, 0.12 * s, 0, d * 1.2, coral)
+    if (Math.cos(d) > 0.1)
+      put(0x4dffcf, -s * 2.7, h * 0.3 - 0.5, 0, 3, 3, 3, branch, s * 0.28, 0, d + 1.2, coral)
     for (let j = 0; j < 3; j++) put(white, -s * 4, 2 + j * 1.24, random() * 2, 0.24, 0.24, 0.24, bud)
   })
 }
 
-function fjord({ along, cylinder, point, stone, random, distant, prop, steel, tree, plane, instance }) {
-  const ice = surface(0xffffff, 0.16, 0.17, { flatShading: true })
-  ice.userData.range = 265
-  const crystal = new T.CylinderGeometry(0.07, 0.53, 1, 5)
+function fjord({ along, cylinder, point, random, compact, prop, steel, tree, plane, instance }) {
+  const ice = relief()
+  const peak = formation('glacier', compact), floe = formation('floe', compact)
   const glow = light(0x24ffd1, 1.45)
-  along(19, 53, 26, (put, d, s, r) => {
-    const h = 10 + random() * 41
-    put(0x366595, 0, h * 0.3 - r.p.y, 0, 38, 1.52 * h, 41, stone, 0.04, 0, 0, distant)
-    put(0xa4edff, 0, h * 0.69 - r.p.y, 0, 32, h * 0.81, 34, stone, -0.08, 0, 0, ice)
-    for (let i = 0; i < 4; i++) {
-      put(
-        i % 2 ? 0x74b9ff : 0xe9ffff,
-        -s * 15,
-        3 - r.p.y,
-        random() * 16 - 8,
-        13,
-        h,
-        12,
-        crystal,
-        random() - 0.5,
-        0,
-        0,
-        ice,
-      )
-    }
+  // Gaps in the ridgeline frame the aurora on the long straights.
+  along(23, 55, 27, (put, d, s, r) => {
+    const h = 21 + 12 * Math.sin(d * 0.028 + s) + random() * 19
+    const y = -r.p.y - 2
+    put(ice, 0, y, 0, 44, h, 43, peak, 0, 0, d * 1.73)
+    if (h > 31) put(ice, -s * 6, y, 10, 24, 0.73 * h, 25, peak, 0, 0, d)
+    put(ice, -s * 14, y, -4, 16, 4 + 0.13 * h, 15, floe, 0, 0, d)
   })
   along(12, 22, 7, (put, d, s, r) => {
-    put(0xc9fcff, 0, -3 - r.p.y, 0, 12, 5, 13, stone, 0.07, 0, 0, ice)
+    put(ice, 0, -3.4 - r.p.y, 0, 11.6, 5, 12, floe, 0, 0, d)
     if (Math.sin(d * 0.014 + s) > 0.1) {
       for (let j = 0; j < 4; j++) {
         const h = random() * 12 + 8
@@ -393,29 +419,17 @@ function fjord({ along, cylinder, point, stone, random, distant, prop, steel, tr
           instance(tree, base.x, h * 0.47 - 1, base.z, 0, (k * pi) / 2 + d, 0.48 * h, h, 1, plane)
       }
     } else {
-      for (let j = -2; j <= 2; j++) {
-        const h = random() * 17 + 5
-        put(
-          j % 2 ? 0x6fd6ff : 0xbafffa,
-          1.8 * j,
-          h * 0.39 - r.p.y - 2,
-          random() * 4,
-          4,
-          h,
-          4.4,
-          crystal,
-          j * 0.22,
-          0,
-          0,
-          ice,
-        )
+      const h = 1 + 7 * Math.max(0, Math.sin(0.065 * d + s))
+      for (let j = -1; j <= 1; j++) {
+        const crown = 3 + (0.65 + 0.36 * random()) * h
+        put(ice, j * s, -2.4 - r.p.y, 3 * j, 6.2, crown - Math.abs(j), 6, floe, j * 0.12, 0, d * j)
       }
     }
   })
   // Beacons and coastal lights break up the silhouette of the ice.
   along(131, 29, 8, (put, d, s, r) => {
     const y = -r.p.y
-    put(0x37537a, 0, y - 3, 0, 18, 9, 17, stone)
+    put(ice, 0, y - 4, 0, 15, 5.3, 14, floe, 0, 0, d)
     for (let i = 0; i < 5; i++)
       put(i % 2 ? 0xf92818 : 0xfdf5df, 0, y + 1 + i * 3, 0, 7 - 0.65 * i, 3.1, 7 - 0.65 * i, cylinder)
     put(0x1b2d4e, 0, y + 15, 0, 6, 0.71, 6, cylinder)
@@ -437,7 +451,6 @@ function regatta({
   random,
   point,
   cylinder,
-  stone,
   prop,
   distant,
   compact,
@@ -449,6 +462,7 @@ function regatta({
   const canvas = surface(0xfffaf0, 0.71, 0),
     fire = surface(0xfa3415, 0.55)
   const newTower = new T.CylinderGeometry(0.31, 0.56, 1, 12)
+  const meadow = relief(), island = formation('island', compact)
   const blades = new T.Group()
   for (let i = 0; i < 4; i++) {
     const a = (i * pi) / 2
@@ -459,10 +473,16 @@ function regatta({
   combine(blades)
   along(75, 30, 10, (put, d, s, r) => {
     if (Math.sin(d * 0.06 + s) < -0.18) return
-    put(0x986654, 0, -10, 0, 19, 23, 18, stone, 0.16)
-    put(0x94d83f, 0, -1, 0, 19, 5.4, 19, stone)
+    put(meadow, 0, 0, 0, 18, 19, 18, island, 0, 0, d)
     put(0xfff1da, 0, 6, 0, 6, 13, 6, newTower)
     put(0xeb461f, 0, 14.41, 0, 8.2, 6, 8.2, point)
+    put(0x7d3643, 0, 11.6, 0, 8.5, 0.63, 8.5, cylinder)
+    put(0x7d3643, 0, 4, 0, 6.18, 0.55, 6.18, cylinder)
+    for (let j = 0; j < 8; j++) {
+      const a = j * pi * 0.25
+      put(0x276585, 2.56 * Math.sin(a), 7.35, 2.56 * Math.cos(a), 1.15, 1.69, 0.32, null, 0, 0, a)
+      put(0x482737, 2.72 * Math.sin(a), 6.55, 2.72 * Math.cos(a), 1.36, 0.26, 0.34, null, 0, 0, a)
+    }
     const rotor = road(d, s * (30 + branchWidth(d, s)), 11.6)
     rotor.p.z += Math.cos(r.yaw) * 3.5
     rotor.p.x += Math.sin(r.yaw) * 3.5
@@ -487,11 +507,15 @@ function regatta({
         )
     }
   const colors = [0xef3150, 0x177bfb, 0xffa516, 0x07b8a7, 0xc947f5]
-  const silk = new T.SphereGeometry(0.5, 5, 12, 0, pi / 4)
+  // Pinch the seam between fabric gores and draw the neck down to the basket.
+  const panels = compact ? 3 : 5
+  const silk = new T.SphereGeometry(0.5, panels, compact ? 8 : 12, 0, pi / 4)
   const profile = silk.attributes.position
   for (let i = 0; i < profile.count; i++) {
     const y = profile.getY(i)
-    if (y < 0) profile.setY(i, y * 1.37)
+    const gather = 1 + 0.053 * Math.sin((i % (panels + 1)) * pi / panels)
+    const taper = gather * (1 - 0.48 * Math.max(0, -2 * y) ** 1.7)
+    profile.setXYZ(i, profile.getX(i) * taper, y < 0 ? y * 1.36 : y, profile.getZ(i) * taper)
   }
   silk.computeVertexNormals()
   for (let d = 24; d < L; d += 24) {
@@ -503,7 +527,10 @@ function regatta({
     const ink = colors[Math.floor(random() * colors.length)]
     for (let i = 0; i < 8; i++)
       put(i % 2 ? 0xfff2cb : ink, 0, 8.8, 0, 10, 10, 10, silk, 0, 0, (i * pi) / 4, distant)
-    for (let k of both) put(0x503331, k * 0.99, 1.74, 0, 0.091, 2.9, 0.091, cylinder, -k * 0.09)
+    put(ink, 0, 2.48, 0, 1.58, 0.52, 1.58, cylinder)
+    for (const k of both)
+      for (const side of both)
+        put(0x503331, k * 0.78, 1.52, side * 0.47, 0.085, 1.88, 0.085, null, k * 0.12)
     put(0x944723, 0, 0, 0, 2.17, 1.52, 2.17, cylinder)
     put(ink, 0, 0.63, 0, 2.23, 0.4, 2.23, cylinder)
   }

@@ -68,7 +68,29 @@ vec3 cosmos(vec3 v){
  float f=noise2(v.xy*5.+v.z*2.);
  vec3 c=mix(vec3(.002,.001,.016),vec3(.085,.013,.18),f*f);
  c+=vec3(.018,.032,.15)*pow(1.-abs(v.y),6.);
+ // A thin cloud of dust traces the orbital plane on the open hairpins.
+ float lane=v.y-.17+.27*v.z+.15*v.x;
+ float dust=noise2(v.xz*6.+v.y*3.);
+ float gas=exp(-17.*abs(lane+.13*dust))*dust;
+ c+=mix(vec3(.023,.068,.25),vec3(.32,.025,.18),f)*gas;
  c+=vec3(.63,.81,1.)*(stars(q*142.)+.57*stars(q*362.));
+ // The moon rises opposite the gas giant. Only shade inside its small disc.
+ vec3 moon=normalize(vec3(.96,.21,.4));
+ float mu=dot(v,moon);
+ if(mu>.95){
+  vec3 across=normalize(cross(moon,vec3(0,1,0)));
+  vec2 uv=vec2(dot(v,across),dot(v,cross(across,moon)))/.134;
+  float dist=dot(uv,uv);
+  c+=vec3(.028,.29,.7)*exp(-4.*abs(1.-dist));
+  if(dist<1.04){
+   vec3 n=vec3(uv,sqrt(max(0.,1.-dist)));
+   float ice=noise2(uv*14.+noise2(uv*3.));
+   float light=max(0.,dot(n,normalize(vec3(-.78,.65,.03))));
+   vec3 surface=vec3(.012,.025,.092)+light*vec3(.37,.85,.99)*(.57+.6*ice);
+   surface+=vec3(.11,.52,.85)*pow(clamp(dist,0.,1.),7.);
+   c=mix(c,surface,1.-smoothstep(.97,1.02,dist));
+  }
+ }
  vec3 axis=normalize(vec3(-.46,.34,-.96));
  vec3 ex=normalize(cross(axis,vec3(0,1,0)));
  vec2 p=vec2(dot(v,ex),dot(v,cross(ex,axis)))/.32;

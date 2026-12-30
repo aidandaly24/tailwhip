@@ -1,4 +1,5 @@
 import * as T from 'three'
+import { sculpture } from './landforms.js'
 import { L, road, branchWidth } from './courses.js'
 import { canvas, surface } from './parts.js'
 
@@ -35,42 +36,6 @@ function strata(random) {
   })
   tex.wrapS = tex.wrapT = T.RepeatWrapping
   return tex
-}
-
-// A ring of vertices swept along a spine. Sharing vertices rounds the edges
-// in the lighting; tightly spaced rings keep a crisp overhang on the skyline.
-function sculpture() {
-  const xyz = [],
-    rgb = [],
-    uv = [],
-    faces = []
-  function sweep(rows, n, sample) {
-    const start = xyz.length / 3
-    for (let j = 0; j < rows; j++)
-      for (let k = 0; k < n; k++) {
-        const a = start + j * n + k,
-          b = start + j * n + ((k + 1) % n)
-        const [x, y, z, ink, shade = 1] = sample(j, (k * tau) / n)
-        xyz.push(x, y, z)
-        rgb.push(ink.r * shade, ink.g * shade, ink.b * shade)
-        uv.push(0.38 * x + 0.23 * z, y * 0.93 + 0.065 * z)
-        if (j) faces.push(a - n, a, b - n, b - n, a, b)
-      }
-  }
-  function mesh(range) {
-    const geo = new T.BufferGeometry()
-    for (const [key, list, size] of [
-      ['position', xyz, 3],
-      ['color', rgb, 3],
-      ['uv', uv, 2],
-    ])
-      geo.setAttribute(key, new T.Float32BufferAttribute(list, size))
-    geo.setIndex(faces)
-    geo.computeVertexNormals()
-    geo.userData.range = range
-    return geo
-  }
-  return { sweep, mesh }
 }
 
 function outcrop(seed, compact, distant = false) {

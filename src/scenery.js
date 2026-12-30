@@ -1,5 +1,6 @@
 import { sites } from './sector-plan.js'
 import { districts, buildObstacle, animateObstacle } from './districts.js'
+import { formation, relief } from './landforms.js'
 import * as T from 'three'
 import { pi, canvas, box, rod, torus, place, sphere, surface, combine } from './parts.js'
 import { courseId, L, road, hazards, hazardAt, branchWidth } from './courses.js'
@@ -45,7 +46,6 @@ export function scenery(c) {
   if (id === 2) marina(context)
   if (id === 3) glade(context)
   plantBanks(context)
-  if (id === 2) headlands(context)
   audience(context)
   obstacles(context)
   return (t, camera, hide) => {
@@ -536,16 +536,21 @@ function beach({
         instance(rock, p.x, p.y + 1, p.z, 0.3, a, 5.7, 8.2, 6, boulder)
     }
   }
-  const jet = surface(0x7edbff, 0.18, 0.12, {
-    emissive: 0x97ddff,
-    emissiveIntensity: 0.4,
-    transparent: true,
-    opacity: 0.86,
+  const jet = surface(0xa5e9ff, 0.2, 0.04, {
+    emissive: 0x88cdff,
+    emissiveIntensity: 0.29,
+    side: T.DoubleSide,
   })
-  const foam = new T.SphereGeometry(1, 9, 6)
-  const flow = canvas(128, 512, (ctx, w, h) => {
+  jet.userData.noShadow = true
+  const foam = new T.SphereGeometry(1, 8, 5)
+  const flow = canvas(256, 512, (ctx, w, h) => {
     ctx.fillStyle = '#2bacc8'
     ctx.fillRect(0, 0, w, h)
+    for (let x = 0; x < w; x++) {
+      ctx.fillStyle = '#075978'
+      ctx.globalAlpha = 0.28 + 0.19 * Math.cos(x * 0.17) + 0.08 * Math.sin(x * 0.53)
+      ctx.fillRect(x, 0, 1, h)
+    }
     for (let i = 0; i < 560; i++) {
       ctx.globalAlpha = 0.12 + random() * 0.55
       ctx.fillStyle = '#fff'
@@ -558,12 +563,31 @@ function beach({
   })
   flow.wrapT = T.RepeatWrapping
   jet.map = jet.emissiveMap = flow
+  // One continuous curtain from the shelf out to the spray at the toe.
+  const curtain = new T.PlaneGeometry(1, 1, compact ? 14 : 24, 11)
+  const water = curtain.attributes.position
+  const lip = formation('karst', compact), cliff = limestone()
+  headlands(clear, instance, cliff, lip)
+  for (let i = 0; i < water.count; i++) {
+    const x = water.getX(i), t = 0.5 - water.getY(i)
+    const reach = 0.93 * Math.sin(t * pi / 2) ** 0.44 + 0.055 * Math.cos(23 * x) * t
+    water.setXYZ(i, x * (0.73 + 0.25 * t), 1 - t * t + 0.009 * Math.cos(13 * x), reach)
+  }
+  curtain.computeVertexNormals()
+  curtain.userData.cascade = true
   for (const f of [0.081, 0.346, 0.575, 0.831]) {
     const d = L * f
-    for (let j = -3; j <= 3; j++) prop(rock, d + j * 4, 18, 3, 12, 15 + random() * 18, 13, 0, 0, boulder)
-    for (let j = -5; j <= 5; j++) {
-      prop(jet, d + j * 1.17, 11.1, 7.3, 1.33, 16, 0.6, -pi / 2, -0.11)
-      prop(white, d + j * 1.17, 9.8, 0.48, 1.57, 0.68 + 0.37 * random(), 1.39, 0, 0, foam)
+    const { p, yaw } = road(d, 17.2 + branchWidth(d, 1), -0.1)
+    const height = 12.8 + 1.66 * Math.cos(f * 30)
+    for (let j = -2; j <= 2; j++) {
+      const rise = j === 0 ? height + 0.31 : height * (0.96 + random() * 0.42)
+      const pos = road(d + j * 5, 19.5 + branchWidth(d + j * 5, 1), -1).p
+      if (clear(pos, 7)) instance(cliff, pos.x, pos.y, pos.z, 0, j * 1.41, 12, rise + 1.2, 14, lip)
+    }
+    instance(jet, p.x, p.y, p.z, 0, yaw - pi / 2, 13, height, 7.35, curtain)
+    for (let j = -6; j <= 6; j++) {
+      prop(white, d + j * 1.01, 10.03, 0.32, 1.51, 0.49 + 0.56 * random(), 1.17, 0, 0, foam)
+      if (Math.abs(j) === 5) prop(rock, d + j * 1.48, 13, 1, 6, 5, 5, 0, 0, boulder)
     }
   }
   updates.push((t) => {
@@ -656,7 +680,8 @@ function forest({ prop, instance, random, cone, clear, rock, boulder, compact })
   // roots and twigs once their projected width falls below a pixel.
   for (const m of crowns) m.userData.range = 175
 
-  const lobes = new T.IcosahedronGeometry(0.5, 1)
+  // Shared vertices keep the canopy lighting continuous across the lobes.
+  const lobes = new T.SphereGeometry(0.5, compact ? 7 : 8, compact ? 5 : 6)
   const trunk = new T.CylinderGeometry(0.14, 0.45, 1, compact ? 10 : 17, compact ? 4 : 7, true)
   // Straight roots need no length subdivisions. Keep the extra rings on the bent trunks.
   trunk.userData.range = 175
@@ -741,7 +766,7 @@ function forest({ prop, instance, random, cone, clear, rock, boulder, compact })
     }
   }
 }
-function space({ prop, instance, cone, clear, steel, dark, rock, random, boulder }) {
+function space({ prop, instance, clear, steel, dark, rock, random, boulder }) {
   const neon = lit(0x1fc9ff, 4),
     purple = lit(0xad59ff, 2.8)
   const tube = new T.TorusGeometry(0.5, 0.029, 6, 44)
@@ -794,23 +819,58 @@ function space({ prop, instance, cone, clear, steel, dark, rock, random, boulder
       }
     }
   }
+  // Asteroid belts frame the station. Keep the open vista to the planet.
   for (let i = 0; i < 113; i++) {
-    let h = 3 + random() * 29
+    const h = 3 + random() * 29
     const p = road((i * L) / 113, (i % 2 ? 1 : -1) * (40 + random() * 100), -31 + random() * 91).p
-    if (clear(p, h * 0.54)) instance(rock, p.x, p.y, p.z, 1, i, h, h * 0.8, h, boulder)
+    if (!clear(p, h * 0.65)) continue
+    instance(rock, p.x, p.y, p.z, 1, i, h, h * 0.8, h, boulder)
+    if (i % 4 || h < 16) continue
+    for (let j = 0; j < 3; j++) {
+      const a = i + 1.9 * j
+      const x = p.x + h * 0.77 * Math.cos(a), z = p.z + h * 0.6 * Math.sin(a)
+      const size = h * (0.12 + 0.08 * j)
+      if (clear({ x, z }, size))
+        instance(rock, x, p.y - h * 0.36, z, j, a, size, size * 0.67, size, boulder)
+    }
   }
 }
-function volcano({ prop, instance, boulder, rock, dark, random, clear, updates, compact }) {
+function volcano({ prop, instance, boulder, dark, random, clear, updates, compact }) {
   const ore = lit(0xff4b0e, 2.65)
-  const basalt = new T.CylinderGeometry(0.47, 0.53, 1, 6, 1)
+  // A hot vein winds through the broken slabs above the lava. The
+  // projected UVs join across each rock without a vertical texture seam.
+  const basalt = formation('basalt', compact)
+  const seams = canvas(256, 128, (ctx, w, h) => {
+    ctx.fillStyle = '#080204'
+    ctx.fillRect(0, 0, w, h)
+    for (let i = 0; i < w; i++) {
+      const a = (2 * pi * i) / w
+      const y = h * (0.54 + 0.048 * Math.sin(4 * a) + 0.03 * Math.cos(9 * a) + 0.018 * Math.sin(21 * a))
+      const heat = Math.max(0, 0.53 + 0.42 * Math.sin(3 * a) + 0.33 * Math.cos(a * 8))
+      ctx.globalAlpha = heat
+      ctx.fillStyle = '#a62309'
+      ctx.fillRect(i, y - 2, 1, 4)
+      ctx.fillStyle = '#ffcc4d'
+      ctx.fillRect(i, y - 0.6, 1, 1.2)
+      ctx.globalAlpha = 0.75 * (1 - heat)
+      ctx.fillStyle = '#ed4016'
+      ctx.fillRect(i, y + 18 + 7 * Math.sin(2 * a), 1, 1.5)
+    }
+  })
+  seams.wrapS = seams.wrapT = T.RepeatWrapping
+  const block = surface(0xffffff, 0.88, 0, {
+    vertexColors: true, emissive: 0xff5b19, emissiveMap: seams, emissiveIntensity: 2.1,
+  })
+  block.userData.volcanic = true
+  block.userData.noShadow = true
+  basalt.userData.range = 127
   for (let s of [-1, 1])
-    for (let d = 0; d < L - 34; d += 5.15) {
+    for (let d = 0; d < L - 34; d += 6.1) {
       const p = road(d, (14 + random() * 12 + branchWidth(d, s)) * s, -4).p
       if (!clear(p, 4)) continue
-      const h = 5 + random() * 18 * (0.76 + Math.sin(d * 0.035) * 0.41)
-      instance(rock, p.x, p.y, p.z, 0.07, d, 7, h, 7, basalt)
-      instance(ore, p.x, p.y + h * 0.47, p.z, 0.07, d, 7, 0.12, 7, basalt)
-      if (random() > 0.73) prop(ore, d, 9.6 * s, 0.42, 2.62, 0.7, 2.55, 0, 0, boulder)
+      const h = 3.8 + random() * 12 * (0.69 + Math.sin(d * 0.035 + s) * 0.44)
+      instance(block, p.x, p.y, p.z, 0, d, 6.6, h, 6.6, basalt)
+      if (random() > 0.73) prop(ore, d, 9.6 * s, 0.25, 2.24, 0.52, 1.84, 0, 0, boulder)
     }
   // Heat-stained steel arches keep the service pipes above the lava.
   for (const f of [0.016, 0.038, 0.06, 0.139, 0.18, 0.32, 0.438, 0.52, 0.62, 0.81, 0.844, 0.91]) {
@@ -965,31 +1025,39 @@ function plantBanks({ id, compact, instance, clear, paint }) {
   }
 }
 
-// Three distant headlands frame the open stretches. Use the same instancer
-// as the track but a long visibility range so the silhouettes emerge in fog.
-function headlands({ clear, instance }) {
-  const stone = surface(0xffffff, 0.94, 0)
-  stone.userData.range = 270
-  stone.userData.noShadow = true
-  // A shared, wind-cut profile with narrow shelves. The paired rings
-  // carry the same deformation at the join so the seams stay closed.
-  const column = new T.CylinderGeometry(0.36, 0.59, 1, 11, 6)
-  const pos = column.attributes.position
-  for (let i = 0; i < pos.count; i++) {
-    const x = pos.getX(i), y = pos.getY(i), z = pos.getZ(i)
-    const r = 1 + 0.09 * Math.sin(12 * x + 4 * z) + 0.07 * Math.cos(9 * z + 3 * y)
-    pos.setXYZ(i, x * r + 0.11 * y, y + 0.025 * Math.sin(8 * x + 7 * z), z * r)
-  }
-  column.computeVertexNormals()
+// Fine, continuous strata on the limestone, with vegetation following the
+// shelves. Tint and silhouette variations are baked into shared vertices.
+function limestone() {
+  const mat = relief()
+  mat.map = canvas(256, 128, (ctx, w, h) => {
+    const pixels = ctx.createImageData(w, h)
+    for (let x = 0; x < w; x++) {
+      const a = 2 * pi * x / w
+      const drip = 7 * Math.cos(a * 21) + 5 * Math.sin(a * 15)
+      for (let y = 0; y < h; y++) {
+        const b = 2 * pi * y / h + 0.28 * Math.sin(2 * a) + 0.05 * Math.sin(a * 9)
+        const val = 229 + drip + 11 * Math.cos(7 * b) + 10 * Math.sin(23 * b + a)
+          + 10 * Math.cos(a * 54 + b * 49) - 43 * Math.max(0, Math.cos(6 * b)) ** 10
+        const p = (w * y + x) * 4
+        pixels.data[p] = pixels.data[p + 1] = pixels.data[p + 2] = val
+        pixels.data[p + 3] = 255
+      }
+    }
+    ctx.putImageData(pixels, 0, 0)
+  })
+  mat.map.wrapS = mat.map.wrapT = T.RepeatWrapping
+  mat.map.repeat.set(4, 3)
+  return mat
+}
+
+function headlands(clear, instance, stone, cliff) {
   for (const [x, z, size] of [[-108, -88, 1], [54, -310, 1.15], [286, 28, 0.92]]) {
     for (let k = -4; k <= 4; k++) {
       const px = x + 14 * k, pz = z + Math.cos(k * 1.4) * 17
       if (!clear({ x: px, z: pz }, 32)) continue
-      const h = size * (56 - Math.abs(k) * 10 + 13 * Math.sin(k * 13.4))
-      const tone = [0xa75a49, 0xcc7651, 0xc97859][(k + 4) % 3]
-      instance(stone, px, h * 0.5 - 6, pz, 0, k, 36, h + 8, 34, column, 0, tone)
-      instance(stone, px, h - 2.6, pz, 0, k, 29, 3.8, 26, column, 0, 0x65a433)
-      instance(stone, px, h * 0.23 - 4, pz + 6, 0.09, k + 1, 40, h * 0.58 + 5, 37, column, 0, 0x9c5344)
+      const h = size * (43 - Math.abs(k) * 7 + 8 * Math.sin(k * 13.4))
+      instance(stone, px, -2.5, pz, 0, k, 37, h, 39, cliff)
+      instance(stone, px, -1.5, pz + 10, 0, k + 1, 24, h * 0.36, 23, cliff)
     }
   }
 }
