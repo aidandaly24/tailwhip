@@ -1,12 +1,23 @@
 import * as T from 'three'
-import { surface, box, rod, sphere, place, combine, torus, canvas } from './parts.js'
+import { bake } from './street-mesh.js'
+import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js'
+import { surface, rod, sphere, place, combine, canvas } from './parts.js'
 import { fleet } from './street.js'
 import { sculpture } from './characters.js'
 const pi=Math.PI
+// A small bevel is enough for thin lenses and vents. The body panels
+// use their own swept sections and keep their silhouette at every tier.
+function box(group,mat,x,y,z,w,h,l,r=0,...angles){
+ const geom=r?new RoundedBoxGeometry(w,h,l,1,r):new T.BoxGeometry(w,h,l)
+ return place(group,geom,mat,x,y,z,...angles)
+}
+function torus(g,mat,x,y,z,r,b,ry=0,rx=0,n=24){
+ return place(g,new T.TorusGeometry(r,b,5,n),mat,x,y,z,rx,ry)
+}
 const luminous=(color,intensity=1.25)=>new T.MeshBasicMaterial({color:new T.Color(color).multiplyScalar(intensity)})
 // Transverse profiles are [longitudinal position, half width, belt line,
 // centre height, undertray, crown width]. A flared shoulder catches the sky.
-function coachwork(parent,paint,sections,glass=false){
+export function coachwork(parent,paint,sections,glass=false){
  const pos=[],index=[],uv=[]
  for(const [i,[z,x,y,t,b,f=.67]] of sections.entries()){
    const edge=glass?.91:.988
@@ -52,15 +63,15 @@ const rims = (rim,rubber,accent,low)=>{
  }
  if(!low)torus(g,accent,.172,0,0,.266,.009,pi/2,0,28)
  rod(g,accent,.063,[.17,0,0],[.19,0,0],12)
- return combine(g)
+ return bake(g,surface(0xffffff,.3,.48,{vertexColors:true}))
 }
 function decalShadow(g){
  const m=new T.MeshBasicMaterial({transparent:true,depthWrite:false,map:canvas(128,256,(c,w,h)=>{
-  const grad=c.createRadialGradient(0,0,.5,0,0,1)
-  grad.addColorStop(0,'#010314ed');grad.addColorStop(.5,'#0304159e');grad.addColorStop(1,'#09102100')
+  const grad=c.createRadialGradient(0,0,.16,0,0,1)
+  grad.addColorStop(0,'#010314ee');grad.addColorStop(.51,'#0304157d');grad.addColorStop(.84,'#07122216');grad.addColorStop(1,'#09102100')
   c.translate(w/2,h/2);c.scale(w/2,h/2);c.fillStyle=grad;c.fillRect(-1,-1,2,2)
  })})
- const shade=place(g,new T.PlaneGeometry(4,7.4),m,0,.026,0,-pi/2)
+ const shade=place(g,new T.PlaneGeometry(3.54,6.48),m,0,.026,0,-pi/2)
  shade.castShadow=shade.receiveShadow=false
  return shade
 }
@@ -127,14 +138,43 @@ export function sportsCar(id,character=10,low=false,patrol=false){
  }else{
   const mat=surface(0xffffff,.54,.01,{vertexColors:true})
   const actor=place(g,sculpture(character,low),mat,-.366,1.1,.033)
-  actor.scale.setScalar(.83);actor.userData.keep=true
+  actor.scale.setScalar(.93);actor.userData.keep=true
   sphere(g,paint,-.366,.82,.076,.329,.296,.22)
   torus(g,tire,-.366,.888,-.233,.198,.028,0,.26)
  }
  box(g,carbon,0,.479,back-.033,1.897,.37,.163,.073)
  box(g,carbon,0,.23,back-.045,1.613,.163,.14,.05)
  box(g,paint,0,.69,back-.023,1.886,.085,.098,.035)
- if(id===0)box(g,tail,0,.584,back+.059,1.733,.043,.047,.015)
+ // Put the signature of each car on the end visible in chase view.
+ const inlay=surface(id===0?0xfff0ce:id===1?0x9eb0fc:0xf7fbea,.29,.26)
+ if(id===0){
+   box(g,tail,0,.584,back+.059,1.733,.043,.047,.015)
+   if(!low)for(const s of [-1,1]){
+     box(g,inlay,.114*s,1.256,.157,.167,.006,.82)
+     box(g,inlay,.114*s,.799,-1.393,.167,.012,.343,0,-.058)
+     box(g,inlay,s*.115,.808,1.879,.162,.013,.392,0,.046)
+     box(g,carbon,.701*s,.872,1.37,.22,.036,.544,0,.108)
+     for(let j=0;j<5;j++)box(g,rim,.701*s,.897-.008*j,1.18+.098*j,.204,.014,.029)
+   }
+ }else if(id===1){
+   box(g,tail,0,.782,back+.004,.432,.024,.017)
+   box(g,carbon,0,.744,back,1.56,.048,.04)
+ }else{
+   box(g,tail,0,.716,back+.021,.615,.026,.046)
+   for(const s of [-1,1]){
+     box(g,carbon,s*.382,.834,1.313,.466,.034,.626,0,.08)
+     for(let j=0;j<5;j++)box(g,rim,s*.382,.87-.009*j,1.074+j*.099,.429,.02,.026)
+   }
+ }
+ if(!low){
+   box(g,carbon,0,.417,back+.053,.593,.202,.012)
+   box(g,amber,0,.612,back+.078,.056,.061,.021,0,0,0,.785)
+   for(const s of [-1,1]){
+     box(g,rim,s*.738,.161,back+.027,.367,.026,.149,0,0,0,s*.123)
+     for(let j=0;j<3;j++)box(g,tire,s*(.786-.127*j),.399,back+.065,.095,.095,.019,0,0,0,s*.21)
+     if(id!==1)box(g,tail,s*.828,.584,back+.082,.044,.149,.049,0,0,0,-s*.32)
+   }
+ }
  for(const s of [-1,1]){
   if(id===1){
    for(const j of [.54,.785]){
@@ -154,6 +194,8 @@ export function sportsCar(id,character=10,low=false,patrol=false){
  }
  if(id!==2&&!patrol){
   box(g,carbon,0,id?1.106:.997,back-.219,2.173,.073,.276,.034,-.18)
+  box(g,paint,0,id?1.163:1.054,back-.099,2.084,.018,.044)
+  if(!low)for(const s of [-1,1])box(g,inlay,s*.94,id?1.163:1.054,back-.239,.035,.021,.23,0,-.18)
   for(const s of [-1,1])box(g,paint,s*1.069,id?1.106:.997,back-.219,.05,.183,.353,.02)
  }
  for(let i=-2;i<=2;i++)box(g,carbon,i*.156,.178,back,.041,.154,.281,.01)
@@ -165,6 +207,15 @@ export function sportsCar(id,character=10,low=false,patrol=false){
  let blues,reds
  if(patrol){
   reds=luminous(0xff183c);blues=luminous(0x157bff)
+  box(g,carbon,0,.789,-1.39,1.47,.04,.804,0,.047)
+  box(g,carbon,0,.52,nose-.105,.976,.056,.052)
+  box(g,reds,-.232,.534,nose-.137,.359,.059,.063)
+  box(g,blues,.232,.534,nose-.137,.359,.059,.063)
+  for(const s of [-1,1]){
+    box(g,amber,s,.605,.063,.034,.072,1.47)
+    box(g,amber,s*1.021,.476,-.17,.015,.166,.166,0,.7854)
+    box(g,rim,s*.495,.405,nose-.132,.054,.52,.068)
+  }
   box(g,carbon,0,1.372,.153,1.131,.082,.274,.016)
   for(const s of [-1,1]){
    box(g,s===-1?reds:blues,s*.309,1.465,.153,.482,.112,.237,.022)
@@ -172,22 +223,39 @@ export function sportsCar(id,character=10,low=false,patrol=false){
   }
  }
  const shadow=decalShadow(root)
+ // Non-moving metal and rubber details are one batch. Only the main
+ // silhouette casts into the actual directional shadow (including on mobile).
+ const trim=new T.Group()
+ for(const obj of [...g.children]){
+   if(obj.material===carbon||obj.material===rim||obj.material===tire||obj.material===inlay)trim.add(obj)
+ }
  combine(g)
- return {root,shadow,body:g,update(m,t){
+ const fittings=bake(trim,surface(0xffffff,.33,.34,{vertexColors:true}))
+ fittings.receiveShadow=true
+ g.add(fittings)
+ for(const mesh of g.children)mesh.castShadow=mesh.material===paint||mesh.material===glass
+ for(const jet of jets)jet.castShadow=jet.receiveShadow=false
+ return {root,shadow,body:g,update(m,t,still=false){
    const speed=Math.abs(m.v||0)
    for(const {wheel,axle,s,front}of wheels){
     wheel.rotation.x=-s*(m.travel||0)/.369
     if(front)axle.rotation.y=(s<0?pi:0)-(m.steer||0)*.31
    }
-   g.rotation.z=-(m.steer||0)*Math.min(.05,speed*.0016)
-   g.position.y=Math.sin(t*43)*Math.min(.012,speed*.00025)
-   g.rotation.x=m.brake?-.028:m.boost>0?.031:0
-   for(const jet of jets){jet.visible=m.boost>0;jet.scale.y=.79+.19*Math.sin(t*68)}
+   g.rotation.z=still?0:-(m.steer||0)*Math.min(.05,speed*.0016)
+   g.position.y=still?0:Math.sin(t*43)*Math.min(.012,speed*.00025)
+   g.rotation.x=still?0:m.brake?-.028:m.boost>0?.031:m.gearTime>0?-.018:0
+   for(const jet of jets){
+     jet.visible=!still&&(m.boost>0||m.gearTime>0&&m.gearTime<=.055&&speed>15)
+     if(jet.visible){
+       const len=(m.boost>0?1.66:.56)+.17*Math.sin(68*t+jet.position.x*3)
+       jet.scale.y=len;jet.position.z=back+.084+.401*len
+     }
+   }
    tail.color.set(0xff2027).multiplyScalar(m.brake?6.8:1.65)
    if(patrol){
-    const phase=Math.sin(t*19)>0
-    reds.color.set(0xff0438).multiplyScalar(phase?8:.4)
-    blues.color.set(0x097aff).multiplyScalar(phase?.4:8)
+    const phase=Math.sin(t*11)>0
+    reds.color.set(0xff0438).multiplyScalar(still?2.5:phase?8:.4)
+    blues.color.set(0x097aff).multiplyScalar(still?2.5:phase?.4:8)
    }
  }}
 }

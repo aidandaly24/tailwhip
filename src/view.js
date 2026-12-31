@@ -802,6 +802,10 @@ export async function createView(root, settings, progress, stage) {
     },
     resize,
     environment:scene.environment,
+    // The street scenes borrow the resident maps and render targets. The
+    // circuit still owns them when a street scene is unloaded.
+    street: pipeline?.street,
+    surfaces: { asphalt: track.asphalt, rock: track.rock, grass: track.grass, ridge: textures[1] },
     setCourse,
     karts,
     camera,

@@ -312,7 +312,7 @@ uniform sampler2D curr,prior,depth;
 uniform mat4 invVP,prevVP;
 uniform vec2 pixel;
 uniform vec3 cars[8],delta[8];
-uniform float mixHistory,blur;
+uniform float mixHistory,blur,vehicleRadius;
 float viewD(vec2 uv){return .09/(1.0001731-texture2D(depth,uv).x);}
 void main(){
  float z=texture2D(depth,v).x;
@@ -324,7 +324,7 @@ void main(){
  if(D<89.){
  for(int j=0;j<8;j++){
  vec3 r=abs(w.xyz-cars[j]);
- if(max(r.x,r.z)<1.45&&abs(r.y-.79)<.794){old.xyz-=delta[j];racer=true;break;}
+ if(max(r.x,r.z)<vehicleRadius&&abs(r.y-.79)<.794){old.xyz-=delta[j];racer=true;break;}
  }}
  vec4 past=prevVP*old;
  vec2 uv=past.xy/max(.00001,past.w)*.5+.5;
@@ -514,6 +514,7 @@ export function upgrade(ctx, textures) {
     curr: current.texture,
     depth: current.depthTexture,
     prior: null,
+    vehicleRadius: 1.45,
     mixHistory: 0,
     blur: 0,
   })
@@ -586,14 +587,26 @@ export function upgrade(ctx, textures) {
     pixel.set(1 / w, 1 / h)
     history = false
     const size = fast && !ceremony ? 1024 : 2048
-    if (sun.shadow.mapSize.width !== size) {
+    if (!streetCamera && sun.shadow.mapSize.width !== size) {
       sun.shadow.map?.dispose()
       sun.shadow.map = null
       sun.shadow.mapSize.set(size, size)
     }
   }
-  function render({ focus, dt, menu: isMenu, results, cut, car, capture = false, reduced, arena = null }) {
-    if (menu !== isMenu || ceremony !== results || fixed !== capture) {
+  let streetCamera = null, savedAuto = 1
+  // Share the entire HDR path. A discontinuity between venues must never
+  // blend old pixels, old velocities or a slow phone's previous GPU budget.
+  function begin(dt, isMenu, results, capture, cut, external = null) {
+    const switched = streetCamera !== external
+    if (switched) {
+      if (!streetCamera) {
+        savedAuto = auto
+        auto = 1
+      } else if (!external) auto = savedAuto
+      streetCamera = external
+      cut = true
+    }
+    if (switched || menu !== isMenu || ceremony !== results || fixed !== capture) {
       ceremony = results
       menu = isMenu
       fixed = capture
@@ -610,6 +623,9 @@ export function upgrade(ctx, textures) {
       }
     }
     if (cut) history = false
+  }
+  function render({ focus, dt, menu: isMenu, results, cut, car, capture = false, reduced, arena = null }) {
+    begin(dt, isMenu, results, capture, cut)
     if (!arena) {
       vary(ctx, dome)
       dome.position.copy(camera.position)
@@ -617,8 +633,6 @@ export function upgrade(ctx, textures) {
     const target = ceremony || arena ? focus : road(car.d + (menu ? 0 : 10), car.x).p
     const look = profile(arena ? 2 : dome.material.uniforms.theme.value)
     stabilizeSun(sun, target)
-    mobileOutput.u.toneMappingExposure.value = output.u.toneMappingExposure.value = look.exposure
-    output.u.tint.value.set(look.tint)
     sun.updateMatrixWorld()
     sun.shadow.updateMatrices(sun)
     const screen = fast && fp && !ceremony && !arena
@@ -634,8 +648,37 @@ export function upgrade(ctx, textures) {
     if (mirror && !skipMirror) reflect.draw()
     renderer.shadowMap.needsUpdate =
       !history || ceremony || (!menu && (!fast || car.v > 0.1)) || frame % 3 === 0
+    finish(camera, arena || scene, sun, karts, look, focus, car, dt, reduced, !!arena)
+  }
+
+  // Street cameras use the same clip planes as the kart camera. Both paths
+  // encode depth in metres and share exactly one history and reflection target.
+  function street({ camera, scene, sun, road, vehicles, focus, car, look, dt, cut, reduced, showroom, paused }) {
+    begin(paused || showroom ? 0 : dt, false, false, false, cut, camera)
+    const size = fast ? 768 : 1536
+    if (sun.shadow.mapSize.x !== size) {
+      sun.shadow.map?.dispose()
+      sun.shadow.map = null
+      sun.shadow.mapSize.set(size, size)
+    }
+    camera.updateMatrixWorld()
+    sun.updateMatrixWorld()
+    sun.shadow.updateMatrices(sun)
+    roadUp.set(0, 1, 0).transformDirection(camera.matrixWorldInverse)
+    lens.set(camera.projectionMatrix.elements[0], camera.projectionMatrix.elements[5])
+    // Phones reuse the visible scene via the one-pass screen reflection.
+    // Refresh the desktop mirror on alternating frames and reproject the last one.
+    renderer.shadowMap.needsUpdate = false
+    road.reflect(camera, focus, fast ? null : rt, fast && fp, history && frame % 2 === 1)
+    renderer.shadowMap.needsUpdate = true
+    finish(camera, scene, sun, vehicles, look, focus, car, dt, reduced || showroom, false)
+  }
+
+  function finish(camera, world, sun, models, look, focus, car, dt, reduced, arena) {
+    mobileOutput.u.toneMappingExposure.value = output.u.toneMappingExposure.value = look.exposure
+    output.u.tint.value.set(look.tint)
     const proj = camera.projectionMatrix.elements
-    if (!fast && !ceremony) {
+    if (!fast && !ceremony && fp) {
       proj[8] += (halton(1 + (frame % 8), 2) * 2 - 1) / w
       proj[9] += (halton(1 + (frame % 8), 3) * 2 - 1) / h
     }
@@ -643,7 +686,7 @@ export function upgrade(ctx, textures) {
     inv.copy(mat).invert()
     if (!history) prev.copy(mat)
     renderer.setRenderTarget(current)
-    renderer.render(arena || scene, camera)
+    renderer.render(world, camera)
     renderer.userDataStats = { ...renderer.info.render }
     if (fast || ceremony) {
       mobileOutput.run(renderer, null)
@@ -651,11 +694,17 @@ export function upgrade(ctx, textures) {
       frame++
       return
     }
-    karts.forEach((g, i) => {
-      delta[i].subVectors(g.position, cars[i])
+    taa.u.vehicleRadius.value = streetCamera ? 2.49 : 1.45
+    for (let i = 0; i < cars.length; i++) {
+      const g = models[i]
+      if (!g?.visible) {
+        cars[i].setScalar(-5000)
+        continue
+      }
+      if (history && cars[i].y > -1000) delta[i].subVectors(g.position, cars[i])
+      else delta[i].setScalar(0)
       cars[i].copy(g.position)
-      if (!g.visible) cars[i].setScalar(-5000)
-    })
+    }
     taa.u.prior.value = read.texture
     taa.u.mixHistory.value = history && !low && fp ? (menu ? 0.82 : 0.72) : 0
     taa.u.blur.value = shutter(car.v, car.boost, dt, menu || reduced || !history || settings.blur === false)
@@ -676,6 +725,8 @@ export function upgrade(ctx, textures) {
     output.u.shafts.value = !arena && sun.shadow.map && fp ? look.shafts : 0
     output.u.mist.value = look.mist
     if (output.u.shafts.value) {
+      air.u.eye.value = camera.position
+      air.u.sunVP.value = sun.shadow.matrix
       air.u.occluders.value = sun.shadow.map.texture
       air.u.base.value = focus.y
       air.run(renderer, rays)
@@ -685,5 +736,5 @@ export function upgrade(ctx, textures) {
     history = true
     frame++
   }
-  return { render, resize }
+  return { render, resize, street }
 }

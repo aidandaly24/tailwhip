@@ -49,7 +49,7 @@ export function streetRace(ui,settings,p){
  <button class="round" aria-label="Pause" data-action="pause">${ui.icon('pause')}</button>
  <div class="st-info"><small id="st-label"></small><strong id="st-value"></strong><div id="st-extra"></div></div>
  ${city(h)?'<canvas id="st-grid" width="340" height="340"></canvas>':''}
- <div class="st-nav"><b id="st-way"></b><strong id="st-action"></strong><span id="st-target"></span></div>
+ <div class="st-nav"><b id="st-way"></b><strong id="st-action"></strong><span id="st-target"></span>${h.kind==='pursuit'?'<i id="st-rear" aria-hidden="true"></i>':''}</div>
  <div class="st-flash" id="st-flash"></div>
  <div class="st-speed"><strong id="st-v"></strong><small>KM/H</small><b id="st-gear"></b>
  ${drag?'<div id="st-tach"><i></i></div><span id="st-rpm"></span>':''}</div>

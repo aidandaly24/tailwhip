@@ -270,3 +270,30 @@
   .panel:has(.party-grid) .party-grid { grid-area: 2/1 }
   .panel:has(.party-grid) .party-pick { grid-area: 2/2 }
 }
+
+.st-hud.is-drag .st-flash {top:23%;font-size:clamp(26px,min(8vw,5vh),63px)}
+.st-hud.is-drag .st-flash:not(:empty) {
+  padding:.13em .5em .1em;
+  border-radius:.18em;
+  background:linear-gradient(110deg,#0b112bd1,#110d2cb5);
+  width:max-content;max-width:90vw;
+  border-bottom:2px solid #ffc641
+}
+@media (max-aspect-ratio: 1/1) {
+  .st-hud.is-drag .st-flash {top:19%}
+  .st-hud.is-highway .st-flash {font-size:min(9vw,5vh)}
+}
+@media (max-height:520px) and (orientation:landscape) {
+  .st-hud.is-drag .st-flash {top:31%;font-size:clamp(18px,5.4vh,27px)}
+}
+/* Reserve a stable spot for the rear camera below the escape objective. */
+#st-rear {width:min(25vw,32vh,354px);aspect-ratio:4.1;margin-top:7px;pointer-events:none}
+@media (max-aspect-ratio: 1/1) {
+  #st-rear {width:43vw}
+  .is-pursuit .st-flash {font-size:min(9vw,5vh)}
+}
+@media (max-height: 490px) {
+  .is-pursuit .st-nav {min-width:31vw}
+  .is-pursuit #st-rear {width:min(29vw,35vh);margin-top:3px}
+  .is-pursuit .st-flash {top:36%;font-size:clamp(18px,6vh,28px)}
+}
