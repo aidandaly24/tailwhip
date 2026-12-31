@@ -3,8 +3,8 @@ import { crew } from './career.js'
 // Each 1.6-second slot is one dry line. The shared pack holds just one
 // passing call per opponent, so an eight-kart grid needs two small files.
 const slot = 1.6
-// The two guests share race callouts with their respective teammates.
-const cast = crew.map(({ id }) => id === 10 ? 5 : id === 11 ? 6 : id)
+// Guest racers share their teammates’ short racing callouts. Story dialogue is separate.
+const cast = crew.map(({ id }) => [0,1,2,3,4,5,6,7,8,9,5,6,9,1,3,0,7][id])
 const drivers = cast.map((id) => 'voices/' + crew[id].name.toLowerCase())
 const rivals = 'voices/pack'
 

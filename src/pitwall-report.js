@@ -54,7 +54,7 @@ const drivers = [
   'Rook',
   'Sol',
   'Miso',
-  'Riff',
+  'Riff','Diesel','Rex','Duchess','Atlas','Zero',
 ]
 const parties = [
   'Classic',
@@ -67,6 +67,9 @@ const parties = [
   'Photo Finish',
   'Double Trouble',
   'Tail Battle',
+  'Hot Pursuit',
+  'Highway Havoc',
+  'Drag Racing',
 ]
 const day = (ms) => new Date(ms).toISOString().slice(0, 10)
 const dateText = (date) =>

@@ -1,12 +1,18 @@
 import { clean } from './packets.js'
 import { validBattle } from '../src/battle-wire.js'
-import { battleId, validPad } from '../src/party-rules.js'
+import { validStreet } from '../src/street-wire.js'
+import { battleId, streetId, validPad } from '../src/party-rules.js'
 const uint = (v, limit) => Number.isInteger(v) && v >= 0 && v <= limit
 // A guest can only send its own controls and a vote. The authenticated
 // party captain may publish the shared world, never a new grid or identity.
 export function partyEnvelope(msg, slot, game = null) {
   const pad = validPad(msg.pad)
   if (slot !== 0 || !msg.world) return { pad }
+  if (msg.world.street || streetId(game)) {
+    if (game !== null && game !== msg.world.street) return { pad }
+    const world = validStreet(msg.world)
+    return world ? { pad, world } : { pad }
+  }
   if (msg.world.battle === 1) {
     if (game !== null && game !== battleId) return { pad }
     const world = validBattle(msg.world)
@@ -39,7 +45,7 @@ export function partyEnvelope(msg, slot, game = null) {
       data.length !== 12 ||
       !data.every((n) => uint(n, 1e7)) ||
       data[0] > 7 ||
-      data[1] > 11 ||
+      data[1] > 16 ||
       data[4] > 8 ||
       data[5] > 8 ||
       data[7] > 9 ||
@@ -48,5 +54,7 @@ export function partyEnvelope(msg, slot, game = null) {
       return { pad }
     used.add(key)
   }
-  return { pad, world: { meta, rows } }
+  const boxes=msg.world.boxes
+  if(boxes!==undefined&&(!Array.isArray(boxes)||boxes.length>256||!boxes.every(v=>uint(v,2100))))return {pad}
+  return { pad, world: { meta, rows, ...(boxes?{boxes}:{}) } }
 }

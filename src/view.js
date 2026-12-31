@@ -7,7 +7,7 @@ import { crush, crownHit } from './items.js'
 import { animatePilot, pilot, podiumScene, batchArms } from './animation.js'
 import { fracture, rampHeight, courseId } from './courses.js'
 import { weapons } from './weapons.js'
-import { V, pi } from './parts.js'
+import { V, pi, lettering } from './parts.js'
 import { effects, airflow, trailSystem } from './effects.js'
 import { tireLights } from './traction.js'
 import { blocksChase } from './visibility.js'
@@ -15,6 +15,8 @@ import * as T from 'three'
 import { seatMotion, chaseLens } from './seat-motion.js'
 import { bend, clamp, road, driver, palette, L, mod, ease, gates } from './sim.js'
 import { kart, rival, customize, batchRivals } from './kart.js'
+import { fortress } from './fortress.js'
+import { setPieces } from './royal-run.js'
 import { circuit } from './track.js'
 import { sceneryFiles, upgrade } from './pipeline.js'
 const up = V(0, 1, 0)
@@ -138,7 +140,7 @@ export async function createView(root, settings, progress, stage) {
   const menuCar = driver(0)
   menuCar.d = 23
   menuCar.x = 0
-  let fittingRoom, fittingDriver, arena
+  let zeroPlate, fittingRoom, fittingDriver, arena, palace, palaceKey=''
   function resize() {
     width = innerWidth
     height = innerHeight
@@ -199,12 +201,21 @@ export async function createView(root, settings, progress, stage) {
     capture = false,
     orbit = null,
     conversation = null,
+    chapter=null,
+    storyObjects=null,
     chaseCup = null,
     battle = null,
     cut = false,
     ranking = [],
   }) {
     const reduced = motionPreference.matches
+    const stageIndex=chapter??conversation?.index
+    const newKey=stageIndex>=15&&stageIndex<=24?stageIndex+'-'+courseId:''
+    if(palaceKey!==newKey){
+      palace?.dispose()
+      palaceKey=newKey
+      palace=palaceKey?fortress(scene,stageIndex,storyObjects||setPieces(stageIndex)):null
+    }
     if (battle) {
       arena ??= battleScene({
         scene, camera, track, karts, fleet, batches, sleeves, seats, sun, fx, settings, renderer, pipeline,
@@ -220,6 +231,7 @@ export async function createView(root, settings, progress, stage) {
       results = mode === 'results' && cars.length > 0,
       menu = !race && !results
     const c = menu || results ? menuCar : cars[focusIndex] || cars[0]
+    palace?.update(c.d,time)
     const r = results ? road(10) : road(c.d, c.x)
     const masked = menu && concealed
     const fitting = menu && showSuit && !masked
@@ -308,6 +320,13 @@ export async function createView(root, settings, progress, stage) {
         width,
         height,
       )
+    } else if(mode==='reveal'){
+      const t=reduced?1:Math.min(1,time/4.5),rise=t*t*(3-2*t)
+      const a=-1.48+rise*1.126
+      const dist=portrait?Math.max(3.9/aspect,5.7)+1.4*(1-rise):6.18-1.37*rise
+      camera.position.copy(r.p).add(V(Math.sin(a)*dist,1.29+.35*rise,-Math.cos(a)*dist).applyAxisAngle(up,r.yaw))
+      camera.lookAt(r.p.clone().add(V(0,.81,0)))
+      if(!portrait)camera.setViewOffset(width,height,-width*.1,0,width,height)
     } else if (menu) {
       const a = -0.68 + angle
       const dist = portrait
@@ -510,7 +529,8 @@ export async function createView(root, settings, progress, stage) {
       const id = menu ? chosen : car.character
       const appearance = menu ? settings : car
       const paint = masked ? '#344776' : palette[menu ? (preview ?? settings.color) : car.color]
-      g.userData.number.map = (karts[car.slot ?? i] || g).userData.plate
+      if(id===16&&!zeroPlate)zeroPlate=lettering('00','#ffcb46','#131821',1.77).map
+      g.userData.number.map = id===16?zeroPlate:(karts[car.slot ?? i] || g).userData.plate
       customize(g, car, appearance, paint, time, menu)
       const far = race && z > (mobile && settings.quality !== 'high' ? 19 : 30) && car !== c
       const place = menu ? 0 : ranking.indexOf(car) + 1
@@ -605,6 +625,7 @@ export async function createView(root, settings, progress, stage) {
         g.userData.seat.pitch * 0.046
       const load = menu || reduced ? 0 : clamp(hit + (car.braking ? 0.22 : 0), -0.35, 1)
       body.position.y -= 0.017 * load
+      if(g.userData.controls)g.userData.controls.rotation.z=menu?0:-car.steer*.515
       for (const ref of wheelRefs) {
         const { axis, g: wheel, front, side } = ref
         const compression = clamp(
@@ -709,6 +730,7 @@ export async function createView(root, settings, progress, stage) {
       g.visible =
         race &&
         !c.trial &&
+        !(c.pickupsAt?.[i]>time) &&
         (rear ? z > -140 && z < 5 : z < 140 && z > -5) &&
         !(z <= 0 && c.roll && Math.abs(gates[i].x - c.x) < 1.61)
       if (crop && g.visible) {
@@ -779,6 +801,7 @@ export async function createView(root, settings, progress, stage) {
       menuCar.greetAt = time
     },
     resize,
+    environment:scene.environment,
     setCourse,
     karts,
     camera,

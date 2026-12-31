@@ -11,11 +11,11 @@ import { clamp, ease, road, mod } from './sim.js'
 
 // Single indexed heads with three matching morph channels, shared across all grid slots.
 const heads = [new Map(), new Map()]
-const avatarHeights = [1, 1.02, 0.94, 1.035, 0.97, 1, 0.97, 0.985, 0.985, 1.055, 0.98, 1.007]
-const shoulders = [0.278, 0.31, 0.236, 0.291, 0.254, 0.261, 0.254, 0.283, 0.254, 0.3, 0.252, 0.282]
-const helmets = [1, 1, 0.945, 0.988, 0.991, 0.986, 0.935, 0.92, 0.96, 0.896, 0.986, 0.972]
+const avatarHeights = [1, 1.02, 0.94, 1.035, 0.97, 1, 0.97, 0.985, 0.985, 1.055, 0.98, 1.007, 1.023, 1.03, 1.002, 1.034, 1.01]
+const shoulders = [0.278, 0.31, 0.236, 0.291, 0.254, 0.261, 0.254, 0.283, 0.254, 0.3, 0.252, 0.282, .31, .295, .263, .327, .278]
+const helmets = [1, 1, 0.945, 0.988, 0.991, 0.986, 0.935, 0.92, 0.96, 0.896, 0.986, 0.972, .883, .92, .955, .922, .976]
 const accents = [
-  0xff6819, 0x21b3ff, 0xffc223, 0x9744ef, 0x71eb55, 0xfffefb, 0xff72a1, 0x34f3ff, 0x695cfb, 0xff9b14, 0xff7057, 0x2870e2,
+  0xff6819, 0x21b3ff, 0xffc223, 0x9744ef, 0x71eb55, 0xfffefb, 0xff72a1, 0x34f3ff, 0x695cfb, 0xff9b14, 0xff7057, 0x2870e2, 0x13a99c, 0x174bb9, 0x9962e3, 0xbf442e, 0x151929,
 ]
 const up = V(0, 1, 0)
 const gloves = surface(0x131825, 0.51, 0.15),
@@ -25,9 +25,9 @@ const skins = new Map()
 const rigLibrary = new Map()
 const winkDrivers = [0, 2, 5, 6, 10]
 const glideDrivers = [2, 3, 6, 8, 11]
-const waveKeys = [0, 1, 2, 3, 4, 6, 7, 5, 8, 9, 10, 11]
+const waveKeys = [0, 1, 2, 3, 4, 6, 7, 5, 8, 9, 10, 11, 12, 13, 14, 15, 16]
 function headGeometry(id, low, look = 0) {
-  const key = look * 16 + id
+  const key = look * 32 + id
   const map = heads[+low]
   if (!map.has(key)) map.set(key, sculpture(id, low, look))
   return map.get(key)
@@ -61,12 +61,12 @@ function dress(g, id, outfit, look = 0) {
         ? 0xffc131
         : [
             0xe94615, 0x0e89ec, 0xffb11f, 0x8c38db, 0x74c92d, 0xf1f6ff, 0xff79a7, 0x158992, 0x26205b,
-            0xf19b19, 0xff9c47, 0x1597cc,
+            0xf19b19, 0xff9c47, 0x1597cc, 0x44c8c6, 0x222b56, 0xc4abff, 0x553142, 0xf7be26,
           ][id],
   )
   m.fabric.color.set([accents[id], 0xe7f5ff, 0x20253b, 0xf5af1c, 0x703cd6][outfit])
   const accent = [
-    0x211a23, 0x10365e, 0x201529, 0xff6315, 0xf98721, 0x06b9da, 0x07898f, 0x181e25, 0x14bce6, 0xd88216, 0x412839, 0x21ffeb,
+    0x211a23, 0x10365e, 0x201529, 0xff6315, 0xf98721, 0x06b9da, 0x07898f, 0x181e25, 0x14bce6, 0xd88216, 0x412839, 0x21ffeb, 0xffbf32, 0xf9b524, 0x56e5ff, 0xfde2b8, 0xffb810,
   ]
   m.trim.color.set(
     [look === 3 ? 0xffcf49 : look === 1 ? ink : accent[id], 0x20a3d7, 0x54eadb, 0x63354a, 0x67faff][outfit],
@@ -88,12 +88,12 @@ function dress(g, id, outfit, look = 0) {
 function appendages(root, id) {
   const m = skin(id)
   const silver = piping
-  const tail = id === 10 || id === 0 || id === 9
+  const tail = id === 13 || id === 14 || id === 10 || id === 0 || id === 9
   if (tail) {
-    const orange = id === 10 ? gloves : id === 0 ? m : skin(9)
+    const orange = id === 13 ? skin(16) : id === 14 ? silver : id === 10 ? gloves : id === 0 ? m : skin(9)
     sphere(root, orange, 0, 0.055, 0.165, 0.086, 0.094, 0.174, 12).rotation.x = -0.54
     sphere(root, orange, 0, 0.157, 0.257, 0.097, 0.195, 0.103, 12).rotation.x = 0.43
-    sphere(root, id === 0 ? silver : skin(0), 0, 0.294, 0.309, 0.073, 0.101, 0.079, 12).rotation.x = 0.32
+    sphere(root, id === 0 ? silver : id === 14 ? gloves : skin(0), 0, 0.294, 0.309, 0.073, 0.101, 0.079, 12).rotation.x = 0.32
   } else if (id === 11) {
     for (const s of [-1, 1]) sphere(root, gloves, .09*s, .066, .114, .094,.091,.209,12).rotation.y = .28*s
   } else if (id === 1) {
@@ -526,7 +526,7 @@ export function animatePilot(
     attachments.visible = false
   }
   if (m.helmet) m.helmet.visible = concealed
-  const tail = id === 10 || id === 0 || id === 9
+  const tail = id === 13 || id === 14 || id === 10 || id === 0 || id === 9
   if (m.standing) {
     attachments.position.set(
       tail ? 0.095 : 0,
@@ -552,9 +552,9 @@ export function animatePilot(
     if (far) continue
     upper.position.set(s * shoulders[id] + lean * 0.69, 0.805 + nod - s * sway * 0.026, 0.013 + surge * 0.028)
     const turn = steering * s
-    let x = s * 0.191,
-      y = 0.756 - 0.091 * turn,
-      z = -0.358 - 0.037 * turn,
+    let x = s * 0.191 * Math.cos(.515*turn),
+      y = 0.756 - 0.176 * Math.sin(.515*turn),
+      z = -0.358 - 0.075 * Math.sin(.515*turn),
       raise = trick * 0.87
     if (podium) {
       // Species-specific celebration beats share the elbow solver used behind the wheel.

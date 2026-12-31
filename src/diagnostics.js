@@ -1,5 +1,5 @@
 // Shared finite vocabulary. A run is a player's attempt, not a unique multiplayer room.
-import { battleId, partyId } from './party-rules.js'
+import { battleId, streetId, partyId } from './party-rules.js'
 export const modes = ['quick', 'cup', 'story', 'trial', 'party', 'friends', 'public', 'ranked', 'daily']
 export const networks = ['public', 'ranked', 'daily', 'friends']
 export const devices = ['ios', 'android', 'other']
@@ -46,8 +46,8 @@ export const samples = new Set([
   ...syncEvents,
 ])
 for (const mode of modes) for (const phase of ['start', 'finish']) samples.add(phase + '_' + mode)
-for (let id = 0; id < 12; id++) {
-  samples.add('track_' + id)
+for (let id = 0; id < 17; id++) {
+  if(id < 12) samples.add('track_' + id)
   samples.add('driver_' + id)
   if (partyId(id)) samples.add('party_' + id)
 }
@@ -152,7 +152,7 @@ export function raceMetrics(send, clock = () => performance.now(), device = 'oth
       active = mode
       reset()
       const keys = ['start_' + mode, 'driver_' + driver]
-      if (party !== battleId) keys.splice(1, 0, 'track_' + track)
+      if (party !== battleId && !streetId(party)) keys.splice(1, 0, 'track_' + track)
       if (party) keys.push('party_' + party)
       if (++starts === 2) keys.push('repeat_race')
       if (queue) {

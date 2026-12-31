@@ -45,7 +45,17 @@ A well-timed Tailwhip gives an extra kick and can shove a nearby rival or deflec
 
 ## Story
 
-**The Runaway Trophy** is a five-chapter chase. Pick an island to preview a stop or replay a race. Finish the route to unlock Miso. Finish each race to open the next scene. The two drivers in each scene change with the chapter. You can race the featured driver in Story before you unlock them elsewhere. Tap a line to advance, pause to read or skip straight to the race. On the second lap the little trophy leads you toward a track switch. Complete the extra objective for a star. Replay a chapter to collect missed stars. Chapters and stars travel with your career save.
+Choose **Story → World Tour**. Pick an island to open a chapter, then choose a race. Clear the main objective to advance. You can come back any time for the optional star. Tap through the dialogue or skip to the race. You can drive as the featured racer before earning them for the rest of the game.
+
+| Chapter | What to expect | Driver reward |
+| --- | --- | --- |
+| The Runaway Trophy | Five kart races. Follow the motorized trophy to find track switches. | Miso |
+| After Hours | Search the docks for the missing trophy. Race through gates, escape the patrol and win a drag race. | Diesel |
+| Most Wanted | Piece together the evidence and beat the officer in a closed-course duel. | Rex |
+| Kingdom Come | Return to karts and time your run past boulders, pendulums and a drawbridge. | Duchess |
+| Legends Never Brake | Take on remixed circuits and finish at Trophy Island. | Atlas |
+
+If you earned Miso before the expansion, the docks are already open. Your completed races and stars travel with your career save. The [Airstrip Cup](#after-hours) is a side route. You can finish the story without clearing it.
 
 ## Tracks and cups
 
@@ -67,8 +77,9 @@ Start on Alpine GP. Finish a course in Quick Race, Time Trial or Grand Prix to o
 
 ## Items and defense
 
-Drive through a spinning gold tail to pick up an item. Your position affects the odds. Double pickups can fill both slots. The smaller icon shows what comes next. Swap to get a defense ready without spending your attack.
+Drive through a spinning gold tail to pick up an item. Your position affects the odds. On Turbo, Pro and Elite, each tail on a shared grid takes two seconds to come back after someone takes it. Aim for another one in the row. Double pickups can fill both slots. The smaller icon shows what comes next. Swap to get a defense ready without spending your attack.
 
+- **Catch up.** Comet drops in fifth place or lower. It rockets you along the racing line for nearly three seconds. Portal jumps 28–85 metres depending on the gap.
 - **Throw backward** with Seeker, Zap, Ricochet or Frost. A mine or oil slick always drops behind you.
 - **Guard your tail.** Hold a mine, oil slick or Tail guard behind the kart. Release to deploy it. Spend or release a held defense before swapping again.
 - **Perfect block.** Activate Shield or start holding a defense in the last 0.32 seconds before impact. Absorb the hit and get a boost.
@@ -92,6 +103,7 @@ When the two slots hold a compatible pair, a Fuse button shows what they make. E
 | Magnet + Shield | Vortex | Catch projectiles for speed. |
 | Giant + Nitro | Stampede | Charge at full size with heavier steering. |
 | Pulse + Frost | Blizzard | Freeze nearby drivers. |
+| Portal + Comet | Supernova | Jump into the leader’s slipstream. If you’re in front, get a shield. |
 
 ### Track switches
 
@@ -99,7 +111,7 @@ Look for the cyan switch and the distance cue. Drive through, flick a Tailwhip o
 
 ## Garage
 
-Ember and Reef start unlocked. Six more drivers unlock with XP. Two secret drivers have clues in **Progress → Challenges**. The final two are Miso from Story and Riff from Party. Driver stats affect speed, acceleration, grip and weight. Kart bodies, wheels, paint, exhaust, outfits and mastery gear are cosmetic.
+Ember and Reef start unlocked. Six more drivers unlock with XP. Two secret drivers have clues in **Progress → Challenges**. Each of the five Story chapters unlocks a driver. Finish three different Party modes for Riff. For the last mystery driver, keep an eye on the crowd on the home screen. Driver stats affect speed, acceleration, grip and weight. Kart bodies, wheels, paint, exhaust, outfits and mastery gear are cosmetic.
 
 **Garage → Suit** shows the driver on foot. Drag the driver, tap the turn buttons or use the left and right arrow keys to see the suit from all sides. Switch to **Body** to see the kart and change its paint.
 
@@ -158,7 +170,7 @@ Standings count wins, points and course records from the last 200 club races wit
 
 ## Party races
 
-Open **Party** on the home screen and pick **Play with CPU** or **Host a party**. In a private room the host can also change the rules between races. Finish three different modes to unlock Riff. Playing as a spectator or leaving a race unfinished earns no stamp. Party results leave XP, best times, ranked standings and championships alone. Keep the host’s tab active. Its simulation runs the party.
+For kart games, open **Party** and pick **Play with CPU** or **Host a party**. For cars, pick [After Hours](#after-hours). Keep the host’s tab active in a private room. It runs the simulation. Finish three different modes to unlock Riff. Spectating or quitting earns no stamp. The nine kart games leave XP, personal bests and championships alone. Party never changes your ranked rating.
 
 | Mode | Win condition |
 | --- | --- |
@@ -187,9 +199,30 @@ Sunset Key has a banked outer loop, four towers for cover and four jump pads lea
 | Boomerang | Aim at a rival on the way out or steer across their path to catch them on the return. Each rival can lose one tail per throw. |
 | Mine | Leave one behind on a busy route. It takes a moment to arm and cannot hit its owner. Look for red dots on the radar. |
 | Pulse | Fire inside a group to hit several karts at once. Duck behind a tower to block a pulse. |
-| Ram | Line up a rival and boost into them. Two active Rams cancel on contact. |
+| Ram | Activate Ram and strike nose-first at speed. A side scrape is safe. Two active Rams cancel on contact. |
 
 Tap the item button, press **E** or use **B** on a controller. To throw a boomerang behind you, swipe down on the item button, press **Q** or use **X** on a controller.
+
+### After Hours
+
+Open **Party → After Hours**, choose a mode and pick a car. **Drive** starts a solo event. **Host room** lets up to eight people compete. Pick the Viper GT for top speed, Phantom for cornering or the open-top Riptide for a quick launch. These cars also appear in Story chapters 2 and 3. Solo Race, Grand Prix, Quick Play and Ranked use karts.
+
+- **Hot Pursuit** — Cover the marked distance, then stay out of sight for five seconds to bank your score. Turn corners to shake the patrol. Close passes, takedowns and broken roadblocks add points. Heat brings more patrol cars and spikes. If you're boxed in for three seconds, you lose the pot.
+- **Highway Havoc** — Two lanes each way. Keep right for a safer run or move into oncoming traffic for double distance points. Chain close passes to multiply points. Look out for trucks and stopped cars on the shoulder. One touch ends the run. A translucent car follows your best local line. Solo runs have no clock.
+- **Drag Racing** — Rev during the countdown. Aim for green at GO, shift in green and use your single nitro from second gear. The finish is 520 metres away. Win two heats to take the set in a duel. With several drivers the best time breaks a three-way tie.
+
+| Control | Keyboard | Touch |
+| --- | --- | --- |
+| Accelerate and steer | W or ↑ and A/D or ←/→ | Auto throttle and the steering control |
+| Brake or reverse in town | S or ↓ | Brake |
+| Slide around a corner | Space | Drift |
+| Rev on the runway | W or ↑ | Rev |
+| Shift up | E or Shift | Shift |
+| Use drag nitro | Space | Nitro |
+
+Finish an active run to earn XP from banked points and wins. A run pays at most 450 XP. Highway and pursuit rooms have a 150-second limit. A solo pursuit lasts up to four minutes.
+
+**Airstrip Cup** opens after the fourth race of Chapter 2. Choose the runway island on the world map or open **Party → After Hours → Drag Racing → Airstrip Cup**. Beat five opponents in order. Your save remembers how far you got.
 
 ## Time trials and ghosts
 

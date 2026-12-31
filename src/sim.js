@@ -33,7 +33,7 @@ export const palette = [
   '#4955e6',
   '#ff8826',
   '#ff7067',
-  '#2870e2',
+  '#2870e2', '#16afa8', '#3165e9', '#b494fa', '#b34c32', '#191929',
 ]
 export const clamp = (a, b, c) => Math.max(b, Math.min(a, c))
 export const mod = (n, d) => ((n % d) + d) % d
@@ -50,7 +50,7 @@ export const handling = [
   [3, 3, 5, 2],
   [5, 1, 2, 5],
   [3, 4, 4, 2],
-  [4, 3, 2, 4],
+  [4, 3, 2, 4], [4,2,3,5], [4,3,4,2], [3,4,5,1], [5,2,1,5], [4,4,3,2],
 ].map(([speed, accel, grip, weight]) => ({ speed, accel, grip, weight }))
 const spec = (c) => handling[c.character] || handling[0]
 const weight = (c) => (c.giant ? 4 : 0.67 + spec(c).weight * 0.11)
@@ -549,17 +549,25 @@ function barrier(c, steer, dt, notify) {
     else c.wallLoad = Math.max(0, c.wallLoad + dt * (steer * wall * 1.15 - 0.055))
   }
 }
+// Each hard grid owns a fresh bank of pickup times. A failed pickup never
+// consumes the box, and taking one side cannot consume its neighbour.
+export function sharedPickups(cars,level){
+  const times = [2,3,4].includes(level) ? new Float64Array(gates.length) : null
+  for(const c of cars)c.pickupsAt=times
+}
 function events(c, last, elapsed, notify, cars) {
   const distance = c.d - last
   if (distance <= 0) return
   runSwitch(c, last, notify)
   sectorStep(c, last, elapsed, notify, strike)
   if (!c.trial && !c.roll && !c.reserve) {
-    for (const g of gates) {
-      if (mod(g.d - last, L) >= distance || Math.abs(g.x - c.x) >= 1.57) continue
-      pickup(c, cars, g)
-      break
+    let target=-1, nearest=1.57
+    for(let i=0;i<gates.length;i++){
+      const g=gates[i], offset=Math.abs(g.x-c.x)
+      if(offset>=nearest || mod(g.d-last,L)>=distance || c.pickupsAt?.[i]>elapsed)continue
+      target=i;nearest=offset
     }
+    if(target>=0 && pickup(c,cars,gates[target]) && c.pickupsAt)c.pickupsAt[target]=elapsed+2
   }
   for (const p of pads)
     if (mod(p.d - last, L) < distance && Math.abs(p.x - c.x) < 1.95 && c.air < 0.8) {
@@ -685,7 +693,8 @@ export function advance(c, keys, dt, elapsed, notify = silent, cars = [c]) {
   if (!c.boost) acc -= drag + (speed > topSpeed ? 17 : 0)
   const [lo, hi] = limits(c.d, c.openTime)
   if ((c.x < lo + 0.19 || c.x > hi - 0.19) && !c.shield) acc -= Math.min(9, speed * 0.55)
-  c.v = clamp(speed + acc * dt, 0, c.boost ? 49 : Math.max(topSpeed, speed - dt * 9))
+  if(c.comet)acc=44
+  c.v = clamp(speed + acc * dt, 0, c.comet?59:c.boost ? 49 : Math.max(topSpeed, speed - dt * 9))
   const steeringRate =
     (c.stampede ? 0.84 : sliding ? 1.55 : 1.29) *
     (1 + (specSheet.grip - 3) * 0.036) *
@@ -780,20 +789,26 @@ export function advance(c, keys, dt, elapsed, notify = silent, cars = [c]) {
   c.branch = branch
   c.d += ((c.v * dt * Math.cos(c.heading)) / (1 - clamp(curve * c.x, -0.17, 0.17))) * (branch ? 1.35 : 1)
   events(c, last, elapsed, notify, cars)
-  if (c.warp) {
-    c.d = Math.min(c.d + c.warp, L * laps)
+  const warped=!!c.warp, goal=c.raceLaps||laps
+  if (warped) {
+    c.d = Math.min(c.d + c.warp, L * goal)
     c.warp = c.heading = c.slide = c.rail = c.railAge = c.railAssist = c.wallLoad = 0
     c.railRecovered = c.blocked = false
     c.x = clamp(c.x, -4.7, 4.7)
   }
-  const lap = Math.floor(c.d / L)
+  const lap = Math.min(goal,Math.floor(c.d / L))
   if (lap > c.lap) {
-    const time = elapsed - (c.d - lap * L) / Math.max(0.01, c.v)
-    c.times.push(time - c.lastLap)
-    c.lastLap = time
-    c.lap = lap
-    if (lap === (c.raceLaps || laps)) c.done = time
-    else notify(lap === (c.raceLaps || laps) - 1 ? 'Final lap' : 'Lap ' + (lap + 1))
+    // A warp can cross multiple timing lines on a single tick. Interpolate
+    // only within this tick and never award items from the skipped ground.
+    for(let n=c.lap+1;n<=lap;n++){
+      const after=(c.d-n*L)/Math.max(.00001,c.d-last)
+      const time=Math.max(c.lastLap,elapsed-(warped?dt*clamp(after,0,1):(c.d-n*L)/Math.max(.01,c.v)))
+      c.times.push(time-c.lastLap)
+      c.lastLap=time
+    }
+    c.lap=lap
+    if(lap===goal)c.done=c.lastLap
+    else notify(lap===goal-1?'Final lap':'Lap '+(lap+1))
   }
 }
 

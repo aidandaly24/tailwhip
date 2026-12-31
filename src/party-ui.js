@@ -27,7 +27,7 @@ function partyPrize(ui, career) {
 export function partyMenu(ui, settings, career, id) {
   const cards = games
     .map(([title], k) => ({ title, k }))
-    .slice(1)
+    .slice(1,battleId+1)
     .sort((a, b) => +(b.k === battleId) - +(a.k === battleId))
     .map(({ title, k }) => {
       const i = k - 1
@@ -42,6 +42,7 @@ export function partyMenu(ui, settings, career, id) {
   const [name, text] = games[id]
   return ui.panel(
     'Party modes',
+    '<div class="party-switch"><strong>Karts</strong><button data-action="street">After Hours <small>3 car events ›</small></button></div>'+
     partyPrize(ui, career) +
       '<div class="party-grid">' +
       cards +

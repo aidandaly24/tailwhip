@@ -12,6 +12,11 @@ const lines = [
   ['Follow my lead!', 'I’ll take that.', 'A challenger!', 'Keep the mane dry!'],
   ['Pardon my paws.', 'Bad luck!', 'Who rang the bell?', 'Eight lives left.'],
   ['On the beat!', 'Skipped a beat?', 'I hear you.', 'That was the remix.'],
+  ['Easy does it.', 'Sorry about the dent!', 'Need a tow?', 'That’ll buff out.'],
+  ['Clear lane!', 'License, please.', 'I see you.', 'Dash cam was off.'],
+  ['Make way!', 'A royal pardon.', 'Mind the cape.', 'A graceful exit.'],
+  ['Still got it.', 'School’s in.', 'Watch the line!', 'I felt that one.'],
+  ['Gone.', 'Missed.', 'Company.', 'Still here.'],
 ]
 const duos = {
   '4,1': 'Reef! Don’t step on the round one.',

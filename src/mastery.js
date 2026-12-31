@@ -12,6 +12,11 @@ export const missions = [
   ['King of the hill', 'podium', 1, 'Finish on the podium'],
   ['Catlike reflexes', 'clean', 3, 'Time 3 clean drift exits'],
   ['Catch the beat', 'pads', 5, 'Hit 5 boost strips'],
+  ['Overtime', 'drafts', 3, 'Slipstream three times'],
+  ['Speed trap', 'hits', 4, 'Hit 4 rivals'],
+  ['Catwalk', 'clean', 4, 'Time 4 clean drift exits'],
+  ['Victory lap', 'podium', 1, 'Finish on the podium'],
+  ['Off the radar', 'shortcuts', 2, 'Take two shortcuts'],
 ]
 export const colors = [
   '#ff6429',
@@ -23,7 +28,7 @@ export const colors = [
   '#ff70c9',
   '#47ffe3',
   '#818dff',
-  '#ffd266', '#ff947d', '#46eaff',
+  '#ffd266', '#ff947d', '#46eaff','#49dfd8','#61beff','#d6bbff','#ff905b','#ffdb68',
 ]
 export const wings = [
   'Afterburn',
@@ -35,7 +40,7 @@ export const wings = [
   'Coral reef',
   'Ion vane',
   'Nightfall',
-  'Sunburst', 'Lucky paw', 'Soundwave',
+  'Sunburst', 'Lucky paw', 'Soundwave','Twin tusks','Blue light','Crescent','Silverback','Blackout',
 ]
 const steps = [0, 125, 350, 680, 1100, 1650]
 export const liveryXP = 2400

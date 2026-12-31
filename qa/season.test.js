@@ -23,7 +23,7 @@ test('Challenge rewards stay with one driver across a save round trip', () => {
   assert.equal(next.hiddenGear, 1)
   assert.equal(standing(2400).prestige, 2)
   assert.equal(standing(2399).prestige, 1)
-  assert.equal(profile({ xp: 930 }).mastery.length, 12)
+  assert.equal(profile({ xp: 930 }).mastery.length, 17)
 })
 test('A late reported finish can be replayed twice without changing live cars', () => {
   const a = driver(0),

@@ -7,14 +7,14 @@ export const items = {
   shield: ['Shield', '#36e7ff', 'Block hits and rails'],
   pulse: ['Pulse', '#c68aff', 'Spin nearby rivals'],
   bolt: ['Zap', '#ff6686', 'Strike the nearest driver in your sights'],
-  comet: ['Comet', '#81ff84', 'Speed, shield & auto-steer'],
+  comet: ['Comet', '#81ff84', 'Fifth or lower · Rocket ahead on autopilot'],
   missile: ['Seeker', '#ff654a', 'Lock on to a rival in either direction'],
   oil: ['Oil slick', '#e791ff', 'Hold to guard · release to drop oil'],
   mine: ['Mine', '#ff9e58', 'Hold to guard · release to drop a mine'],
   hook: ['Grapple', '#55ebff', 'Tow yourself to a rival'],
   giant: ['Giant', '#ffe85a', 'Grow and flatten rivals'],
   magnet: ['Magnet', '#fb8cff', 'Steal a nearby item'],
-  portal: ['Portal', '#bfa1ff', 'Warp forward 28 m'],
+  portal: ['Portal', '#bfa1ff', 'Warp 28–85 m to close the gap'],
   guard: ['Tail guard', '#68ffb6', 'Hold to block · release to fire'],
   freeze: ['Frost', '#82eeff', 'Freeze rivals in the aimed direction'],
   bounce: ['Ricochet', '#b7ff5e', 'Bounce a disc off the rails'],
@@ -36,6 +36,11 @@ const specials = [
   ['Sun roar', '#ffc451', 'Scatter nearby rivals while growing larger'],
   ['Nine lives', '#ff8e7c', 'Dodge hits for two seconds. Get a longer boost on oil or ice'],
   ['Icebreaker', '#60faff', 'Thaw out and freeze the nearest kart ahead within 24 m'],
+  ['Wrecker', '#48dfc1', 'Grow a reinforced bumper and blast through trouble'],
+  ['Intercept', '#3f97ff', 'Close a gap of up to 42 m under cover'],
+  ['Cold snap', '#d692ff', 'Ice rivals beside you within 16 m'],
+  ['Thunderclap', '#ffa052', 'Shock the closest driver ahead and behind'],
+  ['Double zero', '#ffd141', 'Blink through traffic and slip free of a spin'],
 ]
 export const signatures = specials.map((_, i) => 'sig' + i)
 for (const [i, key] of signatures.entries()) items[key] = specials[i]
@@ -144,6 +149,7 @@ export function drawItem(c, cars, random = Math.random) {
     (k) =>
       k !== c.lastItem &&
       (k !== 'crown' || ready) &&
+      (k !== 'comet' || ahead >= 4) &&
       (!isolated || ((k !== 'hook' || next < 125) && (k !== 'missile' || next < 87))) &&
       (k !== 'pulse' || nearby) &&
       (k !== 'magnet' || steal) &&
@@ -176,11 +182,12 @@ export function pickup(c, cars, gate, random = Math.random) {
   if (!c.item && doubleGate(gate)) {
     // Keep the backup useful for offense and defense. It never contains
     // another Crownshot, signature or copy of the front power.
+    const catchUp=cars.filter(o=>live(o)&&o.d>c.d).length>=4
     const spare = (
       isolated ? ['nitro', 'shield', 'portal', 'comet'] : ['nitro', 'shield', 'guard', 'bounce', 'mine']
-    ).filter((k) => k !== c.pending && !(launch[c.pending] && launch[k]) && (k !== 'shield' || !c.shield))
-    const possible = partners[c.pending]
-    const bin = possible && !isolated && random() < 0.36 ? possible : spare
+    ).filter((k) => (k!=='comet'||catchUp) && k !== c.pending && !(launch[c.pending] && launch[k]) && (k !== 'shield' || !c.shield))
+    const possible = partners[c.pending]?.filter(k=>k!=='comet'||catchUp)
+    const bin = possible?.length && !isolated && random() < 0.36 ? possible : spare
     c.pendingReserve = bin[Math.floor(random() * bin.length)]
   }
   c.chaseMisses = isolated && !crownBusy(cars) ? (c.chaseMisses || 0) + 1 : 0
@@ -625,6 +632,34 @@ function signature(c, key, others) {
       if (front && proximity(front) < 24) attack(c, [front], 7)
       boost(1.37)
       break
+    case 12:
+      c.giant=Math.max(c.giant,2)
+      c.shield=Math.max(c.shield,1.3)
+      boost(1.56)
+      break
+    case 13:
+      c.warp=front?Math.min(42,Math.max(0,front.d-c.d-2.5)):0
+      c.blink=.45
+      c.immune=Math.max(c.immune,1.42)
+      boost(c.warp>6?.8:1.75)
+      break
+    case 14:
+      c.wave=.57
+      attack(c,others.filter(o=>Math.abs(proximity(o))<16),7)
+      boost(1.37)
+      break
+    case 15:
+      c.wave=.57
+      attack(c,[1,-1].map(dir=>nearestInDirection(c,others,dir,false)).filter(o=>o&&Math.abs(proximity(o))<28),1)
+      boost(1.49)
+      break
+    case 16:
+      c.slide=c.iced=c.stun=c.reactionTime=c.reaction=0
+      c.immune=Math.max(c.immune,1.31)
+      c.warp=24
+      c.blink=.5
+      boost(.94)
+      break
   }
 }
 function cast(c, item, cars, notify, rear) {
@@ -675,7 +710,7 @@ function cast(c, item, cars, notify, rear) {
   } else if (item === 'portal') {
     // Resolve the warp in the movement integrator so laps and finish times remain correct.
     c.blink = 0.5
-    c.warp = 28
+    c.warp = limit(Math.max(0,...choices.map(o=>o.d-c.d))*.42,28,85)
     c.boost = Math.max(c.boost, 0.84)
   } else if (item === 'hook') {
     if (tow(c)) message = 'Helicopter tow!'
@@ -774,6 +809,14 @@ function combine(c, id, cars, notify) {
       c.boost = Math.max(c.boost, 3.65)
       c.v = Math.min(49, c.v + 11)
       break
+    case 9: {
+      const gap=Math.max(0,...targets.map(o=>o.d-c.d))
+      c.warp=Math.max(0,gap-3.8)
+      c.blink=.65
+      c.shield=Math.max(c.shield,gap>3.8?1.4:3)
+      c.boost=Math.max(c.boost,.9)
+      break
+    }
     case 8:
       c.wave = 0.58
       attack(

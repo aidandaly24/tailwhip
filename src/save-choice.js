@@ -25,6 +25,11 @@ function keepsRally(next, prev) {
 function covers(a, b) {
   const p = a.career,
     q = b.career
+  if (q.zero && !p.zero) return false
+  if ((p.journey || 0) < (q.journey || 0) || !hasBits(p.medallions,q.medallions)) return false
+  for (const k of ['strip','pursuit','highway','vmax'])
+    if ((p.street?.[k] || 0) < (q.street?.[k] || 0)) return false
+  if (q.street?.drag && (!p.street?.drag || p.street.drag > q.street.drag)) return false
   if (!hasBits(p.partyModes || 0, q.partyModes || 0)) return false
   if ((p.tour || 0) < (q.tour || 0) || !hasBits(p.badges || 0, q.badges || 0)) return false
   if (p.xp < q.xp || p.races < q.races || (q.aerial && !p.aerial)) return false

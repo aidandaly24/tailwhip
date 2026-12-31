@@ -125,7 +125,7 @@ export function cleanMoment(m) {
   )
     return null
   for (const spec of m.cars)
-    if (!Array.isArray(spec) || spec.length !== 4 || !spec.every((v, i) => valid(v, 0, i < 2 ? 11 : 3)))
+    if (!Array.isArray(spec) || spec.length !== 4 || !spec.every((v, i) => valid(v, 0, i < 2 ? 16 : 3)))
       return null
   for (const frame of m.frames) {
     if (!Array.isArray(frame) || frame.length !== m.cars.length) return null

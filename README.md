@@ -8,18 +8,19 @@
   <a href="https://www.playtailwhip.com/test-drive">Test Drive</a>
 </p>
 
-**Tailwhip is a 3D kart racer for the browser.** Snap your tail to deflect a shot, follow a rival’s glowing drift line or set it on fire. Race across 12 circuits, from the snowbanks of Alpine GP to the collapsing roads of Volcano Run. Pick one of 12 drivers and race with a keyboard, touchscreen or gamepad. You can play as a guest. Each driver has a signature power, a way to celebrate a pass and a victory routine.
+**Tailwhip is a 3D kart racer for the browser.** Snap your tail to deflect a shot, follow a rival’s glowing drift line or set it on fire. Race across 12 circuits, from the snowbanks of Alpine GP to the collapsing roads of Volcano Run. Pick one of 17 drivers and race with a keyboard, touchscreen or gamepad. You can play as a guest. Each driver has a signature power, a way to celebrate a pass and a victory routine.
 
 <p align="center">
-  <img src="docs/screenshots/start.webp" width="48%" alt="Four race modes and the twelve-driver lineup">
-  <img src="docs/screenshots/story.webp" width="48%" alt="Story route from Alpine GP to Neon Harbor">
+  <img src="docs/screenshots/start.webp" width="48%" alt="Ember on the starting grid with the expanded driver roster">
+  <img src="docs/screenshots/story.webp" width="48%" alt="World Tour islands with the Airstrip Cup off the main route">
 </p>
 
 ## Pick your race
 
-- **Story** — Chase a motorized trophy through five chapters. Select a stop on the illustrated map and follow ten drivers through voiced scenes. Finish the route to unlock Miso the calico. Earn a star for each optional objective.
+- **Story** — Follow a missing trophy across five islands and 25 voiced events. Start with karts, race through the docks to clear your name and dodge swinging axes at the castle. Each chapter unlocks a driver. If you already earned Miso, pick up at the docks.
 - **[Tail Battle](https://www.playtailwhip.com/?party=battle)** — Protect three tails in Sunset Key. Cut across the bowl, take a jump over a mine or catch a rival with a returning boomerang. The last kart with a tail wins.
-- **Party** — All [nine modes](docs/how-to-play.md#party-races) support CPU drivers and private rooms. Tag a rival in Bounty Hunt, share the wheel in Relay Rush or vote on the next disaster in Chaos Director. Finish three different modes to unlock Riff the penguin.
+- **Party** — Choose one of [nine kart games](docs/how-to-play.md#party-races) or head to the After Hours garage. Tag a rival in Bounty Hunt, share the wheel in Relay Rush or vote on the next disaster in Chaos Director. Finish three different modes to unlock Riff.
+- **[After Hours](docs/how-to-play.md#after-hours)** — Lose the patrol in Neon Quay, thread through traffic on Coast Express or time your launch on the runway. Drive solo or host a private room. The three cars stay in Story and Party.
 - **Quick Race** — Take on seven CPU drivers. Choose Sport, Turbo or Pro. Open **All difficulties** for Rookie and Elite. Your selected pace and best times are saved separately.
 - **Grand Prix** — Chase the podium across four races. Pass a rival late and they may guard the inside line next time.
 - **Time Trial** — Find the sector costing you time, then send a friend your ghost to beat.
@@ -43,7 +44,7 @@
 
 **Land your first trick.** Try Air Trick in [Driving School](https://www.playtailwhip.com/test-drive?school=1). Release Drift before the ramp, then tap it again as you leave the ramp. A tap up to 90 ms early still counts. Retry instantly or slow the lesson down.
 
-**Fuse two items.** Put Nitro and Oil in your pockets. Press **F**, tap **Fuse** or use **RB** to burn a trail across the road. Find all [eight recipes](docs/how-to-play.md#fusion) in Test Drive.
+**Fuse two items.** Put Nitro and Oil in your pockets. Press **F**, tap **Fuse** or use **RB** to burn a trail across the road. Find all [nine recipes](docs/how-to-play.md#fusion) in Test Drive.
 
 **Send a rematch.** Open a highlight, hit Share and send the link. Your friend gets a six-second replay and a chance to beat your line on the same stretch of track. In Replay Studio, choose **9:16** for vertical video.
 

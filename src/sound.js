@@ -150,12 +150,49 @@ function layer(k, v, r = 1) {
   l.pitch.setTargetAtTime(r, ctx.currentTime, 0.064)
 }
 
+let patrolTone, lastStreet
+function siren(m){
+ const car=m?.patrol?.find(o=>o.stun<=0&&Math.hypot(o.x-m.x,o.z-m.z)<58)
+ if(!car||!ctx.createOscillator){
+   if(patrolTone){fade(patrolTone);patrolTone=null}
+   return
+ }
+ if(!patrolTone){
+  const source=ctx.createOscillator(),gain=ctx.createGain()
+  source.type='triangle';gain.gain.value=0
+  source.connect(gain).connect(master);source.start()
+  patrolTone={source,gain:gain.gain}
+ }
+ const distance=Math.hypot(car.x-m.x,car.z-m.z)
+ const hz=685+183*Math.sin(ctx.currentTime*(m.heat>2?9.1:4.6))
+ patrolTone.source.frequency.setTargetAtTime(hz,ctx.currentTime,.044)
+ patrolTone.gain.setTargetAtTime(.049*(1-distance/58),ctx.currentTime,.28)
+}
+function streetAudio(m){
+ const spin=Math.max(.13,m.rpm)
+ const mix=[.82,1.07,.93][m.model]
+ const load=Math.min(1,Math.abs(m.v)/80)
+ layer('motors',.18+.11*spin,(.61+spin*1.09)*mix)
+ layer('engine',.13+.12*load,(.53+spin*.97)*mix)
+ layer('wind',.031+.19*load**2,.74+load*.73)
+ layer('drift',Math.abs(m.steer)*load*.21,.67+load*.48)
+ layer('rain',0);layer('arena',0);layer('shore',0)
+ if(lastStreet){
+  if(m.hit>lastStreet.hit)shot('impact',.2,.33,.41,.98)
+  if(m.boost>lastStreet.boost)shot('boost',.1,.81,.38)
+  if(m.gear>lastStreet.gear)shot('impact',.31,.12,.12,1.33)
+  if(m.near>lastStreet.near)shot('boost',.25,.24,.15,1.75)
+ }
+ lastStreet={gear:m.gear,hit:m.hit,boost:m.boost,near:m.near}
+}
 export function drive(c, audible, podium = false, { sound: on, music, voices }, count = 0, menu = false, won = false) {
   enabled = on
   if (!ctx) return
   const next = audible && c ? 'race' : podium ? 'results' : menu ? 'menu' : 'quiet'
   master.gain.setTargetAtTime(on ? 0.71 : 0, ctx.currentTime, 0.038)
-  callouts(c, next, on && voices, won)
+  callouts(c, next, on && voices && !c?.motor, won)
+  siren(on&&next==='race'?c?.motor:null)
+  if(next!=='race'||!c?.motor)lastStreet=null
   if (fanfare && (next !== 'results' || !music || !on)) {
     fade(fanfare)
     fanfare = null
@@ -188,6 +225,7 @@ export function drive(c, audible, podium = false, { sound: on, music, voices }, 
     if (tick || digit === 1) light(tick === 0)
     digit = tick
   }
+  if(c.motor)return streetAudio(c.motor)
   const [motorPitch, enginePitch, motorVolume, engineVolume, ratio] = engines[c.body] || engines[0]
   const powerslide = c.drift ? Math.min(1, c.drift * 0.44 + 0.1 * c.tier) : 0
   const v = c.v,

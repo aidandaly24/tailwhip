@@ -15,7 +15,7 @@ import {
   saveVault,
   corners,
 } from '../src/party.js'
-import { games, partyGrid, pairGrid, validPad, readPad, newPad, writePad } from '../src/party-rules.js'
+import { games, partyGrid, pairGrid, battleId, validPad, readPad, newPad, writePad } from '../src/party-rules.js'
 import { partyEnvelope } from '../server/party.js'
 const drivers = (n = 8) =>
   Array.from({ length: n }, (_, i) =>
@@ -70,13 +70,13 @@ test('input snapshots keep a quick tap exactly once, ignore stale repeats and re
   assert.deepEqual(partyEnvelope({ world: first, pad: p }, 0).world, first)
   const visitors = structuredClone(first)
   visitors.rows[0][2][1] = 10
-  visitors.rows[1][2][1] = 11
+  visitors.rows[1][2][1] = 16
   assert.deepEqual(partyEnvelope({ world: visitors }, 0).world, visitors)
   remotePad(host, 1, p, 5)
   remotePad(host, 1, old.with(8, 3), 4)
   assert.equal(host.pads.get(1).current[8], 1)
   for (const edit of [
-    (w) => (w.rows[0][2][1] = 12),
+    (w) => (w.rows[0][2][1] = 17),
     (w) => (w.rows[0][2][0] = 18),
     (w) => (w.rows[0][1][2] = Infinity),
     (w) => (w.meta[3] = 4),
@@ -234,8 +234,8 @@ test('Double Trouble consumes an item only once, syncs both signatures, ranks th
     [2, 0],
   )
 })
-test('all captain snapshots round-trip, terminal order survives guest-first sorting', () => {
-  for (let id = 1; id < games.length; id++) {
+test('kart captain snapshots round-trip, terminal order survives guest-first sorting', () => {
+  for (let id = 1; id <= battleId; id++) {
     const p = party(id, drivers())
     const cars = p.ordered
       .map((c) => Object.assign(driver(c.i), { slot: c.slot, gridNo: c.i, pilots: c.pilots }))

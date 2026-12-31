@@ -67,7 +67,7 @@ test('weighting gives access to all powers in the pack and avoids consecutive re
   a.d = b.d = 20
   b.item = 'nitro' // Only offer theft when there is something to steal.
   const suite = new Set()
-  for (let i = 0; i < 100; i++) suite.add(drawItem(c, [a, b, c], () => i / 100))
+  for (let i = 0; i < 100; i++) suite.add(drawItem(c, [a, b, c, {...a,i:3},{...b,i:4}], () => i / 100))
   assert.deepEqual(suite, new Set(reel))
   c.lastItem = 'shield'
   c.d = 24

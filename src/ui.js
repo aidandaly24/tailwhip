@@ -12,7 +12,7 @@ import {
   cupOpen,
   trackOrder,
   trackOpen,
-  mystery,
+  mystery, storyProgress,
   lookNames,
   goals,
   parts,
@@ -86,11 +86,11 @@ export const panel = (title, html, sub = 'Tailwhip') =>
   '</div></section>'
 export const touch = matchMedia('(pointer:coarse)').matches
 export const face = (id, look = 0) =>
-  `<i aria-hidden="true" class="portrait${id >= 10 ? ' guest' : ''}" style="--offset:${id >= 10 ? (id-10)*100 : (100 * id) / 9}%;--style:${(100 * look) / 3}%"></i>`
+  `<i aria-hidden="true" class="portrait${id >= 12 ? ' legends' : id >= 10 ? ' guest' : ''}" style="--offset:${id >= 12 ? (id-12)*25 : id >= 10 ? (id-10)*100 : (100 * id) / 9}%;--style:${(100 * look) / 3}%"></i>`
 const stars = (n) => '<b class="stars">' + '★'.repeat(n) + '<i>' + '★'.repeat(3 - n) + '</i></b>'
-const clue = (id) => (id === 8 ? 'Make every jump count.' : 'The view is best from the top.')
+const clue = (id) => id >= 12 ? crew[id].secret : (id === 8 ? 'Make every jump count.' : 'The view is best from the top.')
 // Display order only. Driver IDs are stable in saves, race packets and sprite sheets.
-export const lineup = [...crew.slice(0, 8), ...crew.slice(10), ...crew.slice(8, 10)]
+export const lineup = [...crew.slice(0, 8), ...crew.slice(10,12), ...crew.slice(8, 10), ...crew.slice(12)]
 export function roster(s, p, preview, fresh = [], inGarage = false) {
   const chosen = crew[preview ?? s.character],
     hidden = mystery(p, chosen.id),
@@ -167,8 +167,8 @@ export function menu(s, p, preview, saved, fresh = [], sync = 'Sign in') {
       ${[
         ['races', 'Solo race', '12 circuits', 0, 0],
         [p.testDrive ? 'friends' : 'pit', p.testDrive ? 'Race friends' : 'Multiplayer', p.testDrive ? 'Private room' : 'Online', 1, 3],
-        ['story', 'Story', p.tour === 5 ? 'Replay chapters' : 'Chapter ' + ((p.tour || 0) + 1), 6, [1,4,6,2,7][p.tour || 0] ?? 10],
-        ['party', 'Party', '9 modes', 11, 4],
+        ['story', 'Story', storyProgress(p) === 25 ? 'Replay chapters' : 'Chapter ' + (1 + Math.floor(storyProgress(p)/5)), 6, [1,10,12,13,14,15][Math.floor(storyProgress(p)/5)]],
+        ['party', 'Party', '12 modes', 11, 4],
       ].map(([action, title, sub, track, id]) =>
         `<button data-action="${action}" class="mode-card" style="${coursePhoto(track)}">
           <strong>${title}</strong><small>${sub}</small>${face(id)}</button>`).join('')}
@@ -319,7 +319,7 @@ export function itemPractice(canDodge, id = 0) {
     '<div class="item-practice">' +
       grid +
       '</div>' +
-      '<details class="mixlist"><summary>Try a fusion · 8 recipes</summary>' +
+      '<details class="mixlist"><summary>Try a fusion · 9 recipes</summary>' +
       recipeList(true) +
       '</details>' +
       '<button class="special-power" data-action="practice-' +
@@ -381,7 +381,7 @@ export function controls(s) {
       '<p><b>Tailwhip</b> · On gold, flick the other way as you release. Time it right to boost, swat shots and nudge rivals. A late flick costs speed.</p>' +
       '<p><b>Trick</b> · Look for the yellow AIR signs. Tap ' + (touch ? 'Drift' : 'Space') +
       ' just after takeoff. On the ground, tap while steering to hop over a trap.</p></details>' +
-      '<details class="mixlist"><summary>Fuse two powers · 8 recipes</summary><p>Tap Fuse or press F or RB to spend both items. Practice any pair in Test Drive.</p>' +
+      '<details class="mixlist"><summary>Fuse two powers · 9 recipes</summary><p>Tap Fuse or press F or RB to spend both items. Practice any pair in Test Drive.</p>' +
       recipeList(false) +
       '</details><details><summary>Attack &amp; defense</summary><p>Double cores fill both slots. Tap the smaller item or press X to swap. Aim Seeker, Zap, Frost or Ricochet behind you. Oil and mines drop behind automatically.</p>' +
       '<p>Hold Tail guard to block and release to fire. Raise a shield or hold a defensive item in the last 0.32 seconds for a Perfect Block boost. To dodge a Crownshot, tap Drift just as the gold bar runs out.</p></details>' +

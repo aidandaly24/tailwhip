@@ -13,13 +13,13 @@ import {
 import { restoreBook, rivalSeries, rivalryPage, rivalryRecap } from './grudge.js'
 import { party, sendPad, partyKeys, takeVault, saveVault, partyTick } from './party.js'
 import { partyMenu, partyControls, partyHud, partyPodium, nextMap } from './party-ui.js'
-import { games, battleId, partyMask } from './party-rules.js'
+import { games, battleId, partyMask, streetId, dragId } from './party-rules.js'
 import { battleStep, battleFocus, switchFocus } from './battle.js'
 import { battleHud, battleNames } from './battle-hud.js'
 import {
   pursuitGoal,
   trophyRun,
-  episodes,
+  chapters as episodes,
   stage as storyStage,
   storyMenu,
   dialogue,
@@ -61,7 +61,7 @@ import {
   cupOpen,
   trackOpen,
   raceUnlocks,
-  mystery,
+  mystery, storyProgress,
   soloGrid,
   validateCup,
   driverLooks,
@@ -80,6 +80,8 @@ import { standings, roomOrder } from './scores.js'
 import * as ui from './ui.js'
 import { revGrid } from './start.js'
 import { enable, drive, podiumMusic } from './sound.js'
+import { setPieces,royalContact } from './royal-run.js'
+import { sharedPickups } from './sim.js'
 import { createView } from './view.js'
 import { driver, advance, order, cpu, collide, mod } from './sim.js'
 const el = (id) => document.getElementById(id),
@@ -116,9 +118,11 @@ let movie = null,
   lineRun = false,
   lineMargin = 0,
   waitingMoment = false
-let destination = null, mapBack = 'races'
+let destination = null, mapBack = 'races', volume = -1, stripBack = 'world'
 let chapter = null,
   scene = null
+let storyObjects=[]
+let garageView=null, carChoice=0, roadChapter=null, airstripStage=-1
 let contest = null,
   gameChoice = battleId,
   hostingGame = 0
@@ -137,7 +141,7 @@ function resetFilm() {
   leaveStudio()
   replay = null
   watchCam = 0
-  film = trial || bench || contest?.id === battleId ? null : finishReel(cars)
+  film = trial || bench || contest?.street || contest?.id === battleId ? null : finishReel(cars)
   duel =
     series && !online
       ? cupDuel(series, cars)
@@ -470,10 +474,21 @@ checkSelection()
 function syncCareer() {
   const current = read(key)
   if (!current?.career) return
+  const combined=profile(current.career)
+  const extra={}
+  for (const k of ['badges','medallions','zero']) if (combined[k] || career[k]) extra[k]=k==='zero'?true:(combined[k]|career[k])
+  for (const k of ['tour','journey','xp']) if(combined[k] || career[k]) extra[k]=Math.max(combined[k]||0,career[k]||0)
+  if (combined.street||career.street){
+    const a=combined.street||{},b=career.street||{}
+    extra.street={}
+    for(const k of ['strip','highway','pursuit','vmax'])extra.street[k]=Math.max(a[k]||0,b[k]||0)
+    extra.street.drag=a.drag&&b.drag?Math.min(a.drag,b.drag):a.drag||b.drag||0
+  }
+  Object.assign(career,extra)
   const stamps = (current.career.partyModes | career.partyModes) & partyMask
   if (stamps) career.partyModes = stamps
   if (current.career.races <= career.races) return
-  career = profile(current.career)
+  career = Object.assign(combined,extra)
   if (stamps) career.partyModes = stamps
   settings.looks = driverLooks(career, current.settings?.looks)
   fresh = current.fresh || []
@@ -583,7 +598,28 @@ function archive() {
     ...history.filter((r) => r.epoch !== epoch),
   ].slice(0, 48)
 }
+import { fleet, streetStep, streetGame, streetGain } from './street.js'
+import { streetMenu, streetRace, streetHud, streetResults } from './street-ui.js'
+import { streetView } from './street-view.js'
+import { glint,puzzle,findPlate,secretScreen } from './pit-secret.js'
+let toolHunt=0,plateStep=0,wrongPlate=false,reveal=null
+function unlockZero(){
+  if(!reveal)return
+  syncCareer()
+  career.zero=true
+  toolHunt=plateStep=0;reveal=null
+  fresh=[...new Set([...fresh,16])]
+  save()
+  change('home')
+}
+function secretAdvance(skip=false){
+ if(!reveal)return
+ if(skip||reveal.line===1)return unlockZero()
+ reveal.line++;reveal.age=0
+ renderUI()
+}
 import { stampParty } from './career.js'
+import { isStreetRace, volumeOf, volumes, stampName } from './campaign.js'
 import { speak, talking } from './story-voice.js'
 function showScene(index, ending = false, summary = null) {
   clear()
@@ -604,6 +640,7 @@ function sceneControl(action) {
   if (action === 'skip' || scene.line + 1 === scene.lines.length) {
     const { ending, index } = scene
     scene = null
+    if (!ending && isStreetRace(episodes[index])) return openStreet(streetGame(episodes[index]),index)
     if (!ending) return start('story', index)
     return change('story')
   }
@@ -633,7 +670,7 @@ function finish() {
   if (!testDrive) reward.rally = recordRally(career, player.stats)
   if (chapter !== null) {
     const result = finishChapter(chapter, player, cars[1], career)
-    if (chapter === 4 && result.first && !testDrive) fresh.push(10)
+    if (chapter%5 === 4 && result.first && !testDrive) fresh.push(volumes[volumeOf(chapter)].prize)
     save()
     showScene(chapter, true, { ...result, gain: reward.gain, place: ranking.indexOf(player) + 1 })
     return
@@ -897,7 +934,8 @@ function openRoom(join, request) {
           window.raceHealth?.(online.publicRace ? (online.kind === 'casual' ? 'public' : online.kind) : 'friends')
         online.warming = false
         boardTab = null
-        if (online.game !== battleId) pickTrack(online.course)
+        roadChapter=null;airstripStage=-1
+        if (!streetId(online.game)&&online.game !== battleId) pickTrack(online.course)
         focusIndex = podium = 0
         trial = false
         tape = series = null
@@ -906,6 +944,7 @@ function openRoom(join, request) {
         lastScore = ''
         cars = players
         contest = online.game ? party(online.game, cars, online) : null
+        if(contest?.primary&&!contest.street&&contest.id!==battleId)sharedPickups(cars,settings.level)
         if (!online.watching && !online.director)
           metrics?.start(network, courseId, online.game ? online.character : cars[0].character, online.game)
         else metrics?.leave()
@@ -928,6 +967,7 @@ function openRoom(join, request) {
     {
       ...settings,
       account: cloud?.account,
+      model:carChoice,
       game: request || join || club ? 0 : hostingGame,
       alias: request ? undefined : rivalID(),
       nickname: request ? settings.league?.name || crew[settings.character].name : settings.nickname,
@@ -966,7 +1006,7 @@ function onlineStep(dt) {
   count = (online.epoch - online.now()) / 1000
   if (count > 5.7) count = 5.7
   // An arena has a free start. No launch bonus for the room captain.
-  if (mode === 'race' && contest?.id !== battleId && !cars[0].launched)
+  if (mode === 'race' && !contest?.street && contest?.id !== battleId && !cars[0].launched)
     revGrid(cars[0], count, revPressed(), dt)
   if (count > 0) {
     hud()
@@ -1048,7 +1088,7 @@ function start(kind = 'quick', resume = null) {
     save()
   }
   if (!trial) ghostRun = null
-  if (kind !== 'party' || gameChoice !== battleId) {
+  if (kind !== 'party' || (!streetId(gameChoice)&&gameChoice !== battleId)) {
     pickTrack(
       lineRun
         ? movie.m.track
@@ -1065,6 +1105,7 @@ function start(kind = 'quick', resume = null) {
                   : settings.track,
     )
   }
+  storyObjects=chapter>=15?setPieces(chapter):[]
   raceJob = challenge(career, trial)
   focusIndex = podium = 0
   const char = series?.character ?? settings.character
@@ -1094,9 +1135,16 @@ function start(kind = 'quick', resume = null) {
     if (trial) c.x = 0
     return c
   })
-  contest = kind === 'party' ? party(gameChoice, cars) : null
+  if(!trial&&(kind!=='party'||gameChoice<battleId))sharedPickups(cars,series?.level??settings.level)
+  const streetStory=kind==='party'&&streetId(gameChoice)&&roadChapter!==null
+  contest = kind === 'party' ? party(gameChoice,cars,null,{model:carChoice,event:streetStory?episodes[roadChapter]:null,stage:airstripStage}) : null
+  if(contest?.street?.kind==='highway'&&!streetStory){
+    const saved=read('tw.highway.v1'),previous=saved?.trace??saved
+    if(Number.isInteger(saved?.model)&&fleet[saved.model])contest.street.ghostModel=saved.model
+    if(Array.isArray(previous)&&previous.length<=6000&&previous.every(s=>Array.isArray(s)&&s.length===3&&s.every(Number.isFinite)))contest.street.ghost=previous
+  }
   if (!bench && !practice && !lineRun)
-    metrics?.start(kind, courseId, cars[0].character, contest ? gameChoice : 0)
+    metrics?.start(streetStory?'story':kind, courseId, cars[0].character, contest ? gameChoice : 0)
   else metrics?.leave()
   resetFilm()
   if (!practice && !bench) startStyle(cars[0])
@@ -1107,7 +1155,7 @@ function start(kind = 'quick', resume = null) {
   if (lineRun) movie.start(cars[0])
   tape = trial && !lesson && !lineRun ? recording(courseId, cars[0], career, ghostRun) : null
   mode = 'race'
-  count = lesson ? 0 : lineRun ? 3 : 5.1
+  count = contest?.street || lesson ? 0 : lineRun ? 3 : 5.1
   sim = 0
   time = 0
   toast = ''
@@ -1117,9 +1165,56 @@ function start(kind = 'quick', resume = null) {
   acc = 0
   renderUI()
 }
+function openStreet(id,index=null,stage=-1){
+  contest=scene=chapter=lesson=series=tape=film=reward=null
+  roadChapter=index
+  airstripStage=stage
+  gameChoice=id
+  cars=[]
+  trial=false
+  focusIndex=0
+  mode='party'
+  clear()
+  renderUI()
+}
+function finishStreet(){
+  syncCareer()
+  const h=contest.street,m=contest.target.motor, before=crew.map(k=>unlocked(career,k))
+  const gain=testDrive?0:streetGain(h,m)
+  h.gain=gain
+  let personal=career.street||{highway:0,pursuit:0,vmax:0,strip:0,drag:0}
+  if(!testDrive&&m.active&&m.reason!==9){
+    career.xp+=gain
+    career.street=personal
+    if(!h.event&&m.travel>=40&&(h.kind!=='drag'||m.gear>1))stampParty(career,contest)
+    if(!h.event&&!online&&h.kind==='highway'&&m.travel>personal.highway){
+      personal.highway=Math.floor(m.travel)
+      h.record=true
+      try{localStorage.setItem('tw.highway.v1',JSON.stringify({model:m.model,trace:m.trace}))}catch{}
+    }
+    if(h.kind==='pursuit'&&m.bank>personal.pursuit){personal.pursuit=m.bank;h.record=true}
+    if(m.best&&(!personal.drag||m.best*1000<personal.drag)){personal.drag=Math.round(m.best*1000);h.record=true}
+    personal.vmax=Math.max(Math.round(m.top*3.6),personal.vmax||0)
+  }
+  if(airstripStage>=0&&m.qualified&&airstripStage===personal.strip)personal.strip=airstripStage+1
+  const success=h.event&&m.qualified&&roadChapter!==null
+  const result=success&&finishChapter(roadChapter,{stats:m,done:m.ended},{done:0},career)
+  h.unlocks=crew.filter((k,i)=>!before[i]&&unlocked(career,k))
+  fresh=[...new Set([...fresh,...h.unlocks.map(k=>k.id)])]
+  save()
+  count=0
+  clear()
+  if(success){
+    contest=null
+    return showScene(roadChapter,true,{...result,gain,place:0})
+  }
+  mode='partyResult'
+  renderUI()
+}
 function endParty() {
   if (!contest || mode === 'partyResult') return
   metrics?.finish()
+  if (contest.street) return finishStreet()
   if (!testDrive) {
     syncCareer()
     const hadRiff = unlocked(career, crew[11])
@@ -1146,7 +1241,7 @@ function lapTick(dt) {
   const player = cars[0]
   if (count > 0) {
     count -= dt
-    if (!lineRun && contest?.id !== battleId) revGrid(player, count, revPressed(), dt)
+    if (!lineRun && !contest?.street && contest?.id !== battleId) revGrid(player, count, revPressed(), dt)
     return
   }
   // On a busy frame an up/down pair can arrive between two simulation
@@ -1187,7 +1282,13 @@ function lapTick(dt) {
   if (lineRun) dt = Math.min(dt, Math.max(0, movie.m.length / 1000 - sim))
   sim += dt
   time = sim + (lineRun ? movie.m.start / 1000 : 0)
+  if(contest?.street?.kind==='drag')controls.gas=!!revPressed()
   const keys = contest ? sendPad(contest, controls) : controls
+  if(contest?.street){
+    streetStep(contest,dt,c=>partyKeys(contest,c,keys,settings.level,automation))
+    if(contest.ended&&!online)endParty()
+    return
+  }
   if (contest?.id === battleId) {
     battleStep(contest, dt, (c) => partyKeys(contest, c, keys, settings.level, automation))
     if (contest.ended && !online) endParty()
@@ -1207,7 +1308,7 @@ function lapTick(dt) {
         ? cpu(c, player.d, series?.level ?? settings.level, cars)
         : controls
     const input = competitive ? online.input(raw) : raw
-    const pinned = c.rail
+    const pinned = c.rail,d0=c.d
     advance(
       c,
       input,
@@ -1221,6 +1322,7 @@ function lapTick(dt) {
           },
       competitive ? [c] : cars,
     )
+    if(chapter>=15)royalContact(storyObjects,c,d0,time,c.i?null:msg=>{toast=msg;until=sim+1})
     // Center a pinned thumb only once. It can still slide away from the wall.
     // Leave brake, drift and item touches alone.
     if (c === player && pinned && c.railAssist && steering && steering.axis * pinned > 0) {
@@ -1357,7 +1459,49 @@ function change(action) {
     if (row) shareCard(null, null, recapText(row))
     return
   }
+  if (kind==='street'&&!online) return openStreet(streetId(+key)?+key:10)
+  if(kind==='streetback'&&!online){
+    if(roadChapter!==null){chapter=roadChapter;contest=null;return change('story')}
+    if(airstripStage>=0){contest=null;volume=5;destination=null;mode='story';return renderUI()}
+    return change('party')
+  }
+  if(kind==='car'&&mode==='party'&&fleet[+key]){
+    carChoice=+key
+    return renderUI()
+  }
+  if(kind==='lobbycar'&&online&&!online.epoch&&streetId(online.game)){
+    online.model=carChoice=mod((online.model||0)+(key==='prev'?-1:1),3)
+    online.pump()
+    return renderUI()
+  }
+  if (kind==='dragcup'&&mode==='story'&&volume===5&&Number.isInteger(+key)&&+key>=0&&+key<5&&
+      (testDrive||storyProgress(career)>=9&&+key<=(career.street?.strip||0)))return openStreet(dragId,null,+key)
+  if(kind==='secret'&&!testDrive&&!career.zero&&!online){
+   if(mode==='home'&&key==='wrench'){
+    toolHunt=1;mode='wrench'
+    clear();return renderUI()
+   }
+   if(mode==='garage'&&key==='bit'&&toolHunt===1){
+    toolHunt=2;mode='locker';wrongPlate=false;plateStep=0
+    clear();return renderUI()
+   }
+   if(mode==='reveal')return secretAdvance(key==='end')
+  }
+  if(kind==='plate'&&mode==='locker'&&toolHunt===2){
+    const next=findPlate(plateStep,+key)
+    wrongPlate=next!==plateStep+1
+    plateStep=next
+    if(plateStep===3){
+      reveal={index:25,line:0,clock:0,age:0,ending:false,paused:false}
+      mode='reveal'
+      pickTrack(1)
+      enable()
+    }
+    return renderUI()
+  }
   if (kind === 'party' && !online) {
+    if(streetId(gameChoice))gameChoice=battleId
+    roadChapter=null;airstripStage=-1
     contest = scene = chapter = lesson = series = tape = film = reward = null
     trial = false
     mode = 'party'
@@ -1383,7 +1527,8 @@ function change(action) {
     return change('friends-party')
   }
   if (kind === 'rule' && online && !online.epoch && !online.club && !online.slot && !online.publicRace) {
-    online.game = mod((online.game || 0) + (key === 'prev' ? -1 : 1), games.length)
+    const step=key==='prev'?-1:1
+    online.game = streetId(online.game)?10+mod(online.game-10+step,3):mod((online.game||0)+step,battleId+1)
     online.pump()
     return renderUI()
   }
@@ -1401,16 +1546,51 @@ function change(action) {
     return
   }
   if (kind === 'scene' && mode === 'scene') return sceneControl(key)
-  if (kind === 'pin' && mode === 'story' && episodes[+key]) {
+  if (kind==='world' && !online) {
+    volume=-1
+    destination=null
+    chapter=scene=reward=null
+    mode='story'
+    return renderUI()
+  }
+  if (kind==='volume' && mode==='story' && volumes[+key] && (testDrive||storyProgress(career)>=5*(+key))){
+    volume=+key
+    destination=null
+    return renderUI()
+  }
+  if ((kind==='isle'||kind==='stripnode') && mode==='story' && +key>=0 && +key<=4) {
+    if(kind==='isle' && +key===destination && (testDrive||storyProgress(career)>=5*(+key)))return change('volume-'+key)
+    destination=+key
+    renderUI()
+    layer.querySelector('[data-action="'+kind+'-'+key+'"]')?.focus({preventScroll:true})
+    return
+  }
+  if (kind==='airstrip'&&!online) {
+    if (!testDrive && storyProgress(career)<9) {
+      const brief = layer.querySelector('.brief')
+      if(brief) {
+        brief.innerHTML='<small>Bonus island</small><h3>Airstrip Cup</h3><div>Finish Last Flight in Chapter 2 to unlock.</div>'
+        const btn=layer.querySelector('.map-race')
+        btn.dataset.action='volume-'+Math.floor(storyProgress(career)/5)
+        btn.innerHTML='Current chapter '+ui.icon('right')
+      }
+      return
+    }
+    stripBack=mode==='party'?'street-12':'world'
+    volume=5; mode='story'; destination=null
+    return renderUI()
+  }
+  if (kind === 'pin' && mode === 'story' && episodes[+key] && volumeOf(+key)===volume) {
     destination = +key
     renderUI()
     layer.querySelector('[data-action="pin-' + destination + '"]')?.focus({preventScroll:true})
     return
   }
   if (kind === 'story' && !online) {
-    if (mode !== 'scene') mapBack = mode === 'home' ? 'home' : 'races'
+    if (mode !== 'scene' && mode!=='story' && chapter===null) mapBack = mode === 'home' ? 'home' : 'races'
+    volume=chapter==null||chapter%5===4&&scene===null&&storyProgress(career)>chapter?-1:volumeOf(chapter)
     destination = null
-    chapter = scene = lesson = tape = film = series = reward = null
+    contest = chapter = scene = lesson = tape = film = series = reward = null
     trial = false
     cars = []
     mode = 'story'
@@ -1419,7 +1599,7 @@ function change(action) {
     renderUI()
     return
   }
-  if (kind === 'chapter' && mode === 'story' && episodes[+key] && +key <= (career.tour || 0))
+  if (kind === 'chapter' && mode === 'story' && episodes[+key] && volumeOf(+key)===volume && (testDrive || +key <= storyProgress(career)))
     return showScene(+key)
   if (kind === 'school' && !online) {
     clear()
@@ -1773,6 +1953,7 @@ function change(action) {
   if (kind === 'garage') {
     mode = 'garage'
     garageTab = 'look'
+    if(toolHunt===2)toolHunt=1
     tryLook = null
     preview = null
     angle = 0
@@ -2086,6 +2267,7 @@ addEventListener('resize', () => {
 document.addEventListener('visibilitychange', () => {
   metrics?.pause()
   if (bench) bench = benchmark()
+  if(mode==='reveal')speak(reveal,settings)
   if (mode === 'scene') speak(scene, settings)
   if (document.hidden) studio?.interrupt()
   if (document.hidden) clear()
@@ -2115,17 +2297,23 @@ addEventListener('keydown', (e) => {
     return
   }
   if (layer.inert) return
+  if(mode==='reveal'&&['Escape','Enter','Space'].includes(e.code)){
+    e.preventDefault();if(!e.repeat)secretAdvance(e.code==='Escape')
+    return
+  }
+  if(e.code==='Escape'&&['locker','wrench'].includes(mode))return change(mode==='locker'?'garage':'home')
   if (mode === 'scene' && ['Escape', 'Space', 'Enter', 'ArrowRight'].includes(e.code)) {
     e.preventDefault()
     if (!e.repeat) sceneControl(e.code === 'Escape' ? 'skip' : 'next')
     return
   }
-  if (['party', 'partyResult'].includes(mode) && e.code === 'Escape') return change('home')
-  if (mode === 'story' && e.code === 'Escape') return change(mapBack)
+  if (['party', 'partyResult'].includes(mode) && e.code === 'Escape') return change(!online&&streetId(gameChoice)?'streetback':'home')
+  if (mode === 'story' && e.code === 'Escape') return change(volume===-1?mapBack:volume===5?stripBack:'world')
   if (mode === 'story' && ['ArrowRight','ArrowDown','ArrowLeft','ArrowUp'].includes(e.code)) {
     e.preventDefault()
     const delta = e.code === 'ArrowRight' || e.code === 'ArrowDown' ? 1 : -1
-    return change('pin-' + mod((destination ?? Math.min(career.tour || 0,4)) + delta, episodes.length))
+    const current=Number(layer.querySelector('.map-pin[aria-pressed=true]')?.dataset.action.split('-')[1]||0)
+    return change((volume<0?'isle-':volume===5?'stripnode-':'pin-')+ (mod(current+delta,5)+ (volume>0&&volume<5?5*volume:0)))
   }
   if (revealing() && e.target.tagName !== 'BUTTON') {
     if (!e.repeat && ['Escape', 'Enter', 'Space'].includes(e.code)) {
@@ -2228,15 +2416,18 @@ function renderUI() {
   const scroll = returning ? layer.querySelector('.panel')?.scrollTop : 0
   const focusAction = returning ? document.activeElement?.dataset.action : null
   layer.dataset.menu = mode
-  speak(mode === 'scene' ? scene : null, settings)
+  speak(mode==='reveal'?reveal:mode === 'scene' ? scene : null, settings)
   if (mode !== 'results') {
     leaveStudio()
     replay = null
   }
   if (mode === 'results' && replay) return
   repaint()
+  if(mode==='wrench'||mode==='reveal')layer.innerHTML=secretScreen(mode==='reveal'?reveal:null,ui)
+  if(mode==='locker')layer.innerHTML=puzzle(ui,plateStep,wrongPlate)
   if (mode === 'home') {
     layer.innerHTML = ui.menu(settings, career, preview, saved, fresh, cloud?.badge)
+    if(!career.zero&&!testDrive)layer.insertAdjacentHTML('beforeend',glint(false))
     showOnline(presence?.read())
     if (cloud?.alert) document.querySelector('.career')?.classList.add('sync-alert')
   }
@@ -2253,15 +2444,16 @@ function renderUI() {
       garageTab === 'wraps'
         ? `<section class="menu workshop">${ui.btn(wrapBack, 'Back', 'left', true)}${rallyUI.collection(career.rally, tryWrap, ui.icon)}</section>`
         : ui.garage(settings, career, garageTab, preview, fresh, tryLook)
+    if(toolHunt&&garageTab!=='wraps'&&!career.zero)layer.insertAdjacentHTML('beforeend',glint(true))
   }
   if (mode === 'watchMoment')
     layer.innerHTML = waitingMoment
       ? ui.panel('Loading replay…', ui.btn('home', 'Cancel', 'home'))
       : watchUI(movie, ui)
   if (mode === 'lineResult') layer.innerHTML = lineResult(movie, lineMargin, ui)
-  if (mode === 'party') layer.innerHTML = partyMenu(ui, settings, career, gameChoice)
-  if (mode === 'partyResult' && contest) layer.innerHTML = partyPodium(ui, contest, career)
-  if (mode === 'story') layer.innerHTML = storyMenu(ui, career, settings.level, destination, mapBack)
+  if (mode === 'party') layer.innerHTML = streetId(gameChoice)?streetMenu(ui,career,gameChoice,carChoice,episodes[roadChapter],airstripStage):partyMenu(ui, settings, career, gameChoice)
+  if (mode === 'partyResult' && contest) layer.innerHTML = contest.street?streetResults(ui,contest):partyPodium(ui, contest, career)
+  if (mode === 'story') layer.innerHTML = storyMenu(ui, career, settings.level, destination, volume===5?stripBack:mapBack,volume)
   if (mode === 'scene') layer.innerHTML = dialogue(scene, ui)
   if (mode === 'races')
     layer.innerHTML = ui.races(settings, career, modeChoice, selectedCup, active, trackPage)
@@ -2334,6 +2526,7 @@ function renderUI() {
           ui.btn('home', 'Leave room', 'home'),
         ui.pauseSound(settings.sound),
       )
+    else if(contest?.street)layer.innerHTML=streetRace(ui,settings,contest)
     else {
       layer.innerHTML =
         ui.racing(trial && !lesson?.block && !lesson?.mix, online, settings, duel) +
@@ -2341,7 +2534,7 @@ function renderUI() {
       if (lineRun) layer.querySelector('.hud').classList.add('segment')
       if (chapter !== null)
         layer.querySelector('.preamble small').textContent =
-          'CHAPTER ' + (chapter + 1) + '  /  ' + episodes[chapter].goal
+          'CHAPTER ' + stampName(chapter) + '  /  ' + episodes[chapter].goal
       if (contest) {
         const root = layer.querySelector('.hud')
         root.classList.add('party-race')
@@ -2370,8 +2563,8 @@ function renderUI() {
       ui.steeringChoices(settings) +
         (lesson ? paceToggle(slow) : '') +
         ui.btn('pause', 'Resume', 'play', true) +
-        (testDrive && !trial && !online ? ui.btn('practice-pick', 'Try a power-up', 'trophy') : '') +
-        (lesson
+        (testDrive && !contest && !trial && !online ? ui.btn('practice-pick', 'Try a power-up', 'trophy') : '') +
+        (contest?.street ? ui.btn('streetback','Leave event','left') : lesson
           ? ui.btn('school', 'Driving school', 'flag')
           : testDrive
             ? ui.btn('chooser', 'Change track', 'flag')
@@ -2454,11 +2647,11 @@ function renderUI() {
 function updateAudio() {
   const racing = (mode === 'race' && (!lesson || lesson.started)) || mode === 'spectate'
   drive(
-    contest?.id === battleId && racing ? battleFocus(contest) : cars[focusIndex],
+    contest?.street?contest.target:contest?.id === battleId && racing ? battleFocus(contest) : cars[focusIndex],
     racing,
     mode === 'results',
     settings,
-    count,
+    contest?.street?Math.max(count,contest.street.count):count,
     !racing && !['race', 'lessonResult', 'results', 'paused', 'report'].includes(mode),
     mode === 'results' && !trial && podiumGrid()[0] === cars[0],
   )
@@ -2473,6 +2666,7 @@ function unlockAudio() {
 for (const type of ['pointerdown', 'pointerup', 'keydown'])
   addEventListener(type, unlockAudio, { capture: true, once: true })
 function hud() {
+  if(contest?.street){if(!exitPrompt)streetHud(contest,count); updateAudio();return}
   if (contest?.id === battleId) {
     if (!exitPrompt) battleHud(ui, contest, count, !!gamepad)
     updateAudio()
@@ -2534,6 +2728,15 @@ function frame(now) {
   if (animate) requestAnimationFrame(frame)
   const dt = Math.min(0.25, (now - last) / 1000) || 0.016
   last = now
+  const streetScreen=mode==='party'&&streetId(gameChoice)||contest?.street&&['race','paused','partyResult'].includes(mode)
+  if(garageView&&!streetScreen){garageView.dispose();garageView=null}
+  if(mode==='reveal'&&reveal){
+    if(document.hidden)return
+    reveal.age+=dt;reveal.clock+=dt
+    view.draw({mode:'reveal',time:reveal.clock,preview:16,dt,gear:1,menuWrap:0})
+    if(reveal.age>(reveal.line?3.9:2.93)&&(!talking()||reveal.age>8))secretAdvance()
+    return
+  }
   if (mode === 'scene' && scene) {
     if (storyShot(scene, view, document.hidden ? 0 : dt, lowMotion) && (!talking() || scene.age > 8)) sceneControl('next')
     return
@@ -2587,6 +2790,20 @@ function frame(now) {
       acc -= 1 / 120
     }
     if (mode === 'race') hud()
+  }
+  if(mode==='party'&&streetId(gameChoice)||contest?.street&&['race','paused','partyResult'].includes(mode)){
+    const showroom=mode==='party'
+    const type=showroom?'showroom':contest.street.kind
+    if(!garageView||garageView.type!==type){
+      garageView?.dispose()
+      garageView=streetView(view,type,settings)
+    }
+    if(!document.hidden&&(test||dirty>0||mode==='race'||showroom&&!lowMotion&&now-lastMenuFrame>32)){
+      if(dirty>0)dirty--
+      if(showroom){menuTime+=dt;lastMenuFrame=now}
+      garageView.draw(showroom?null:contest,carChoice,lowMotion?0:menuTime,dt,mode==='race'&&!lowMotion)
+    }
+    return
   }
   if (replay && mode === 'results') {
     if (replay.paused && !replay.changed && !studio?.filming) return
@@ -2667,6 +2884,8 @@ function frame(now) {
       showSuit: mode === 'garage' && garageTab === 'outfit',
       menuWrap: mode === 'garage' && garageTab === 'wraps' ? tryWrap : settings.wrap,
       ranking: podiumGrid(),
+      chapter:inRace?chapter:null,
+      storyObjects,
       chaseCup:
         chapter !== null && ['race', 'paused'].includes(mode) ? trophyRun(chapter, cars[0], time) : null,
       focusIndex,

@@ -1,5 +1,6 @@
 import { arenaName } from './battle-map.js'
-import { battleId, partyGrid, games } from './party-rules.js'
+import { fleet, pavement } from './street.js'
+import { battleId, streetId, partyGrid, games } from './party-rules.js'
 import { adoptParty, exportParty, remotePad } from './party.js'
 import { board } from './switches.js'
 import { pack, unpackExtra } from './packet.js'
@@ -115,7 +116,8 @@ export function onlineUI(room, phase, cars, extra = '', nickname = '', boardTab 
       'Race friends',
     )
   const host = room.slot === 0
-  const battle = room.game === battleId
+  const street = streetId(room.game)
+  const battle = street || room.game === battleId
   const completed = room.log.length
   if (phase === 'results') return raceBoard(room, cars, extra, boardTab)
   const score = standings(room)
@@ -150,7 +152,7 @@ export function onlineUI(room, phase, cars, extra = '', nickname = '', boardTab 
         p.name +
         (p.slot === room.slot ? ' (you)' : '') +
         ' · ' +
-        (room.game === 3 && p.director ? 'Director' : crew[p.character].name) +
+        (street ? fleet[p.model||0].name : room.game === 3 && p.director ? 'Director' : crew[p.character].name) +
         '<span>' +
         (battle
           ? (p.slot === 0 ? 'Host' : 'Ready')
@@ -182,22 +184,22 @@ export function onlineUI(room, phase, cars, extra = '', nickname = '', boardTab 
       '<div class="slot-grid">' +
       list +
       '</div>' +
-      (battle ? '<h3>' + arenaName + ' · Arena</h3>'
+      (street ? '<div class="rule-pick"><button data-action="lobbycar-prev" aria-label="Previous car">‹</button><span>'+fleet[room.model||0].name+'</span><button data-action="lobbycar-next" aria-label="Next car">›</button></div>' : battle ? '<h3>' + arenaName + ' · Arena</h3>'
         : '<h3>Vote for a track</h3><div class="votes">' + votes + '</div>') +
       '<p id="roomhint">' +
       (room.retrying
         ? 'Reconnecting…'
         : room.members.length === 1
           ? 'Send the link to a friend to start.'
-          : battle ? '1:45 limit · Most tails wins · Hits break ties'
+          : street ? pavement[room.game-10] + ' · Everyone races the same course' : battle ? '1:45 limit · Most tails wins · Hits break ties'
           : courses[room.course].name + ' leads · Host breaks ties') +
       '</p>' +
-      (host
+      (street ? '' : host
         ? '<button class="lobby-fill" data-action="bots">' +
           (room.fill ? '✓ ' : '') +
           'Fill empty seats with CPU drivers</button>'
         : '<p>Waiting for the host to start.</p>') +
-      (host && room.members.length > 1 ? btn('launch', battle ? 'Start battle' : 'Start race', 'play', true) : '') +
+      (host && room.members.length > 1 ? btn('launch', street ? 'Start event' : battle ? 'Start battle' : 'Start race', 'play', true) : '') +
       btn('home', 'Leave room', 'left'),
     room.members.length +
       ' / 8 friends · ' +
@@ -209,6 +211,7 @@ export class Online {
     this.room = join || uid()
     this.url = location.origin + location.pathname + '?room=' + this.room
     this.game = opts.game || 0
+    this.model=opts.model||0
     this.alias = opts.alias
     this.director = false
     this.club = opts.club
@@ -364,7 +367,7 @@ export class Online {
     if (c.done) c.d = p.state[0]
   }
   move(dt) {
-    if (this.party?.primary || this.party?.id === battleId) return
+    if (this.party?.primary || this.party?.street || this.party?.id === battleId) return
     const now = this.now()
     for (const c of this.cars) {
       if (c.local) continue
@@ -428,7 +431,7 @@ export class Online {
         bot,
         local: slot === this.slot || (bot && this.slot === (r.captain ?? 0)),
         outfit: kit[0] || 0,
-        body: kit[1] || 0,
+        body: streetId(this.game)?(grid[i].model||0):kit[1] || 0,
         wheels: kit[2] || 0,
         exhaust: kit[3] || 0,
         look: kit[4] || 0,
@@ -470,6 +473,7 @@ export class Online {
           color: this.color,
           character: this.character,
           kit: this.kit,
+          model: this.model,
           vote: this.vote,
           name: this.name,
           fill: this.fill,
@@ -524,7 +528,7 @@ export class Online {
         }, 50)
       }
       const stamp = () =>
-        this.members.map((p) => [p.seat, p.vote, p.color, p.director].join()).join() +
+        this.members.map((p) => [p.seat, p.vote, p.color, p.director,p.model].join()).join() +
         '-' +
         this.fill +
         '-' +

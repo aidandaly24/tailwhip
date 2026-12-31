@@ -1,5 +1,5 @@
 import { partyEnvelope } from '../server/party.js'
-import { partyId, pairGrid } from '../src/party-rules.js'
+import { partyId, pairGrid, streetId } from '../src/party-rules.js'
 import { clean, cleanBots, pick, kit, vote } from '../server/packets.js'
 import { wrapKit } from '../src/weekly.js'
 import { validId, openClub, closeClub, clubRound } from './paddock.js'
@@ -104,6 +104,7 @@ function present(v, withCar = true) {
     number: v.number,
     seat: v.seat,
     kit: v.kit,
+    ...(v.model!==undefined?{model:v.model}:{}),
     vote: v.vote,
     name: v.name,
     ...(v.director ? { director: true } : {}),
@@ -135,7 +136,7 @@ async function handle(msg) {
       token: privateSeat,
       epoch: 0,
       seen: now(),
-      color: Math.max(0, Math.min(11, msg.color | 0)),
+      color: Math.max(0, Math.min(16, msg.color | 0)),
     }
   } else if (
     !host ||
@@ -152,8 +153,8 @@ async function handle(msg) {
       )
     const slot = slots.find((i) => i > 0 && !active(records[i]))
     if (!slot) return fail('This room is full.')
-    const color = [msg.color | 0, ...slots, 8, 9, 10, 11].find(
-      (c) => c >= 0 && c < 12 && !records.some((p) => active(p) && p.color === c),
+    const color = [msg.color | 0, ...slots, 8, 9, 10, 11, 12, 13, 14, 15, 16].find(
+      (c) => c >= 0 && c < 17 && !records.some((p) => active(p) && p.color === c),
     )
     me = { slot, token: privateSeat, color, number: [27, 5, 88, 14, 62, 33, 19, 42][slot] }
   }
@@ -168,7 +169,7 @@ async function handle(msg) {
     // Club identifiers are scoped so records never join two clubs together.
     if (valid(msg.alias))
       me.alias = digest('rival:' + (host.club || 'private') + ':' + msg.alias).slice(0, 24)
-    me.character = pick(msg.character, 11)
+    me.character = pick(msg.character, 16)
     me.vote = pick(msg.vote)
     me.seat = String(now()) + '-' + me.slot
     me.kit = kit(msg.kit)
@@ -188,6 +189,7 @@ async function handle(msg) {
     control.game = partyId(msg.game)
     control.rev = Math.max(control.rev + 1, now())
   }
+  if (!control.epoch && streetId(control.game)) me.model=pick(msg.model,2)
   if (!control.epoch) me.director = !!(control.game === 3 && me.slot && msg.director)
   if (!control.epoch && Number.isInteger(msg.vote)) me.vote = pick(msg.vote)
   if (me.slot === 0 && !control.epoch && typeof msg.fill === 'boolean' && msg.fill !== control.fill) {
@@ -236,7 +238,7 @@ async function handle(msg) {
     if (control.game !== 3) for (const k of grid) delete k.director
     if (control.log.length >= 4) control.log = []
     control.course = rematch ? control.course : vote(grid)
-    if (control.fill || (control.game === 3 && grid.filter((p) => !p.director).length < 2)) {
+    if ((control.fill && !streetId(control.game)) || (control.game === 3 && grid.filter((p) => !p.director).length < 2)) {
       for (const slot of slots) {
         if (grid.some((k) => k.slot === slot)) continue
         const id = slots.find((i) => !grid.some((k) => k.character === i)) ?? slot

@@ -212,7 +212,7 @@ test('reject malformed highlight dimensions and numbers, sanitize the displayed 
     (r) => (r.frames[2][0][0] = 1e8),
     (r) => (r.frames[1][1][1] = NaN),
     (r) => (r.frames[0][0][0] = 6.2),
-    (r) => (r.cars[0][0] = 12),
+    (r) => (r.cars[0][0] = 17),
   ]) {
     const invalid = structuredClone(data)
     set(invalid)

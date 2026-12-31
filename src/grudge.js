@@ -18,7 +18,7 @@ export function restoreBook(queue) {
     .map((e) => ({
       name: safe(e.name),
       alias: e.alias,
-      character: clean(e.character, 11),
+      character: clean(e.character, 16),
       wins: clean(e.wins),
       losses: clean(e.losses),
       gap: clean(e.gap, 7200e3),

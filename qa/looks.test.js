@@ -17,7 +17,7 @@ test('existing stars cover the new gear, with legacy saves intact and no double 
   const save = profile(),
     opt = { character: 0, color: 0 },
     bests = [null, null, null]
-  assert.deepEqual(driverLooks(save, [3, 2, 1]), Array(12).fill(0))
+  assert.deepEqual(driverLooks(save, [3, 2, 1]), Array(17).fill(0))
   assert.equal(encodeSave(save, opt, bests), encodeSave(save, { ...opt, looks: [0] }, bests))
   assert(!decodeSave(encodeSave(save, opt, bests)).looks)
   const car = driver(0)
@@ -30,14 +30,14 @@ test('existing stars cover the new gear, with legacy saves intact and no double 
   assert.deepEqual(first.styles, [3])
   assert.deepEqual(settle(first.next, car, 1, false).styles, [])
   assert.deepEqual(settle(save, car, 1, false).styles, [2, 3])
-  const prior = { ...first.next, xp: 2800, tour: 5, partyModes: 7, aerial: true, cups: [3, 0, 0], stars: crew.map(() => 3) }
+  const prior = { ...first.next, xp: 2800, tour: 5, journey:20, zero:true, partyModes: 7, aerial: true, cups: [3, 0, 0], stars: crew.map(() => 3) }
   const styles = crew.map(({ id }) => id % 4)
   assert.deepEqual(decodeSave(encodeSave(prior, { ...opt, looks: styles }, bests)).looks, styles)
   assert.deepEqual(driverLooks(prior, [1, -1, 2.1, 14, null, '3']).slice(0, 6), [1, 0, 0, 0, 0, 0])
 })
 for (const low of [false, true])
   test(
-    'all 48 looks preserve finite, aligned facial animation and joints at ' +
+    'all 68 looks preserve finite, aligned facial animation and joints at ' +
       (low ? 'distance' : 'close range'),
     () => {
       const rig = pilot(low)

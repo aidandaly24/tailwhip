@@ -1,4 +1,5 @@
 /* One starting grid. Track art, driver and mode name share the same cut. */
+.portrait.legends { background-image:url(/legends.webp); background-size:500% 400% }
 .portrait.guest { background-image:url(/guests.webp); background-size:200% 400% }
 .start-screen .grid-choices {
   gap:clamp(5px,1.12dvh,12px);

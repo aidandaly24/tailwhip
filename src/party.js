@@ -1,7 +1,9 @@
 import { battleBot, compareBattle, endBattle, startBattle } from './battle.js'
 import { battlePacket, receiveBattle } from './battle-wire.js'
-import { battleId, partyId, keyOf, eventNames, newPad, readPad, writePad } from './party-rules.js'
-import { L, bend } from './courses.js'
+import { startStreet,motorBot } from './street.js'
+import { streetPacket,receiveStreet } from './street-wire.js'
+import { battleId, streetId, partyId, keyOf, eventNames, newPad, readPad, writePad } from './party-rules.js'
+import { L, bend, gates } from './courses.js'
 import { crew } from './career.js'
 import { cpu, order } from './sim.js'
 import { teamSignature, strike, deck } from './items.js'
@@ -45,7 +47,7 @@ export function corners() {
   }
   return turns
 }
-export function party(id, cars, room = null) {
+export function party(id, cars, room = null, options = {}) {
   if (!partyId(id)) return null
   if (!room && id === 4) {
     const drivers = cars.splice(4)
@@ -126,6 +128,7 @@ export function party(id, cars, room = null) {
   if (id === 1) p.holder.core = true
   p.target = cars.find((c) => c.pilots.some((t) => t.slot === p.me)) || cars[0]
   if (id === battleId) startBattle(p)
+  if (streetId(id)) startStreet(p,options)
   return p
 }
 
@@ -136,6 +139,9 @@ export function sendPad(p, controls) {
   if (!room) return press
   // In Tail Battle the otherwise unused vote field remembers the direction
   // of a quick throw, even if the button was released before the next sync.
+  // In drag races a tap can land entirely between two 50 ms snapshots.
+  // Nitro reuses the trick counter since there are no jumps on the strip.
+  if (p.street?.kind === 'drag') press.trick = !!press.drift
   const use = room.partyPad[2]
   writePad(room.partyPad, press, p.ballot)
   if (p.id === battleId) {
@@ -166,8 +172,10 @@ export function partyKeys(p, c, controls, level, auto) {
   if (!seat.bot && slot === p.me && !auto) keys = controls
   else if (p.room && !seat.bot && slot !== p.me && pad && p.time - pad.at < 2.2) {
     keys = readPad(pad.current, pad.old)
+    if (p.street?.kind === 'drag') keys.drift ||= keys.trick
     if (p.id === battleId && keys.use) keys.rear = !!pad.current[8]
   } else {
+    if (p.street) return motorBot(p,c)
     if (p.id === battleId) return battleBot(p, c, level)
     keys = cpu(c, p.cars[0].d, level, p.cars)
     keys.bank = c.multiplier >= 2 + (keyOf(c) % 3)
@@ -364,7 +372,11 @@ export function partyTick(p, time) {
       if (p.id === 4) relay(p, c)
       if (p.id === 5) claim(p, c)
       if (p.id === 6) points(p, c)
-      if (p.id === 7 && time >= 30 - 1e-6) c.done = 30
+      if (p.id === 7 && time >= 30 - 1e-6) {
+        // Freeze the captain's distance at the same precision the guests receive.
+        c.d = Math.round(c.d * 1000) / 1000
+        c.done = 30
+      }
       if (c.done) {
         c.partyFinished = true
         if (!p.deadline) p.deadline = time + 14
@@ -434,6 +446,7 @@ export function partyLabel(p) {
 const ms = (n) => Math.max(0, Math.min(1e6, Math.round((n || 0) * 1000)))
 export function exportParty(p) {
   if (!p?.primary) return
+  if (p.street) return streetPacket(p)
   if (p.id === battleId) return battlePacket(p)
   const meta = [
     ms(p.time),
@@ -464,10 +477,13 @@ export function exportParty(p) {
       c.targetScore || 0,
     ],
   ])
-  return { meta, rows }
+  const cooldowns=p.cars[0].pickupsAt
+  return { meta, rows, ...(cooldowns?{boxes:Array.from(cooldowns,v=>Math.max(0,Math.round((v-p.time)*1000)))}:{}) }
 }
 export function adoptParty(p, world, seen) {
   if (!p || p.primary || !world || seen <= p.seen || p.ended) return
+  if (p.street) return receiveStreet(p, world, seen)
+  if (world.street) return
   if (p.id === battleId) return receiveBattle(p, world, seen)
   if (world.battle) return
   const { meta, rows } = world
@@ -476,6 +492,10 @@ export function adoptParty(p, world, seen) {
   if (byTime < p.time - 0.05) return
   p.seen = seen
   p.time = byTime
+  if(world.boxes?.length===gates.length){
+    const times=Float64Array.from(world.boxes,v=>v?byTime+v/1000:0)
+    for(const c of p.cars)c.pickupsAt=times
+  }
   p.next = meta[2] / 1000
   p.holder = find(meta[1] - 1)
   p.event = meta[3]

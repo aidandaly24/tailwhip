@@ -8,6 +8,7 @@ export const recipes = [
   ['magnet', 'shield', 'Vortex', 'Catch shots and turn them into speed.', 0xff71ea],
   ['giant', 'nitro', 'Stampede', 'Charge at full size with heavy steering.', 0xffcc39],
   ['pulse', 'freeze', 'Blizzard', 'Freeze everyone within 38 m.', 0xc3faff],
+  ['portal', 'comet', 'Supernova', 'Warp into the leader’s slipstream. Get a shield if already ahead.', 0xffe872],
 ]
 const pair = new Map()
 export const partners = {}

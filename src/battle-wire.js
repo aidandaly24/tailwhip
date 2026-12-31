@@ -44,6 +44,7 @@ export function battlePacket(p) {
         ms(c.hit),
         c.tier,
         cm(c.rise),
+        b.lastHit||0,
       ]
     }),
     drops: p.drops.map((d) => ms(d.ready)),
@@ -85,6 +86,7 @@ const bounds = [
   400,
   2,
   -3200,
+  4,
 ]
 const shotBounds = [2500, 7, 3, -5800, -5800, -3142, 15100, 1]
 const uint = (v, n) => Number.isInteger(v) && v >= 0 && v <= n
@@ -114,7 +116,7 @@ export function validBattle(world) {
   let total = 0
   for (const row of rows) {
     if (
-      !rowOK(row, bounds) ||
+      !rowOK(row, row?.length===31?bounds.slice(0,-1):bounds) ||
       slots.has(row[0]) ||
       row[11] < -1 ||
       row[12] < -1 ||
@@ -163,6 +165,7 @@ export function receiveBattle(p, world, seen) {
       out: r[10],
       by: r[11],
       victim: r[12],
+      lastHit:r[31]||0,
     })
     Object.assign(c, {
       v: Math.abs(b.speed),

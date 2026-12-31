@@ -38,7 +38,7 @@ test('A charged outward flick redirects momentum, shoves once and deflects an in
   assert.equal(trial.paint, 0)
   assert.equal(rival.slide, 0)
 })
-test('All eight reversible recipes leave single powers and swaps intact, and consume exactly two items', () => {
+test('All nine reversible recipes leave single powers and swaps intact, and consume exactly two items', () => {
   for (const [i, [a, b]] of recipes.entries()) {
     for (const [item, reserve] of [
       [a, b],

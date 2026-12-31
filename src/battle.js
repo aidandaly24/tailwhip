@@ -82,10 +82,11 @@ export function endBattle(p) {
   for (const c of p.ordered) c.done = Math.max(0.001, p.time)
 }
 
-function hit(p, attacker, victim) {
+function hit(p, attacker, victim, weapon=4) {
   const b = victim.battle
   if (!b.tails || b.immune > 0 || victim === attacker) return false
   b.tails--
+  b.lastHit=weapon
   b.immune = 3.15
   b.ram = 0
   b.speed *= 0.48
@@ -194,7 +195,7 @@ function shots(p, dt) {
           mask = 1 << keyOf(c)
         if (c === owner || !t.tails || s.mask & mask || distance(s, t) > reach) continue
         if (s.type === 3 ? blocked(s, t) : c.air > (s.type === 1 ? 2.2 : 1.05)) continue
-        if (hit(p, owner, c)) {
+        if (hit(p, owner, c, s.type)) {
           s.mask |= mask
           if (s.type === 2) {
             spent = true
@@ -339,8 +340,13 @@ function contact(p, c, d) {
   if (b.ram && t.ram) {
     b.ram = t.ram = 0
     b.speed = t.speed = 12
-  } else if (b.ram) hit(p, c, d)
-  else if (t.ram) hit(p, d, c)
+  } else {
+    // A pass, scrape or rear-end crash cannot steal a tail. The nose of
+    // the powered kart must be travelling into the other kart.
+    const forward=(k,x,z)=>k.ram>0&&k.speed>6&&(Math.sin(k.a)*x-Math.cos(k.a)*z)>gap*.46
+    if(forward(b,dx,dz)&&hit(p,c,d))b.ram=0
+    else if(forward(t,-dx,-dz)&&hit(p,d,c))t.ram=0
+  }
 }
 
 export function battleStep(p, dt, keys) {

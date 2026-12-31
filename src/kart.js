@@ -214,8 +214,23 @@ export function kart(id = 0, color = 0, lod = false) {
     rod(body, suit, 0.124, [s * 0.218, 0.397, -0.274], [s * 0.245, 0.27, -0.63])
     sphere(body, black, s * 0.239, 0.318, -0.652, 0.101, 0.136, 0.182)
   }
-  rod(body, black, 0.026, [0, 0.328, -0.63], [0, 0.716, -0.343])
-  torus(body, black, 0, 0.725, -0.368, 0.194, 0.027, 0, 0.47)
+  rod(body, black, 0.036, [0, 0.328, -0.63], [0, 0.744, -0.372])
+  const column=new T.Group(),controls=new T.Group()
+  column.position.set(0,.756,-.358)
+  column.rotation.x=.403
+  column.add(controls)
+  body.add(column)
+  torus(controls,black,0,0,0,.193,.026)
+  rod(controls,black,.066,[0,0,-.041],[0,0,.042],18)
+  rod(controls,hub,.049,[0,0,-.044],[0,0,.045],18)
+  rod(controls,paint,.035,[0,0,-.047],[0,0,.048],16)
+  for(const a of [-.22,Math.PI+.22,-Math.PI/2]){
+    const x=Math.cos(a), y=Math.sin(a)
+    box(controls,black,x*.118,y*.118,0,.154,.052,.038,.013,0,0,a)
+    box(controls,hub,x*.12,y*.12,-.02,.132,.023,.01,.004,0,0,a)
+  }
+  box(controls,paint,0,.193,0,.043,.055,.055,.009)
+  combine(controls)
   box(body, black, 0, 0.714, 0.306, 0.466, 0.455, 0.144, 0.067, -0.14)
   decal(body, brand, 0, 0.788, 0.373, 0.32, 0.106, 0, -0.14)
   rod(body, black, 0.188, [0, 0.869, 0.08], [0, 1.042, 0.08])
@@ -227,6 +242,7 @@ export function kart(id = 0, color = 0, lod = false) {
     avatar,
     hub,
     wheelRefs,
+    controls,
     raceWheels: racingWheels(group, wheelRefs, paint, hub),
     body,
     ...trim,

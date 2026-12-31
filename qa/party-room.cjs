@@ -4,7 +4,7 @@ const { chromium } = require('playwright')
 const assert = require('node:assert/strict')
 
 async function main() {
-  const { games } = await import('../src/party-rules.js')
+  const { games, battleId } = await import('../src/party-rules.js')
   const url = 'http://localhost:' + (process.env.QA_PORT || 4173) + '/?qa&portable'
   const browser = await chromium.launch({
     executablePath: process.env.CHROME || chromium.executablePath(),
@@ -42,7 +42,7 @@ async function main() {
     const both = (fn) => Promise.all([host, guest].map(fn))
     const progress = () => both((page) => page.evaluate(() => [qa.career.xp, qa.career.races]))
     const before = await progress()
-    for (let id = 1; id < games.length; id++) {
+    for (let id = 1; id <= battleId; id++) {
       if (id > 1) await press(host, 'rule-next')
       await guest.waitForFunction((expected) => qa.net.game === expected, id)
       if (id === 3) {
@@ -93,7 +93,7 @@ async function main() {
             mode: qa.mode,
             grid: qa.party.ordered.map((c) => [
               c.slot,
-              Math.round(c.d),
+              Math.round(c.d * (qa.party.id === 9 ? 100 : 1000)),
               Math.round(c.done * 1000),
               c.partyPoints,
               c.pilot,

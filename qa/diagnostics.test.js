@@ -75,7 +75,7 @@ test('reporting accepts only bounded categories and cannot publish server result
     ['matched_ranked'],
     ['save_failed'],
     ['classified_public'],
-    ['driver_12'],
+    ['driver_17'], ['track_12'],
     ['track_-1'],
     ['payload'],
     ['constructor'],

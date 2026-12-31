@@ -1,5 +1,21 @@
 # Tailwhip race checks
 
+## World Tour and After Hours
+
+Run `npm test` for the simulation, progression and room protocol. The tests in `qa/after-hours.test.js` cover old saves, all 97 new dialogue assets, three vehicles, ten street objectives, five Airstrip Cup rivals, highway crashes, pursuits and the kart rules.
+
+For browser checks, build with `npm run build` and start an in-memory server with `npm start`. Use Playwright with Chromium. Set `CHROME` if the executable is outside Playwright’s installation, and set `QA_PORT` if the server is on a different port.
+
+| Command | Coverage |
+| --- | --- |
+| `node qa/world-tour.cjs` | Use the menus and an automated driver for all 25 events and five bonus duels. Reload the save and start a normal Solo grid. |
+| `node qa/world-tour.cjs --phone` | Repeat with touch input and a 390 × 844 viewport. |
+| `node qa/street-room.cjs` | Run two browser sessions through three private car events, room resets, car selection and a guest leaving the room. |
+| `node qa/party-room.cjs` | Check the nine kart games in private rooms. |
+| `node qa/story-sync.cjs` | Move Story progress between two browser profiles with a local account fixture. |
+
+The accelerated tests check outcomes. Check timing and input feel on physical devices separately.
+
 ## Five-level difficulty check
 
 Six deterministic seeds per circuit and level on Node 22 produced 360 races with 2,880 finishers. All eight seats used the 120 Hz AI simulation. The average winning time fell at each step on each of the twelve tracks. These measures describe AI pace. They do not predict human win rates.

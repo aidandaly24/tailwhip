@@ -11,7 +11,7 @@ test('Party stamps are distinct, do not change race results, and survive a cloud
   const race = { ended: true, target: { done: 30 }, directors: [], me: 0, id: 7 }
   const initial = save()
   assert(!unlocked(p, crew[10]) && !unlocked(p, crew[11]))
-  for (const patch of [{ ended:false }, {target:{done:0}}, {target:{done:31,dnf:true}}, { directors: [0] }, { id:0 }, {id:10}])
+  for (const patch of [{ ended:false }, {target:{done:0}}, {target:{done:31,dnf:true}}, { directors: [0] }, { id:0 }, {id:13}])
     assert(!stampParty(p, {...race, ...patch}))
   assert(!stampParty({...p,testDrive:true},race))
   assert(stampParty(p,race))

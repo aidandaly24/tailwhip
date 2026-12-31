@@ -7,7 +7,7 @@ import { crew } from '../src/career.js'
 
 test('prestige two adds animated foil once, honors the gear switch and never overwrites paint', () => {
   for (const { id, name } of crew) {
-    const profile = { mastery: Array(12).fill(2350) }
+    const profile = { mastery: Array(17).fill(2350) }
     const car = { character: id, stats: {} }
     assert.match(masteryPage(standing(2350), id, name, true, 7), /50 mastery to unlock/)
     const result = awardMastery(profile, car, 4)
@@ -82,5 +82,5 @@ test('Cosmetics swap on the existing rig and restore the base appearance without
     assert.ok([...k.body.children, ...driver.children].every((g) => !g.visible))
     assert.equal(k.stripe.emissive.getHex(), 0)
   }
-  assert.equal(wings.size, 12)
+  assert.equal(wings.size, 17)
 })

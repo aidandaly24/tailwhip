@@ -10,7 +10,7 @@ const help = [
   'Hits on the return too',
   'Drop behind you',
   'Blast nearby karts',
-  'Boost into a rival',
+  'Hit nose-first at speed',
 ]
 const tints = ['#ffcc52', '#50e5ff', '#ff8849', '#e4a9ff', '#ffcf4d']
 const label = (c) => (c.bot ? crew[c.character].name : c.name || crew[c.character].name)
@@ -201,7 +201,7 @@ export function battleHud(ui, p, count, pad) {
   const victim = rival(b.victim)
   let message = ''
   if (!start && p.time > 0.54 && !watching) {
-    if (b.immune > 2.13 && rival(b.by)) message = label(rival(b.by)) + ' took a tail!'
+    if (b.immune > 2.13 && rival(b.by)) message = label(rival(b.by)) + (b.lastHit?' · '+weaponNames[b.lastHit]+' hit!':' took a tail!')
     else if (focus.confirm && victim)
       message = victim.battle.tails ? 'Hit ' + label(victim) + '!' : label(victim) + ' out!'
     else if (b.ram) message = 'Ram!'

@@ -35,7 +35,7 @@ test('rear throws, blocks and linked exits use one glove and can be sampled on a
       name,
     )
   }
-  assert.equal(poses.size, 12)
+  assert.equal(poses.size, 17)
 })
 
 test('eyes lead a rival, widen on a loss, cheer on a pass and recover from an impact', () => {
@@ -104,7 +104,7 @@ test('packed facial controls remain independent on drivers sharing a head', () =
   }
 })
 
-test('all twelve level-four winner routines have unique, continuous gestures and settle back on the podium', () => {
+test('all seventeen level-four winner routines have unique, continuous gestures and settle back on the podium', () => {
   const rig = pilot(false, true),
     m = rig.userData
   const paths = new Set()
@@ -134,5 +134,5 @@ test('all twelve level-four winner routines have unique, continuous gestures and
     assert.equal(m.dance.weight, 0)
     assert.equal(m.dance.step, 0)
   }
-  assert.equal(paths.size, 12)
+  assert.equal(paths.size, 17)
 })

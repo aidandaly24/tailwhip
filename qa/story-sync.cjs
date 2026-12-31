@@ -78,6 +78,7 @@ async function main() {
     await click(b, 'home')
     for (const [page, other, chapter] of [[a, b, 0], [b, a, 1]]) {
       await click(page, 'story')
+      await click(page, 'volume-0')
       await click(page, 'chapter-' + chapter)
       await click(page, 'scene-skip')
       await page.evaluate(() => {
@@ -87,6 +88,7 @@ async function main() {
       assert.equal((await progress(page)).tour, chapter + 1)
       await roundTrip(page, other, chapter + 1)
       await click(page, 'scene-skip')
+      await click(page, 'world')
       await click(page, 'home')
     }
     for (const [page, other, level, column, races] of [[a, b, 3, 'turbo', 3], [b, a, 4, 'elite', 4]]) {

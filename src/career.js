@@ -14,8 +14,13 @@ export const crew = [
   ['Orbit', 'Robot', 2250],
   ['Rook', 'Raven', 0, 'Land 3 tricks in a race'],
   ['Sol', 'Lion', 0, 'Win a Grand Prix cup'],
-  ['Miso', 'Calico', 0, 'Finish all 5 Story chapters'],
+  ['Miso', 'Calico', 0, 'Finish Chapter 1 · The Runaway Trophy'],
   ['Riff', 'Penguin', 0, 'Finish 3 different Party modes'],
+  ['Diesel', 'Elephant', 0, 'Finish Chapter 2 · After Hours'],
+  ['Rex', 'Shepherd', 0, 'Beat the officer in Chapter 3'],
+  ['Duchess', 'Snow Leopard', 0, 'Finish Chapter 4 · Kingdom Come'],
+  ['Atlas', 'Gorilla', 0, 'Finish Chapter 5 · Legends Never Brake'],
+  ['Zero', 'Mystery Driver', 0, 'Spot the golden wrench in the crowd'],
 ].map(([name, species, xp, secret], id) => ({ name, species, xp, id, secret }))
 export const prizes = [15, 12, 10, 8, 6, 4, 2, 1]
 export const cups = [
@@ -87,7 +92,7 @@ export const alternate = [
   'Scarlet',
   'Daybreak',
   'Matcha',
-  'Sorbet',
+  'Sorbet', 'Foundry', 'Interceptor', 'Aurora', 'Heavyweight', 'Carbon',
 ]
 export function lookNames(id) {
   return ['Signature', 'Classic', alternate[id], 'Gold']
@@ -123,7 +128,15 @@ export function stampParty(p, contest) {
   p.partyModes = (p.partyModes || 0) | bit
   return true
 }
+export function storyProgress(p) {
+  return (p.tour || 0) + (p.tour === 5 ? p.journey || 0 : 0)
+}
+export function storyStars(p) {
+  return (p.badges || 0) | ((p.tour === 5 ? p.medallions || 0 : 0) << 5)
+}
 export function unlocked(p, k) {
+  if (k?.id === 16) return !!p.testDrive || p.zero === true
+  if (k?.id >= 12) return !!p.testDrive || storyProgress(p) >= (k.id - 10) * 5
   if (k?.id === 10) return !!p.testDrive || p.tour === 5
   if (k?.id === 11) return !!p.testDrive || partyCount(p) >= 3
   return (
@@ -131,7 +144,7 @@ export function unlocked(p, k) {
   )
 }
 export function mystery(p, id) {
-  return id < 10 && !!crew[id]?.secret && !unlocked(p, crew[id])
+  return (id < 10 || id >= 12) && !!crew[id]?.secret && !unlocked(p, crew[id])
 }
 // Keep the starting field consistent when a saved cup is resumed. A secret
 // driver only takes a grid slot when the player explicitly races as them.
@@ -195,9 +208,18 @@ export function profile(data = {}) {
   return {
     ...(legacyTracks ? { legacyTracks } : {}),
     ...(n(data?.tour, 5) ? { tour: n(data.tour, 5), badges: n(data.badges, 31) } : {}),
+    ...(data?.tour === 5 && n(data.journey,20) ? {
+      journey: n(data.journey,20),
+      medallions: n(data.medallions,0xfffff) & ((1 << n(data.journey,20))-1)
+    } : {}),
+    ...(data?.zero === true ? { zero: true } : {}),
+    ...(data?.street && typeof data.street === 'object' ? {street: {
+      strip:n(data.street.strip,5), highway:n(data.street.highway), pursuit:n(data.street.pursuit),
+      drag:n(data.street.drag,120000), vmax:n(data.street.vmax,500),
+    }} : {}),
     ...(n(data?.partyModes, partyMask) ? { partyModes: n(data.partyModes, partyMask) } : {}),
     mastery: array(data?.mastery, crew.length, 9999999),
-    hiddenGear: n(data?.hiddenGear, 4095),
+    hiddenGear: n(data?.hiddenGear, (1 << crew.length) - 1),
     xp: n(data?.xp),
     races: n(data?.races),
     stars: array(data?.stars, crew.length, 3),

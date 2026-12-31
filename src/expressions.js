@@ -142,6 +142,11 @@ export function passPose(out, id, t, won, strength) {
       out.tilt = .24*s
       out.roll = -.15
       break
+    case 12: hand.set(.49+.09*s,1.05+.17*c,-.22);out.tilt=.2*c;out.open=.7;break
+    case 13: hand.set(.4,.99+.33*w,-.26);out.tilt=-.18;break
+    case 14: hand.set(.56+.1*c,1.29+.08*s,-.17);out.open=.95;out.roll=.24*c;break
+    case 15: hand.set(.31+.14*c,1.16+.08*s,-.41);out.tilt=.17*c;break
+    case 16: hand.set(.41,1.16+.085*s,-.42);out.tilt=.17*s;break
     case 9: // Sol flexes a fist twice above the shoulder.
       hand.set(0.595 + 0.05 * c, 1.17 + 0.12 * c, 0.088 - 0.09 * s)
       out.tilt = 0.12 + 0.09 * c
@@ -254,6 +259,12 @@ function entrance(out, id, t, stand) {
         right.set(.72,1.16+.18*s,.1)
         out.bank = -.18*c
         out.tilt = .22*s
+        break
+      case 12: case 13: case 14: case 15: case 16:
+        left.set(-.52-.12*c,.93+.38*s,-.29+.061*(id-14))
+        right.set(.49+.14*s,1.1+.23*c,-.24)
+        out.bank=.17*c
+        out.turn=(id%2?-.42:.42)*s
         break
       case 9: // Sol poses with a double biceps flex.
         left.set(-0.61, 1.17 - 0.12 * c, -0.15)
@@ -370,6 +381,26 @@ export function routine(out, id, time, enabled, stand = -1) {
       out.bank=.23*s
       out.tilt=.16*c
       out.duck=.22*pulse
+      break
+    case 12:
+      left.set(-.67,1.19+.22*s,-.13);right.set(.67,1.19-.22*s,-.13)
+      out.turn=.42*s;out.duck=.24*pulse
+      break
+    case 13:
+      left.set(-.49,.62,-.21);right.set(.42,1.33-.36*snap,-.19)
+      out.tilt=.22*s;out.step=.05*pulse
+      break
+    case 14:
+      left.set(-.71,1.04+.24*s,.14);right.set(.66,1.04-.22*s,.14)
+      out.turn=.62*c;out.bank=.15*s;out.wink=snap
+      break
+    case 15:
+      left.set(-.36+.21*c,.89,-.41);right.set(.36+.21*c,.87,-.41)
+      out.tilt=.16*s;out.duck=.14*pulse
+      break
+    case 16:
+      left.set(-.24,.73,-.39);right.set(.21,.76,-.47)
+      out.tilt=.18*s;out.turn=.26*c
       break
     case 9: // Sol taps the medal, roars and raises one paw.
       left.set(-0.56 - 0.12 * s, 0.9 + 0.16 * c, -0.24)

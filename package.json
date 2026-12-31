@@ -1,6 +1,6 @@
 {
   "name": "tailwhip",
-  "description": "A browser kart racer with Tailwhip drift attacks, item fusion, five story chapters, nine party modes, ranked racing and shareable replay challenges. Built with Three.js and WebGL 2.",
+  "description": "A browser kart racer with Tailwhip drift attacks, item fusion, five story chapters, 12 party modes, ranked racing and shareable replay challenges. Built with Three.js and WebGL 2.",
   "homepage": "https://www.playtailwhip.com",
   "repository": {
     "type": "git",

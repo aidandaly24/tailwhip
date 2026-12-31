@@ -10,7 +10,7 @@ const gold = surface(0xffbf27)
 const ivory = surface(0xfff2cf)
 const ink = surface(0x16203b)
 const contrasts = [
-  0xffd348, 0x1148a4, 0x302448, 0xfb4033, 0x00775a, 0x22bcff, 0x843ee4, 0x2960ff, 0x2e1644, 0xe44914, 0x473346, 0x24e8fa,
+  0xffd348, 0x1148a4, 0x302448, 0xfb4033, 0x00775a, 0x22bcff, 0x843ee4, 0x2960ff, 0x2e1644, 0xe44914, 0x473346, 0x24e8fa,0xe7942a,0x2543ba,0x7c3bb0,0x633147,0x1c2131,
 ]
 const coat = surface(0xffffff, 0.31, 0.32, { vertexColors: true })
 const cloth = surface(0xffffff, 0.62, 0.05, { vertexColors: true })
@@ -139,6 +139,11 @@ const fins = [
   ],
   [[-21,-6],[-15,18],[-4,9],[6,9],[19,18],[15,-6]],
   [[-20,-7],[-12,4],[12,19],[20,15],[16,7],[10,-5]],
+  [[-21,-6],[-18,16],[-12,20],[-13,6],[7,6],[19,21],[16,-7]],
+  [[-20,-7],[-16,10],[-3,10],[5,18],[19,18],[12,3],[17,-7]],
+  [[-21,-7],[-13,11],[-5,5],[3,20],[12,9],[21,16],[13,-7]],
+  [[-20,-7],[-14,16],[-5,19],[15,17],[19,10],[17,-7]],
+  [[-23,-7],[-15,5],[4,9],[23,23],[14,-7],[5,-2]],
 ]
 function plate(root, mat, points, x, y, z, depth = 0.03) {
   const outline = new T.Shape(points.map(([u, v]) => new T.Vector2(-u / 100, v / 100)))
@@ -153,8 +158,8 @@ function shape(id) {
     scarf = new T.Group(),
     crown = new T.Group(),
     tails = new T.Group()
-  const spread = [0.88, 0.94, 0.83, 0.92, 0.84, 0.89, 0.85, 0.87, 0.94, 0.9, 0.87, 0.91][id]
-  const rake = [0.07, 0.04, 0, 0.11, 0.03, 0.08, 0.06, 0, 0.1, 0.06, 0.04, 0.083][id]
+  const spread = [0.88, 0.94, 0.83, 0.92, 0.84, 0.89, 0.85, 0.87, 0.94, 0.9, 0.87, 0.91,.96,.925,.886,.97,.907][id]
+  const rake = [0.07, 0.04, 0, 0.11, 0.03, 0.08, 0.06, 0, 0.1, 0.06, 0.04, 0.083,.053,.064,.02,.08,.104][id]
   for (const s of [-1, 1]) {
     box(wing, ink, s * 0.41, 0.88, 1.007, 0.044, 0.28, 0.1, 0, 0.14)
     box(
@@ -268,7 +273,7 @@ function shape(id) {
   }
   torus(crown, gold, 0, 0, 0, 0.161, 0.034, 0, Math.PI / 2, 16)
   torus(crown, ink, 0, 0.037, 0, 0.161, 0.018, 0, Math.PI / 2, 16)
-  const points = [7, 5, 6, 7, 5, 6, 6, 4, 5, 8, 5, 6][id]
+  const points = [7, 5, 6, 7, 5, 6, 6, 4, 5, 8, 5, 6,7,5,8,6,5][id]
   for (let j = 0; j < points; j++) {
     const a = (j * 2 * Math.PI) / points
     const h = j === 0 ? 0.201 : 0.159
@@ -432,7 +437,7 @@ export function driverGear(group, id, level, t, rank = 1) {
   }
   if (data.coronet) {
     data.coronet.visible = level >= 6
-    const y = [0.476, 0.569, 0.436, 0.492, 0.535, 0.483, 0.453, 0.459, 0.432, 0.523, 0.43, 0.51][id]
+    const y = [0.476, 0.569, 0.436, 0.492, 0.535, 0.483, 0.453, 0.459, 0.432, 0.523, 0.43, 0.51,.461,.54,.484,.459,.539][id]
     data.coronet.position
       .set(0, y + 0.012 * Math.sin(t * 3), -0.075)
       .applyQuaternion(data.head.quaternion)

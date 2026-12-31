@@ -3,8 +3,8 @@
 export const games = [
   ['Classic', 'Race three laps with your usual items.'],
   ['Hot Potato', 'Bump another kart to pass the core. Every 11 seconds it blows. Be first to finish.'],
-  ['Bounty Hunt', 'Tag your marked target with an item or a bump for 3 points. Each finish position adds 1.'],
-  ['Chaos Director', 'Spectators pick a new rule every 12 seconds. No spectators? Racers get the vote.'],
+  ['Bounty Hunt', 'Hit or bump your marked rival for 3 points. Finish higher for bonus points. Highest score wins.'],
+  ['Chaos Director', 'Race to the line while spectators vote on rocket fuel, low gravity or ice every 12 seconds. Racers vote if nobody’s watching.'],
   [
     'Relay Rush',
     'Share a kart. Every half lap your teammate takes the wheel. First team through two laps wins.',
@@ -15,18 +15,23 @@ export const games = [
   ],
   [
     'Risk It',
-    'Keep a combo alive for a bigger multiplier. Press B or tap Bank before a crash wipes your pot.',
+    'Chain stunts to build a pot. Press B or tap Bank to keep it before a crash. Biggest bank wins.',
   ],
   ['Photo Finish', 'One tight grid. Drive as far as you can in 30 seconds. Every centimetre counts.'],
   [
     'Double Trouble',
-    'Share two items with a teammate. Tap Duo to fire both signatures. Your team time is your last finish.',
+    'Two karts share one item stash. Fire both signatures with Duo. Get both teammates across the line first.',
   ],
   [
     'Tail Battle',
-    'Three tails each. Grab gold pickups and hit rivals to take a tail. Last kart standing wins.',
+    'Grab a gold pickup and hit a rival to take a tail. Crashing costs nothing. Keep the most tails until time runs out.',
   ],
+  ['Hot Pursuit','Lose the patrols for five seconds to bank your score. Smash through a roadblock for extra heat. Getting boxed in costs the pot.'],
+  ['Highway Havoc','Pass close to build a multiplier. Risk oncoming traffic for double points. One touch ends the run.'],
+  ['Drag Racing','Rev into the green, time five shifts and burn your nitro. First to win two heats takes the set.'],
 ]
+export const pursuitId = 10, highwayId = 11, dragId = 12
+export const streetId = id => id === pursuitId || id === highwayId || id === dragId
 export const battleId = 9
 export const partyMask = (1 << (games.length - 1)) - 1
 export const eventNames = ['Rocket fuel', 'Moon hop', 'Ice storm']

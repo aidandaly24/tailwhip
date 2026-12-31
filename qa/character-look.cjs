@@ -28,7 +28,8 @@ const js = buildSync({
    renderer.toneMapping=T.ACESFilmicToneMapping
    if(portraits){
      const guests=${Boolean(process.env.GUESTS)}
-     const size=guests?192:240, first=guests?10:0, last=guests?12:10
+     const legends=${Boolean(process.env.LEGENDS)}
+     const size=legends?160:guests?192:240, first=legends?12:guests?10:0, last=legends?17:guests?12:10
      renderer.setSize(size,size)
      const sheet=document.createElement('canvas')
      sheet.width=(last-first)*size
@@ -119,7 +120,7 @@ const js = buildSync({
       const data = await p.evaluate(() => board(true))
       if (!data.startsWith('data:image/webp;base64,') || errors.length)
         throw Error('Could not render WebP: ' + errors)
-      writeFileSync(process.env.GUESTS ? 'public/guests.webp' : 'public/crew.webp', Buffer.from(data.split(',')[1], 'base64'))
+      writeFileSync(process.env.LEGENDS ? 'public/legends.webp' : process.env.GUESTS ? 'public/guests.webp' : 'public/crew.webp', Buffer.from(data.split(',')[1], 'base64'))
       return
     }
     if (!process.env.WORLD) {
