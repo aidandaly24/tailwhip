@@ -234,7 +234,7 @@ test('Double Trouble consumes an item only once, syncs both signatures, ranks th
     [2, 0],
   )
 })
-test('all eight captain snapshots round-trip, terminal order survives guest-first sorting', () => {
+test('all captain snapshots round-trip, terminal order survives guest-first sorting', () => {
   for (let id = 1; id < games.length; id++) {
     const p = party(id, drivers())
     const cars = p.ordered

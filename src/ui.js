@@ -168,7 +168,7 @@ export function menu(s, p, preview, saved, fresh = [], sync = 'Sign in') {
         ['races', 'Solo race', '12 circuits', 0, 0],
         [p.testDrive ? 'friends' : 'pit', p.testDrive ? 'Race friends' : 'Multiplayer', p.testDrive ? 'Private room' : 'Online', 1, 3],
         ['story', 'Story', p.tour === 5 ? 'Replay chapters' : 'Chapter ' + ((p.tour || 0) + 1), 6, [1,4,6,2,7][p.tour || 0] ?? 10],
-        ['party', 'Party', '8 modes', 11, 4],
+        ['party', 'Party', '9 modes', 11, 4],
       ].map(([action, title, sub, track, id]) =>
         `<button data-action="${action}" class="mode-card" style="${coursePhoto(track)}">
           <strong>${title}</strong><small>${sub}</small>${face(id)}</button>`).join('')}

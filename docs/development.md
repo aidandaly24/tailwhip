@@ -23,6 +23,7 @@ Guest play works without an account. With no database configured the local serve
 | Startup, menus and input | [main.js](../src/main.js), [ui.js](../src/ui.js), [steering.js](../src/steering.js), [feedback.js](../src/feedback.js) |
 | Weekly rally and kart wraps | [weekly.js](../src/weekly.js), [weekly-client.js](../src/weekly-client.js), [weekly-ui.js](../src/weekly-ui.js), [regalia.js](../src/regalia.js), [API](../api/weekly.js) |
 | Story and driver reactions | [story.js](../src/story.js), [trophy.js](../src/trophy.js), [banter.js](../src/banter.js), [grudge.js](../src/grudge.js) |
+| Tail Battle | [Arena physics and CPU](../src/battle.js), [shared terrain](../src/battle-map.js), [Sunset Key](../src/sunset-key.js), [renderer](../src/battle-view.js), [HUD](../src/battle-hud.js), [room snapshots](../src/battle-wire.js) |
 | Party play | [party.js](../src/party.js), [shared rules](../src/party-rules.js), [packet validation](../server/party.js) |
 | Moves and switches | [lines.js](../src/lines.js), [fusion.js](../src/fusion.js), [switches.js](../src/switches.js), [flair.js](../src/flair.js) |
 | Physics, drivers and items | [sim.js](../src/sim.js), [dynamics.js](../src/dynamics.js), [rivals.js](../src/rivals.js), [items.js](../src/items.js) |
@@ -86,7 +87,8 @@ For other checks, run each script from the repo root with Node.js, for example `
 | Practice | `qa/school.cjs` for all 18 stars and liveries, `qa/powerups.cjs` for items, `qa/practice.cjs` for save isolation |
 | Rivals and highlights | `qa/competition.cjs` for saved cups, rivalry and all nine sectors. Repeat with `REDUCED=1` for reduced motion |
 | Replay Studio | `qa/studio.cjs` for cameras, cancellation and photo and video downloads. Set `CAPTURE_DIR` to an existing folder to keep exports |
-| Private parties | `qa/party-room.cjs` cycles through all eight modes in one two-browser room and checks guest votes, results and unchanged career totals |
+| Tail Battle | `qa/battle.test.js` covers weapons, terrain, CPU rounds and networking. `node qa/battle.cjs` exercises touch controls, spectating, a paired room and a rematch on the local server. |
+| Private parties | `qa/party-room.cjs` cycles through all nine modes in one two-browser room and checks guest votes, results and unchanged career totals |
 | Shared races | `qa/pair.cjs` with two clients, `--bots` for spectators or `--club` for a club rematch. `qa/season.cjs` covers clubs and ghosts. Set `PORTABLE=1` for device-only links |
 | Mobile and performance | `qa/phone.cjs` for touch and viewport changes, `qa/performance.cjs` for asset loading and the normal animation loop |
 

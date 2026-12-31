@@ -1,4 +1,6 @@
-import { games, eventNames } from './party-rules.js'
+import { compareBattle } from './battle.js'
+import { arenaName, limit, weaponNames } from './battle-map.js'
+import { games, eventNames, battleId } from './party-rules.js'
 import { partyLabel, partyStandings } from './party.js'
 import { courses } from './courses.js'
 import { crew, partyCount, trackOpen, trackOrder } from './career.js'
@@ -10,22 +12,38 @@ const pts = [2, 5, 6]
 function partyPrize(ui, career) {
   if (!career || career.testDrive) return ''
   const n = partyCount(career)
-  return '<div class="driver-prize">' + ui.face(11) + '<span>' +
-    (n >= 3 ? '<b>Riff unlocked</b> · Pick him on the home grid' :
-      '<b>Unlock Riff</b> · Finish 3 unique modes') + '</span><strong>' + Math.min(3,n) + '/3</strong></div>'
+  return (
+    '<div class="driver-prize">' +
+    ui.face(11) +
+    '<span>' +
+    (n >= 3
+      ? '<b>Riff unlocked</b> · Pick him on the home grid'
+      : '<b>Unlock Riff</b> · Finish 3 unique modes') +
+    '</span><strong>' +
+    Math.min(3, n) +
+    '/3</strong></div>'
+  )
 }
 export function partyMenu(ui, settings, career, id) {
   const cards = games
+    .map(([title], k) => ({ title, k }))
     .slice(1)
-    .map(([title], i) => {
-      const k = i + 1
+    .sort((a, b) => +(b.k === battleId) - +(a.k === battleId))
+    .map(({ title, k }) => {
+      const i = k - 1
+      if (k === battleId)
+        return `<button class="party-card battle-card" data-action="pickparty-${k}" aria-pressed="${id === k}">
+        ${career.partyModes & (1 << i) ? '<i class="party-check" aria-label="Completed">✓</i>' : ''}
+        ${ui.face(0)}<span>${title}<small>${arenaName} · Arena</small></span>
+        <div aria-hidden="true">${ui.icon('boomerang')}${ui.icon('mine')}</div></button>`
       return `<button class="party-card" style="${ui.coursePhoto(artwork[k])}" data-action="pickparty-${k}" aria-pressed="${id === k}">${career.partyModes & (1 << i) ? '<i class="party-check" aria-label="Completed">✓</i>' : ''}${ui.face(casts[k])}<span>${title}</span></button>`
     })
     .join('')
   const [name, text] = games[id]
   return ui.panel(
-    'Party races',
-    partyPrize(ui, career) + '<div class="party-grid">' +
+    'Party modes',
+    partyPrize(ui, career) +
+      '<div class="party-grid">' +
       cards +
       '</div>' +
       '<section class="party-pick"><div class="party-rule"><b>' +
@@ -33,9 +51,15 @@ export function partyMenu(ui, settings, career, id) {
       '</b>' +
       text +
       '</div>' +
-      '<div class="rule-pick"><button data-action="partymap-prev" aria-label="Previous track">‹</button><span>' +
-      courses[settings.track].name +
-      '</span><button data-action="partymap-next" aria-label="Next track">›</button></div>' +
+      (id === battleId
+        ? '<div class="battle-kit">' +
+          ['boomerang', 'mine', 'pulse', 'nitro']
+            .map((key, i) => '<span>' + ui.icon(key) + weaponNames[i + 1] + '</span>')
+            .join('') +
+          '</div>'
+        : '<div class="rule-pick"><button data-action="partymap-prev" aria-label="Previous track">‹</button><span>' +
+          courses[settings.track].name +
+          '</span><button data-action="partymap-next" aria-label="Next track">›</button></div>') +
       ui.btn('partyrun', 'Play with CPU', 'play', true) +
       ui.btn('partyhost', 'Host a party', 'group') +
       '<div class="solo-links"><button class="textbtn" data-action="races">Solo race</button><button class="textbtn" data-action="home">Back to menu</button></div></section>',
@@ -97,26 +121,33 @@ export function partyPodium(ui, p, career) {
   const sorted = partyStandings(p)
   const who = (c) => (c.bot ? crew[c.character].name : ui.safeName(c.name || crew[c.character].name))
   const show = (c) => (c.done ? clock(c.done) : 'DNF')
+  let place = 0
   const rows = sorted
     .map((c, i) => {
       const team = p.id === 8,
         duo = team || p.id === 4
       const mine = !p.directors.includes(p.me) && (c === p.target || (team && c.partner === p.target))
-      const score = pts.includes(p.id)
-        ? c.partyPoints + (p.id === 5 ? ' corners' : ' pts')
-        : p.id === 7
-          ? Math.max(0, c.d).toFixed(2) + ' m'
-          : team
-            ? c.done && c.partner.done
-              ? clock(Math.max(c.done, c.partner.done))
-              : 'DNF'
-            : show(c)
+      if (!i || p.id !== battleId || compareBattle(sorted[i - 1], c)) place = i + 1
+      const score =
+        p.id === battleId
+          ? c.partyPoints +
+            (c.partyPoints === 1 ? ' hit · ' : ' hits · ') +
+            (c.battle.tails ? c.battle.tails + (c.battle.tails === 1 ? ' tail' : ' tails') : 'out')
+          : pts.includes(p.id)
+            ? c.partyPoints + (p.id === 5 ? ' corners' : ' pts')
+            : p.id === 7
+              ? Math.max(0, c.d).toFixed(2) + ' m'
+              : team
+                ? c.done && c.partner.done
+                  ? clock(Math.max(c.done, c.partner.done))
+                  : 'DNF'
+                : show(c)
       const label = team ? who(c) + ' + ' + who(c.partner) : duo ? c.pilots.map(who).join(' + ') : who(c)
       return (
         '<li class="' +
         (mine ? 'mine' : '') +
         '"><em>' +
-        (i + 1) +
+        place +
         '</em>' +
         ui.face(c.character) +
         '<span>' +
@@ -133,9 +164,26 @@ export function partyPodium(ui, p, career) {
       : '<p>Waiting for the host to start the next round.</p>'
     : ui.btn('partyrun', 'Play again', 'retry', true) + ui.btn('party', 'Change mode', 'flag')
   return ui.panel(
-    games[p.id][0],
-    '<ol class="party-board">' + rows + '</ol>' + partyPrize(ui, career) + options + ui.btn('home', 'Main menu', 'home'),
+    p.id === battleId
+      ? compareBattle(sorted[0], sorted[1]) === 0
+        ? 'Draw!'
+        : sorted[0] === p.target
+          ? 'You win!'
+          : who(sorted[0]) + ' wins!'
+      : games[p.id][0],
+    '<ol class="party-board">' +
+      rows +
+      '</ol>' +
+      partyPrize(ui, career) +
+      options +
+      ui.btn('home', 'Main menu', 'home'),
     'Party results · ' +
-      (p.id === 7 ? '30 second sprint' : p.id === 8 ? 'Second kart sets the time' : 'Free play'),
+      (p.id === battleId
+        ? 'Tail Battle · ' + (p.time >= limit - 0.01 ? 'Time up' : arenaName)
+        : p.id === 7
+          ? '30 second sprint'
+          : p.id === 8
+            ? 'Second kart sets the time'
+            : 'Free play'),
   )
 }

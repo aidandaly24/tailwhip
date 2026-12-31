@@ -1,4 +1,6 @@
-import { partyId, keyOf, eventNames, newPad, readPad, writePad } from './party-rules.js'
+import { battleBot, compareBattle, endBattle, startBattle } from './battle.js'
+import { battlePacket, receiveBattle } from './battle-wire.js'
+import { battleId, partyId, keyOf, eventNames, newPad, readPad, writePad } from './party-rules.js'
 import { L, bend } from './courses.js'
 import { crew } from './career.js'
 import { cpu, order } from './sim.js'
@@ -123,6 +125,7 @@ export function party(id, cars, room = null) {
   p.holder = ordered[(Math.floor((room?.epoch || 0) / 1000) + 1) % ordered.length]
   if (id === 1) p.holder.core = true
   p.target = cars.find((c) => c.pilots.some((t) => t.slot === p.me)) || cars[0]
+  if (id === battleId) startBattle(p)
   return p
 }
 
@@ -131,7 +134,14 @@ export function sendPad(p, controls) {
   const press = { ...controls, bank: !!(controls.bank || p.bank), duo: !!(controls.duo || p.duo) }
   p.bank = p.duo = false
   if (!room) return press
+  // In Tail Battle the otherwise unused vote field remembers the direction
+  // of a quick throw, even if the button was released before the next sync.
+  const use = room.partyPad[2]
   writePad(room.partyPad, press, p.ballot)
+  if (p.id === battleId) {
+    if (room.partyPad[2] !== use) p.throwRear = !!press.rear
+    room.partyPad[8] = +!!p.throwRear
+  }
   const state = p.pads.get(p.me)
   if (state) {
     state.current = room.partyPad
@@ -154,9 +164,11 @@ export function partyKeys(p, c, controls, level, auto) {
   const pad = p.pads.get(slot)
   let keys
   if (!seat.bot && slot === p.me && !auto) keys = controls
-  else if (p.room && !seat.bot && slot !== p.me && pad && p.time - pad.at < 2.2)
+  else if (p.room && !seat.bot && slot !== p.me && pad && p.time - pad.at < 2.2) {
     keys = readPad(pad.current, pad.old)
-  else {
+    if (p.id === battleId && keys.use) keys.rear = !!pad.current[8]
+  } else {
+    if (p.id === battleId) return battleBot(p, c, level)
     keys = cpu(c, p.cars[0].d, level, p.cars)
     keys.bank = c.multiplier >= 2 + (keyOf(c) % 3)
     keys.duo = p.time >= c.duoReady + 2
@@ -343,6 +355,7 @@ function chaos(p) {
 export function partyTick(p, time) {
   if (!p.primary || p.ended) return
   p.time = time
+  if (p.id === battleId) return endBattle(p)
   if (p.id === 1) potato(p)
   if (p.id === 3) chaos(p)
   for (const c of p.cars) {
@@ -372,6 +385,7 @@ export function partyTick(p, time) {
   }
 }
 export function partyStandings(p) {
+  if (p.id === battleId) return [...p.ordered].sort(compareBattle)
   const list = [...p.cars]
   const precise = (a, b) =>
     (a.done && b.done
@@ -420,6 +434,7 @@ export function partyLabel(p) {
 const ms = (n) => Math.max(0, Math.min(1e6, Math.round((n || 0) * 1000)))
 export function exportParty(p) {
   if (!p?.primary) return
+  if (p.id === battleId) return battlePacket(p)
   const meta = [
     ms(p.time),
     p.id === 1 && p.holder ? keyOf(p.holder) + 1 : 0,
@@ -453,6 +468,8 @@ export function exportParty(p) {
 }
 export function adoptParty(p, world, seen) {
   if (!p || p.primary || !world || seen <= p.seen || p.ended) return
+  if (p.id === battleId) return receiveBattle(p, world, seen)
+  if (world.battle) return
   const { meta, rows } = world
   const find = (key) => p.cars.find((c) => keyOf(c) === key)
   const byTime = meta[0] / 1000

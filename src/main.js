@@ -13,7 +13,9 @@ import {
 import { restoreBook, rivalSeries, rivalryPage, rivalryRecap } from './grudge.js'
 import { party, sendPad, partyKeys, takeVault, saveVault, partyTick } from './party.js'
 import { partyMenu, partyControls, partyHud, partyPodium, nextMap } from './party-ui.js'
-import { games } from './party-rules.js'
+import { games, battleId, partyMask } from './party-rules.js'
+import { battleStep, battleFocus, switchFocus } from './battle.js'
+import { battleHud, battleNames } from './battle-hud.js'
 import {
   pursuitGoal,
   trophyRun,
@@ -118,7 +120,7 @@ let destination = null, mapBack = 'races'
 let chapter = null,
   scene = null
 let contest = null,
-  gameChoice = 1,
+  gameChoice = battleId,
   hostingGame = 0
 let film = null,
   duel = null,
@@ -135,7 +137,7 @@ function resetFilm() {
   leaveStudio()
   replay = null
   watchCam = 0
-  film = trial || bench ? null : finishReel(cars)
+  film = trial || bench || contest?.id === battleId ? null : finishReel(cars)
   duel =
     series && !online
       ? cupDuel(series, cars)
@@ -468,7 +470,7 @@ checkSelection()
 function syncCareer() {
   const current = read(key)
   if (!current?.career) return
-  const stamps = (current.career.partyModes | career.partyModes) & 255
+  const stamps = (current.career.partyModes | career.partyModes) & partyMask
   if (stamps) career.partyModes = stamps
   if (current.career.races <= career.races) return
   career = profile(current.career)
@@ -895,7 +897,7 @@ function openRoom(join, request) {
           window.raceHealth?.(online.publicRace ? (online.kind === 'casual' ? 'public' : online.kind) : 'friends')
         online.warming = false
         boardTab = null
-        pickTrack(online.course)
+        if (online.game !== battleId) pickTrack(online.course)
         focusIndex = podium = 0
         trial = false
         tape = series = null
@@ -963,7 +965,9 @@ async function copyLink() {
 function onlineStep(dt) {
   count = (online.epoch - online.now()) / 1000
   if (count > 5.7) count = 5.7
-  if (mode === 'race' && !cars[0].launched) revGrid(cars[0], count, revPressed(), dt)
+  // An arena has a free start. No launch bonus for the room captain.
+  if (mode === 'race' && contest?.id !== battleId && !cars[0].launched)
+    revGrid(cars[0], count, revPressed(), dt)
   if (count > 0) {
     hud()
     return
@@ -1044,21 +1048,23 @@ function start(kind = 'quick', resume = null) {
     save()
   }
   if (!trial) ghostRun = null
-  pickTrack(
-    lineRun
-      ? movie.m.track
-      : chapter !== null
-        ? episodes[chapter].track
-        : practice
-          ? (lessons[resume].track ?? 0)
-          : bench
-            ? 0
-            : trial && ghostRun
-              ? ghostRun.track
-              : series
-                ? cups[series.id].tracks[series.round]
-                : settings.track,
-  )
+  if (kind !== 'party' || gameChoice !== battleId) {
+    pickTrack(
+      lineRun
+        ? movie.m.track
+        : chapter !== null
+          ? episodes[chapter].track
+          : practice
+            ? (lessons[resume].track ?? 0)
+            : bench
+              ? 0
+              : trial && ghostRun
+                ? ghostRun.track
+                : series
+                  ? cups[series.id].tracks[series.round]
+                  : settings.track,
+    )
+  }
   raceJob = challenge(career, trial)
   focusIndex = podium = 0
   const char = series?.character ?? settings.character
@@ -1140,7 +1146,7 @@ function lapTick(dt) {
   const player = cars[0]
   if (count > 0) {
     count -= dt
-    if (!lineRun) revGrid(player, count, revPressed(), dt)
+    if (!lineRun && contest?.id !== battleId) revGrid(player, count, revPressed(), dt)
     return
   }
   // On a busy frame an up/down pair can arrive between two simulation
@@ -1182,6 +1188,11 @@ function lapTick(dt) {
   sim += dt
   time = sim + (lineRun ? movie.m.start / 1000 : 0)
   const keys = contest ? sendPad(contest, controls) : controls
+  if (contest?.id === battleId) {
+    battleStep(contest, dt, (c) => partyKeys(contest, c, keys, settings.level, automation))
+    if (contest.ended && !online) endParty()
+    return
+  }
   if (contest && !contest.primary) {
     film?.record(sim)
     return
@@ -1357,6 +1368,7 @@ function change(action) {
     pickTrack(0)
     return renderUI()
   }
+  if (kind === 'watchkart' && mode === 'race' && contest?.id === battleId) return switchFocus(contest)
   if (kind === 'pickparty' && mode === 'party' && games[+key] && +key > 0) {
     gameChoice = +key
     return renderUI()
@@ -1833,7 +1845,10 @@ function change(action) {
     return
   }
   if (kind === 'home') {
-    if (movie || waitingMoment || query.has('moment') || location.hash.startsWith('#moment='))
+    if (
+      movie || waitingMoment || query.has('moment') || query.get('party') === 'battle' ||
+      location.hash.startsWith('#moment=')
+    )
       window.history.replaceState(null, '', location.pathname)
     lineRun = waitingMoment = false
     movie = null
@@ -1940,8 +1955,8 @@ layer.addEventListener('pointerdown', (e) => {
         pad,
       }
       turnThumb(e)
-    } else if (key === 'KeyE' && canAimBack(cars[0]?.item)) {
-      aiming = { id: e.pointerId, y: e.clientY, back: false, item: cars[0].item }
+    } else if (key === 'KeyE' && (cars[0]?.battle?.weapon === 1 || canAimBack(cars[0]?.item))) {
+      aiming = { id: e.pointerId, y: e.clientY, back: false, item: cars[0].battle?.weapon ?? cars[0].item }
     } else {
       inputs.add(key)
       if (key === 'KeyE') queuedItem = true
@@ -2035,7 +2050,7 @@ function release(e) {
   if (b) {
     pointers.delete(e.pointerId)
     if (aiming?.id === e.pointerId) {
-      if (e.type === 'pointerup' && cars[0]?.item === aiming.item) {
+      if (e.type === 'pointerup' && (cars[0]?.battle?.weapon ?? cars[0]?.item) === aiming.item) {
         queuedItem = true
         queuedRear = e.clientY - aiming.y > 22
       }
@@ -2184,6 +2199,10 @@ addEventListener('keydown', (e) => {
     return
   }
   if (mode === 'race') {
+    if (!e.repeat && e.code === 'Space' && contest?.id === battleId && !contest.target.battle.tails) {
+      e.preventDefault()
+      return switchFocus(contest)
+    }
     if (!e.repeat && e.code === 'Space' && count <= 0) queuedTrick = true
     if (!e.repeat && e.code === 'KeyF' && count <= 0) queuedFuse = true
     if (!e.repeat && e.code === 'KeyX' && count <= 0) queuedSwap = true
@@ -2326,7 +2345,7 @@ function renderUI() {
       if (contest) {
         const root = layer.querySelector('.hud')
         root.classList.add('party-race')
-        root.insertAdjacentHTML('beforeend', partyControls(contest))
+        if (contest.id !== battleId) root.insertAdjacentHTML('beforeend', partyControls(contest))
         root.querySelector('.preamble small').textContent = games[contest.id][0]
       }
       if (online?.publicRace) {
@@ -2435,7 +2454,7 @@ function renderUI() {
 function updateAudio() {
   const racing = (mode === 'race' && (!lesson || lesson.started)) || mode === 'spectate'
   drive(
-    cars[focusIndex],
+    contest?.id === battleId && racing ? battleFocus(contest) : cars[focusIndex],
     racing,
     mode === 'results',
     settings,
@@ -2454,6 +2473,11 @@ function unlockAudio() {
 for (const type of ['pointerdown', 'pointerup', 'keydown'])
   addEventListener(type, unlockAudio, { capture: true, once: true })
 function hud() {
+  if (contest?.id === battleId) {
+    if (!exitPrompt) battleHud(ui, contest, count, !!gamepad)
+    updateAudio()
+    return
+  }
   ui.update(
     cars,
     ranking,
@@ -2538,7 +2562,10 @@ function frame(now) {
     metrics.frame(now, !document.hidden && count <= 0 && !exitPrompt, settings.quality)
   const previousPad = gamepad
   gamepad = mode === 'race' && !exitPrompt ? controller() : null
-  if (gamepad?.drift && !previousPad?.drift && count <= 0) queuedTrick = true
+  if (gamepad?.drift && !previousPad?.drift && count <= 0) {
+    if (contest?.id === battleId && !contest.target.battle.tails) switchFocus(contest)
+    else queuedTrick = true
+  }
   if (bench && mode === 'race') {
     const stats = bench(now, count, document.visibilityState === 'visible')
     if (stats) {
@@ -2618,6 +2645,7 @@ function frame(now) {
     if (!inRace) lastMenuFrame = now
     view.draw({
       mode: mode === 'lessonResult' ? 'paused' : mode,
+      battle: inRace && contest?.id === battleId ? contest : null,
       cars,
       time: inRace ? time : menuTime,
       dt,
@@ -2646,7 +2674,9 @@ function frame(now) {
       intro: Math.min(1, Math.max(0, 1 - (count - 3) / (online ? 2.7 : 2.1))),
       ghost: lineRun ? movie.ghost(sim) : tape?.frame(sim) || null,
     })
-    if (mode === 'race' && count <= 0 && !trial) {
+    if (mode === 'race' && count <= 0 && contest?.id === battleId && online && !exitPrompt)
+      battleNames(view, contest)
+    if (mode === 'race' && count <= 0 && !trial && contest?.id !== battleId) {
       ui.pursuit(view.pressure, duel)
       if (duel) ui.rivalMarker(duel, view, cars[0])
     }
@@ -2730,6 +2760,7 @@ async function boot() {
   else if (!testDrive && team) openDeviceClub(team, query.get('title'))
   else if (!testDrive && ghostCode) void socialPage(ghostCode, 'ghost')
   else if (!testDrive && clubCode) void socialPage(clubCode, 'club')
+  else if (!testDrive && query.get('party') === 'battle') mode = 'party'
   else if (testDrive && query.get('school') === '1') {
     mode = 'school'
   } else if (testDrive) {

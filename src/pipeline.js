@@ -526,7 +526,7 @@ export function upgrade(ctx, textures) {
     invVP: inv,
     sunVP: sun.shadow.matrix,
   })
-  const shadows = fleetCaster(scene, karts, ctx.batches)
+  const shadows = fleetCaster(ctx.fleet, karts, ctx.batches)
   const roadUp = V(0, 1, 0)
   const lens = new T.Vector2()
   const slope = new T.Euler()
@@ -592,7 +592,7 @@ export function upgrade(ctx, textures) {
       sun.shadow.mapSize.set(size, size)
     }
   }
-  function render({ focus, dt, menu: isMenu, results, cut, car, capture, reduced }) {
+  function render({ focus, dt, menu: isMenu, results, cut, car, capture = false, reduced, arena = null }) {
     if (menu !== isMenu || ceremony !== results || fixed !== capture) {
       ceremony = results
       menu = isMenu
@@ -610,24 +610,26 @@ export function upgrade(ctx, textures) {
       }
     }
     if (cut) history = false
-    vary(ctx, dome)
-    dome.position.copy(camera.position)
-    let target = ceremony ? focus : road(car.d + (menu ? 0 : 10), car.x).p
-    const look = profile(dome.material.uniforms.theme.value)
+    if (!arena) {
+      vary(ctx, dome)
+      dome.position.copy(camera.position)
+    }
+    const target = ceremony || arena ? focus : road(car.d + (menu ? 0 : 10), car.x).p
+    const look = profile(arena ? 2 : dome.material.uniforms.theme.value)
     stabilizeSun(sun, target)
     mobileOutput.u.toneMappingExposure.value = output.u.toneMappingExposure.value = look.exposure
     output.u.tint.value.set(look.tint)
     sun.updateMatrixWorld()
     sun.shadow.updateMatrices(sun)
-    const screen = fast && fp && !ceremony
+    const screen = fast && fp && !ceremony && !arena
     if (screen) {
       const a = road(car.d)
       roadUp.set(0, 1, 0).applyEuler(slope.set(a.pitch, a.yaw, 0, 'YXZ')).transformDirection(camera.matrixWorldInverse)
       lens.set(camera.projectionMatrix.elements[0], camera.projectionMatrix.elements[5])
     }
     const skipMirror = history && frame % 2 === 1
-    const mirror = reflect.prepare(focus, car, !fast && !ceremony, skipMirror, screen)
-    ctx.track.cull(camera, sun.shadow.getFrustum(), mirror)
+    const mirror = !arena && reflect.prepare(focus, car, !fast && !ceremony, skipMirror, screen)
+    if (!arena) ctx.track.cull(camera, sun.shadow.getFrustum(), mirror)
     shadows(fast && !ceremony)
     if (mirror && !skipMirror) reflect.draw()
     renderer.shadowMap.needsUpdate =
@@ -641,7 +643,7 @@ export function upgrade(ctx, textures) {
     inv.copy(mat).invert()
     if (!history) prev.copy(mat)
     renderer.setRenderTarget(current)
-    renderer.render(scene, camera)
+    renderer.render(arena || scene, camera)
     renderer.userDataStats = { ...renderer.info.render }
     if (fast || ceremony) {
       mobileOutput.run(renderer, null)
@@ -671,7 +673,7 @@ export function upgrade(ctx, textures) {
     }
     output.u.img.value = write.texture
     output.u.amount.value = low ? 0 : look.bloom
-    output.u.shafts.value = sun.shadow.map && fp ? look.shafts : 0
+    output.u.shafts.value = !arena && sun.shadow.map && fp ? look.shafts : 0
     output.u.mist.value = look.mist
     if (output.u.shafts.value) {
       air.u.occluders.value = sun.shadow.map.texture

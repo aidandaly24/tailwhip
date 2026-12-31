@@ -66,6 +66,7 @@ const parties = [
   'Risk It',
   'Photo Finish',
   'Double Trouble',
+  'Tail Battle',
 ]
 const day = (ms) => new Date(ms).toISOString().slice(0, 10)
 const dateText = (date) =>

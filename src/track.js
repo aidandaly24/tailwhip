@@ -45,6 +45,56 @@ function label(title, color, base) {
   })
   return surface(0xffffff, 0.71, 0.02, { map, side: T.DoubleSide })
 }
+export function tailPickup() {
+  // A two-sided brush, polished to a warm edge. The inset tip is raised
+  // on each face so the pickup has a clear silhouette even seen in reverse.
+  const core = surface(0xff7b10, 0.23, 0.61, { emissive: 0xf33c06, emissiveIntensity: 0.32 })
+  const rim = surface(0xffce32, 0.24, 0.52, { emissive: 0xff910e, emissiveIntensity: 1.28 })
+  const mark = surface(0xfff9cf, 0.2, 0.22, { emissive: 0xffe9ad, emissiveIntensity: 1.75 })
+  const token = new T.Group()
+  const tail = new T.Shape()
+  tail.moveTo(-0.52, -0.52)
+  tail.bezierCurveTo(-0.4, -0.2, -0.49, 0.1, -0.21, 0.33)
+  tail.bezierCurveTo(0.02, 0.52, 0.32, 0.35, 0.49, 0.61)
+  tail.bezierCurveTo(0.61, 0.17, 0.53, -0.31, 0.18, -0.45)
+  tail.bezierCurveTo(-0.09, -0.57, -0.27, -0.38, -0.52, -0.52)
+  const tip = new T.Shape()
+  tip.moveTo(-0.07, 0.435)
+  tip.bezierCurveTo(0.14, 0.485, 0.36, 0.429, 0.49, 0.61)
+  tip.bezierCurveTo(0.57, 0.37, 0.584, 0.164, 0.51, -0.044)
+  tip.lineTo(0.33, 0.13)
+  tip.lineTo(0.25, 0.025)
+  tip.lineTo(0.16, 0.25)
+  tip.lineTo(0.04, 0.195)
+  tip.lineTo(-0.07, 0.435)
+  const brush = (shape, depth, bevel) =>
+    new T.ExtrudeGeometry(shape, {
+      depth,
+      bevelThickness: bevel,
+      bevelSize: bevel,
+      bevelSegments: 2,
+      curveSegments: 7,
+    })
+  place(token, brush(tail, 0.16, 0.045), core, 0, 0, -0.08)
+  for (const side of [-1, 1]) {
+    place(token, brush(tip, 0.015, 0.009), mark, 0, 0, side * 0.134 - 0.0075)
+    place(
+      token,
+      new T.TorusGeometry(0.744, 0.036, 6, 34, Math.PI * 1.63),
+      rim,
+      0,
+      0,
+      0.055 * side,
+      0,
+      0,
+      -0.51,
+    )
+  }
+  place(token, new T.OctahedronGeometry(0.115), mark, 0.754, 0, 0)
+  combine(token)
+  return { token, core }
+}
+
 // A single HDR texture set and road reflection shader survive circuit changes.
 export function circuit(scene) {
   const track = {}
@@ -721,52 +771,7 @@ function build(scene, prev) {
       batches.push(roadsideBatch(mesh, poses, colors, compact && range < 230 ? range * 0.84 : range, submit))
     }
   }
-  // A two-sided brush, polished to a warm edge. The inset tip is raised
-  // on each face so the pickup has a clear silhouette even seen in reverse.
-  const core = surface(0xff7b10, 0.23, 0.61, { emissive: 0xf33c06, emissiveIntensity: 0.32 })
-  const rim = surface(0xffce32, 0.24, 0.52, { emissive: 0xff910e, emissiveIntensity: 1.28 })
-  const mark = surface(0xfff9cf, 0.2, 0.22, { emissive: 0xffe9ad, emissiveIntensity: 1.75 })
-  const token = new T.Group()
-  const tail = new T.Shape()
-  tail.moveTo(-0.52, -0.52)
-  tail.bezierCurveTo(-0.4, -0.2, -0.49, 0.1, -0.21, 0.33)
-  tail.bezierCurveTo(0.02, 0.52, 0.32, 0.35, 0.49, 0.61)
-  tail.bezierCurveTo(0.61, 0.17, 0.53, -0.31, 0.18, -0.45)
-  tail.bezierCurveTo(-0.09, -0.57, -0.27, -0.38, -0.52, -0.52)
-  const tip = new T.Shape()
-  tip.moveTo(-0.07, 0.435)
-  tip.bezierCurveTo(0.14, 0.485, 0.36, 0.429, 0.49, 0.61)
-  tip.bezierCurveTo(0.57, 0.37, 0.584, 0.164, 0.51, -0.044)
-  tip.lineTo(0.33, 0.13)
-  tip.lineTo(0.25, 0.025)
-  tip.lineTo(0.16, 0.25)
-  tip.lineTo(0.04, 0.195)
-  tip.lineTo(-0.07, 0.435)
-  const brush = (shape, depth, bevel) =>
-    new T.ExtrudeGeometry(shape, {
-      depth,
-      bevelThickness: bevel,
-      bevelSize: bevel,
-      bevelSegments: 2,
-      curveSegments: 7,
-    })
-  place(token, brush(tail, 0.16, 0.045), core, 0, 0, -0.08)
-  for (const side of [-1, 1]) {
-    place(token, brush(tip, 0.015, 0.009), mark, 0, 0, side * 0.134 - 0.0075)
-    place(
-      token,
-      new T.TorusGeometry(0.744, 0.036, 6, 34, Math.PI * 1.63),
-      rim,
-      0,
-      0,
-      0.055 * side,
-      0,
-      0,
-      -0.51,
-    )
-  }
-  place(token, new T.OctahedronGeometry(0.115), mark, 0.754, 0, 0)
-  combine(token)
+  const { token, core } = tailPickup()
   // All gates share four instanced parts. The view animates light-weight transforms.
   const doubles = gates.map((g) => doubleGate(g))
   const capacity = gates.length + doubles.filter(Boolean).length

@@ -22,7 +22,13 @@ export const games = [
     'Double Trouble',
     'Share two items with a teammate. Tap Duo to fire both signatures. Your team time is your last finish.',
   ],
+  [
+    'Tail Battle',
+    'Three tails each. Grab gold pickups and hit rivals to take a tail. Last kart standing wins.',
+  ],
 ]
+export const battleId = 9
+export const partyMask = (1 << (games.length - 1)) - 1
 export const eventNames = ['Rocket fuel', 'Moon hop', 'Ice storm']
 export const partyId = (n) => (Number.isInteger(n) && n > 0 && n < games.length ? n : 0)
 export const teamRace = (id) => id === 4 || id === 8

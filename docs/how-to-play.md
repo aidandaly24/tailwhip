@@ -162,6 +162,7 @@ Open **Party** on the home screen and pick **Play with CPU** or **Host a party**
 
 | Mode | Win condition |
 | --- | --- |
+| [Tail Battle](#tail-battle) | Be the last kart with a tail, or have the most tails when time runs out. |
 | Hot Potato | Pass the core with a bump before it blows. Finish first. |
 | Bounty Hunt | Earn three points per tag plus points for finish position. Follow the marked target. |
 | Chaos Director | Race through a rule change every 12 seconds. Guests can spectate and vote. If nobody spectates, drivers vote instead. |
@@ -172,6 +173,23 @@ Open **Party** on the home screen and pick **Play with CPU** or **Host a party**
 | Double Trouble | Share two item slots. Use Duo for both signatures. The second teammate to finish sets the team time. |
 
 Team modes pair players in lobby order and fill missing partners with CPUs.
+
+### Tail Battle
+
+[Open Tail Battle](https://www.playtailwhip.com/?party=battle) or select **Party → Tail Battle**. **Play with CPU** gives you seven opponents. For a private match, choose **Host a party**, create the room and send the invite link. Turn off **Fill empty seats with CPU drivers** for a duel or a friends-only game.
+
+Each kart carries three tails. A weapon hit costs one tail and gives the victim about three seconds of protection. Regular bumps are safe. Lose your last tail and you can follow the survivors with **Next kart**, Space or A on a controller. At 1 minute 45 seconds the kart with the most tails wins. Hits break ties. Identical scores share the win.
+
+Sunset Key has a banked outer loop, four towers for cover and four jump pads leading into the middle. Approach an orange pad at speed toward the centre to jump. Brake to slow down and keep holding to reverse. Follow the gold dots on the radar to find a pickup. Each one returns independently after roughly three to five seconds. Use the weapon you have before collecting another.
+
+| Weapon | How to use it |
+| --- | --- |
+| Boomerang | Aim at a rival on the way out or steer across their path to catch them on the return. Each rival can lose one tail per throw. |
+| Mine | Leave one behind on a busy route. It takes a moment to arm and cannot hit its owner. Look for red dots on the radar. |
+| Pulse | Fire inside a group to hit several karts at once. Duck behind a tower to block a pulse. |
+| Ram | Line up a rival and boost into them. Two active Rams cancel on contact. |
+
+Tap the item button, press **E** or use **B** on a controller. To throw a boomerang behind you, swipe down on the item button, press **Q** or use **X** on a controller.
 
 ## Time trials and ghosts
 

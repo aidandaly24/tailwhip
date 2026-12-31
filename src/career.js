@@ -1,3 +1,4 @@
+import { partyId, partyMask } from './party-rules.js'
 import { validLevel } from './difficulty.js'
 import { restoreRally } from './weekly.js'
 import { awardMastery } from './mastery.js'
@@ -111,13 +112,12 @@ export const prices = {
 }
 export function partyCount(p) {
   let n = 0
-  for (let bits = p.partyModes & 255; bits; bits &= bits - 1) n++
+  for (let bits = p.partyModes & partyMask; bits; bits &= bits - 1) n++
   return n
 }
 export function stampParty(p, contest) {
   if (p.testDrive || !contest.ended || !contest.target?.done || contest.target.dnf ||
-      contest.directors.includes(contest.me) || !Number.isInteger(contest.id) ||
-      contest.id < 1 || contest.id > 8) return false
+      contest.directors.includes(contest.me) || !partyId(contest.id)) return false
   const bit = 1 << (contest.id - 1)
   if (p.partyModes & bit) return false
   p.partyModes = (p.partyModes || 0) | bit
@@ -195,7 +195,7 @@ export function profile(data = {}) {
   return {
     ...(legacyTracks ? { legacyTracks } : {}),
     ...(n(data?.tour, 5) ? { tour: n(data.tour, 5), badges: n(data.badges, 31) } : {}),
-    ...(n(data?.partyModes, 255) ? { partyModes: n(data.partyModes, 255) } : {}),
+    ...(n(data?.partyModes, partyMask) ? { partyModes: n(data.partyModes, partyMask) } : {}),
     mastery: array(data?.mastery, crew.length, 9999999),
     hiddenGear: n(data?.hiddenGear, 4095),
     xp: n(data?.xp),

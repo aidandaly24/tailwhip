@@ -264,7 +264,7 @@ async function handle(msg) {
   me.seen = now()
   me.left = op === 'leave'
   if (control.game && control.epoch && msg.epoch === control.epoch) {
-    const input = partyEnvelope(msg, me.slot)
+    const input = partyEnvelope(msg, me.slot, control.game)
     me.party = { ...input, at: now() }
     me.state = null
     me.bots = []

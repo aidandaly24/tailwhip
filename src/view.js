@@ -1,3 +1,4 @@
+import { battleScene } from './battle-view.js'
 import { runawayTrophy } from './trophy.js'
 import { racingFlair, whipPose } from './flair.js'
 import { driverGear, kartGear } from './regalia.js'
@@ -62,18 +63,22 @@ export async function createView(root, settings, progress, stage) {
   const flair = racingFlair(scene)
   const prize = runawayTrophy(scene)
   await stage(83, 'Preparing karts')
+  // The arena borrows this complete rig, including instanced arms and
+  // wheels. No duplicate character meshes or extra WebGL context.
+  const fleet = new T.Group()
+  scene.add(fleet)
   const karts = [kart(), rival(1)]
   for (let i = 2; i < 8; i++) karts.push(rival(i, karts[1]))
   const ghostKart = rival(1, karts[1])
-  const batches = batchRivals(scene, karts.slice(1))
-  const sleeves = batchArms(scene, karts.slice(1))
+  const batches = batchRivals(fleet, karts.slice(1))
+  const sleeves = batchArms(fleet, karts.slice(1))
   const fx = karts.map((g) => {
     const contact = new T.Group()
     // Keep projected tire contact on the road when the chassis is in flight.
     for (const mesh of [...g.children])
       if (mesh.isMesh && mesh.material === g.userData.shadow.material) contact.add(mesh)
     g.userData.contact = contact
-    scene.add(g, contact)
+    fleet.add(g, contact)
     return effects(g, scene)
   })
   const podiumUpdate = podiumScene(scene)
@@ -123,7 +128,7 @@ export async function createView(root, settings, progress, stage) {
   if (!base) await stage(90, 'Setting up lighting')
   const pipeline = base
     ? null
-    : upgrade({ renderer, camera, scene, sky, sun, track, karts, batches, settings }, textures)
+    : upgrade({ renderer, camera, scene, sky, sun, track, karts, batches, fleet, settings }, textures)
   let width,
     height,
     fov = 56,
@@ -133,7 +138,7 @@ export async function createView(root, settings, progress, stage) {
   const menuCar = driver(0)
   menuCar.d = 23
   menuCar.x = 0
-  let fittingRoom, fittingDriver
+  let fittingRoom, fittingDriver, arena
   function resize() {
     width = innerWidth
     height = innerHeight
@@ -195,10 +200,21 @@ export async function createView(root, settings, progress, stage) {
     orbit = null,
     conversation = null,
     chaseCup = null,
+    battle = null,
     cut = false,
     ranking = [],
   }) {
     const reduced = motionPreference.matches
+    if (battle) {
+      arena ??= battleScene({
+        scene, camera, track, karts, fleet, batches, sleeves, seats, sun, fx, settings, renderer, pipeline,
+      })
+      arena.draw(battle, { dt, time, count, rear, intro, reduced, width, height })
+      lastMode = 'battle'
+      frames++
+      return
+    }
+    if (fleet.parent !== scene) arena.release()
     if (currentCourse !== courseId) setCourse(courseId)
     const race = ['race', 'paused', 'spectate'].includes(mode) && cars.length > 0,
       results = mode === 'results' && cars.length > 0,

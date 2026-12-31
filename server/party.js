@@ -1,11 +1,18 @@
 import { clean } from './packets.js'
-import { validPad } from '../src/party-rules.js'
+import { validBattle } from '../src/battle-wire.js'
+import { battleId, validPad } from '../src/party-rules.js'
 const uint = (v, limit) => Number.isInteger(v) && v >= 0 && v <= limit
 // A guest can only send its own controls and a vote. The authenticated
 // party captain may publish the shared world, never a new grid or identity.
-export function partyEnvelope(msg, slot) {
+export function partyEnvelope(msg, slot, game = null) {
   const pad = validPad(msg.pad)
   if (slot !== 0 || !msg.world) return { pad }
+  if (msg.world.battle === 1) {
+    if (game !== null && game !== battleId) return { pad }
+    const world = validBattle(msg.world)
+    return world ? { pad, world } : { pad }
+  }
+  if (game === battleId) return { pad }
   const { rows, meta } = msg.world
   if (
     !Array.isArray(rows) ||

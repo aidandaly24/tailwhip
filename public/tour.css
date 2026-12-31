@@ -562,7 +562,7 @@
   top: max(30%, calc(var(--top) + 171px));
 }
 
-/* Keep all eight party choices visible while the selected rule changes. */
+/* Keep all party choices visible while the selected rule changes. */
 .panel:has(.party-grid) {
   width: min(96vw, 670px);
   max-height: 96dvh;

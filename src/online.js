@@ -1,4 +1,5 @@
-import { partyGrid, games } from './party-rules.js'
+import { arenaName } from './battle-map.js'
+import { battleId, partyGrid, games } from './party-rules.js'
 import { adoptParty, exportParty, remotePad } from './party.js'
 import { board } from './switches.js'
 import { pack, unpackExtra } from './packet.js'
@@ -114,6 +115,7 @@ export function onlineUI(room, phase, cars, extra = '', nickname = '', boardTab 
       'Race friends',
     )
   const host = room.slot === 0
+  const battle = room.game === battleId
   const completed = room.log.length
   if (phase === 'results') return raceBoard(room, cars, extra, boardTab)
   const score = standings(room)
@@ -150,8 +152,10 @@ export function onlineUI(room, phase, cars, extra = '', nickname = '', boardTab 
         ' · ' +
         (room.game === 3 && p.director ? 'Director' : crew[p.character].name) +
         '<span>' +
-        (score.find((s) => s.seat === p.seat)?.points || 0) +
-        ' pts</span></div>',
+        (battle
+          ? (p.slot === 0 ? 'Host' : 'Ready')
+          : (score.find((s) => s.seat === p.seat)?.points || 0) + ' pts') +
+        '</span></div>',
     )
     .join('')
   return panel(
@@ -177,13 +181,15 @@ export function onlineUI(room, phase, cars, extra = '', nickname = '', boardTab 
         : '') +
       '<div class="slot-grid">' +
       list +
-      '</div><h3>Vote for a track</h3><div class="votes">' +
-      votes +
-      '</div><p id="roomhint">' +
+      '</div>' +
+      (battle ? '<h3>' + arenaName + ' · Arena</h3>'
+        : '<h3>Vote for a track</h3><div class="votes">' + votes + '</div>') +
+      '<p id="roomhint">' +
       (room.retrying
         ? 'Reconnecting…'
         : room.members.length === 1
           ? 'Send the link to a friend to start.'
+          : battle ? '1:45 limit · Most tails wins · Hits break ties'
           : courses[room.course].name + ' leads · Host breaks ties') +
       '</p>' +
       (host
@@ -191,7 +197,7 @@ export function onlineUI(room, phase, cars, extra = '', nickname = '', boardTab 
           (room.fill ? '✓ ' : '') +
           'Fill empty seats with CPU drivers</button>'
         : '<p>Waiting for the host to start.</p>') +
-      (host && room.members.length > 1 ? btn('launch', 'Start race', 'play', true) : '') +
+      (host && room.members.length > 1 ? btn('launch', battle ? 'Start battle' : 'Start race', 'play', true) : '') +
       btn('home', 'Leave room', 'left'),
     room.members.length +
       ' / 8 friends · ' +
@@ -358,7 +364,7 @@ export class Online {
     if (c.done) c.d = p.state[0]
   }
   move(dt) {
-    if (this.party?.primary) return
+    if (this.party?.primary || this.party?.id === battleId) return
     const now = this.now()
     for (const c of this.cars) {
       if (c.local) continue

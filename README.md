@@ -18,7 +18,8 @@
 ## Pick your race
 
 - **Story** — Chase a motorized trophy through five chapters. Select a stop on the illustrated map and follow ten drivers through voiced scenes. Finish the route to unlock Miso the calico. Earn a star for each optional objective.
-- **Party** — Tag a rival in Bounty Hunt, share the wheel in Relay Rush or let your friends vote on the next disaster in Chaos Director. Finish three different modes to unlock Riff the penguin. [All eight modes](docs/how-to-play.md#party-races) work with CPU drivers and in private rooms.
+- **[Tail Battle](https://www.playtailwhip.com/?party=battle)** — Protect three tails in Sunset Key. Cut across the bowl, take a jump over a mine or catch a rival with a returning boomerang. The last kart with a tail wins.
+- **Party** — All [nine modes](docs/how-to-play.md#party-races) support CPU drivers and private rooms. Tag a rival in Bounty Hunt, share the wheel in Relay Rush or vote on the next disaster in Chaos Director. Finish three different modes to unlock Riff the penguin.
 - **Quick Race** — Take on seven CPU drivers. Choose Sport, Turbo or Pro. Open **All difficulties** for Rookie and Elite. Your selected pace and best times are saved separately.
 - **Grand Prix** — Chase the podium across four races. Pass a rival late and they may guard the inside line next time.
 - **Time Trial** — Find the sector costing you time, then send a friend your ghost to beat.
