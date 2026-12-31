@@ -323,7 +323,7 @@ export function streetView(view,type,settings){
  else if(coast)trafficDraw=trafficModels(scene)
  const move=(obj,m,t,offset=0)=>{
    obj.root.position.set(m.x,0,-m.z)
-   obj.root.rotation.y=-(m.yaw||0)+offset
+   obj.root.rotation.y=-(m.yaw||0)-(m.slip||0)+offset
    obj.update(m,t,motionOff.matches)
  }
  const effects=showroom?null:streetEffects(scene,fast)
@@ -365,11 +365,12 @@ export function streetView(view,type,settings){
      :coastal(scene,10.6,view.surfaces)
    if(scenery)cover=scenery(m.z,t,motionOff.matches)
    move(driver,m,t)
-   red.position.copy(driver.root.position).addScaledVector(forward.set(Math.sin(m.yaw),0,-Math.cos(m.yaw)),-2.32)
-   red.position.y=.04;red.rotation.z=-m.yaw
+   const facingYaw=-driver.root.rotation.y
+   red.position.copy(driver.root.position).addScaledVector(forward.set(Math.sin(facingYaw),0,-Math.cos(facingYaw)),-2.32)
+   red.position.y=.04;red.rotation.z=-facingYaw
    red.material.opacity=m.brake?.52:.16
    if(coast){
-    trafficDraw(age?{seed:h.seed,clock:t}:h,m.z)
+    trafficDraw(age?{seed:h.seed,clock:t,target:h.target,legacyTraffic:h.legacyTraffic}:h,m.z)
     const past=bestGhost(h.ghost,t)
     if(past&&!ghost){
      ghost=setVehicle(h.ghostModel??0,0,true)
@@ -394,13 +395,14 @@ export function streetView(view,type,settings){
         cops[i]=setVehicle(1,13,true,true)
         const car=cops[i]
         car.glow=pool(0x428bff,0,0,9,10)
+        car.glow.layers.enable(1)
         // Keep the flash readable in the narrow mirror. Depth testing lets
         // buildings and closer vehicles block the light.
         car.halo=new T.Sprite(new T.SpriteMaterial({
           map:points,blending:T.AdditiveBlending,transparent:true,depthWrite:false
         }))
         car.halo.layers.enable(1)
-        car.halo.scale.set(3.7,1.32,1)
+        car.halo.scale.set(4.3,1.64,1)
         car.body.add(car.halo)
        }
        const cop=cops[i]

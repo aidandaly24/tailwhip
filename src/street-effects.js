@@ -8,7 +8,7 @@ const tail = [2.338,2.265,2.105]
 // The vertices are in world space so they respect depth, the road mirror,
 // and the actual direction of a slide. There is no second blur pass.
 export function streetEffects(scene, fast) {
-  const capacity=fast?44:68
+  const capacity=fast?50:82
   const meshData=new T.BufferGeometry()
   const xyz=new T.BufferAttribute(new Float32Array(capacity*12),3).setUsage(T.DynamicDrawUsage)
   const rgba=new T.BufferAttribute(new Float32Array(capacity*16),4).setUsage(T.DynamicDrawUsage)
@@ -54,7 +54,8 @@ export function streetEffects(scene, fast) {
   return function update(m,t,camera,cut,motion,blur,drag,town) {
     const speed=Math.max(0,m.v)
     const hit=m.hit>lastHit+.072 || m.hits>lastHits || m.spent!==lastSpent
-    const sin=Math.sin(m.yaw),cos=Math.cos(m.yaw)
+    const angle=town?(m.slip||0):0
+    const sin=Math.sin(m.yaw+angle),cos=Math.cos(m.yaw+angle)
     forward.set(sin,0,-cos)
     right.set(cos,0,sin)
     up.set(0,1,0)
@@ -70,7 +71,23 @@ export function streetEffects(scene, fast) {
     cursor=0
     if(motion&&!m.ended&&!m.finish){
       const surge=drag?launchPulse(m,t):0
-      const slip=town?smoothstep(Math.abs(m.steer)*speed,11,36):0
+      const slip=smoothstep(Math.abs(angle),.04,.46)*smoothstep(speed,9,22)
+      // Short wheel plumes follow the velocity vector rather than the
+      // direction the bonnet points. Share the existing particle budget.
+      if(slip>0){
+        const rear=m.model===2?1.23:1.39
+        const steps=fast?3:6
+        for(let s=-1;s<=1;s+=2)for(let i=0;i<steps;i++){
+          const u=(t*2.97+i/steps+(s+1)*.15)%1
+          const length=.54+u*2.85
+          a.copy(origin).addScaledVector(right,.94*s+angle*length).addScaledVector(forward,-rear-length)
+          a.y=.07+u*u*.44
+          b.copy(a).addScaledVector(forward,-.65-u).addScaledVector(right,angle*.85)
+          b.y+=.1+.19*u
+          ribbon(a,b,up,.065+.27*u,1.54,wind,slip*(1-u)*.17)
+          ribbon(a,b,right,.1+.28*u,1.75,wind,slip*(1-u)*.095)
+        }
+      }
       const pace=smoothstep(speed,town?28:39,town?58:91)
       const boost=smoothstep(m.boost,0,.31)
       const glow=clamp(.42*pace+.53*boost+.57*surge+.3*slip,0,1)
@@ -79,7 +96,7 @@ export function streetEffects(scene, fast) {
           a.copy(origin).addScaledVector(right,.723*s).addScaledVector(forward,-tail[m.model])
           a.y=.542
           b.copy(a).addScaledVector(forward,-(.52+2.37*glow))
-          b.addScaledVector(right,-slip*.91*m.steer)
+          b.addScaledVector(right,angle*(.52+2.37*glow))
           b.y+=.043
           ribbon(a,b,up,.042,1.81,ember,.63*glow)
           ribbon(a,b,up,.11,1.57,ember,.148*glow)

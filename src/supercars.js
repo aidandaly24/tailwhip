@@ -237,11 +237,13 @@ export function sportsCar(id,character=10,low=false,patrol=false){
  for(const jet of jets)jet.castShadow=jet.receiveShadow=false
  return {root,shadow,body:g,update(m,t,still=false){
    const speed=Math.abs(m.v||0)
+   const slip=m.slip||0
+   const wheelAngle=T.MathUtils.clamp((m.steer||0)*.31-slip*1.34,-.52,.52)
    for(const {wheel,axle,s,front}of wheels){
     wheel.rotation.x=-s*(m.travel||0)/.369
-    if(front)axle.rotation.y=(s<0?pi:0)-(m.steer||0)*.31
+    if(front)axle.rotation.y=(s<0?pi:0)-wheelAngle
    }
-   g.rotation.z=still?0:-(m.steer||0)*Math.min(.05,speed*.0016)
+   g.rotation.z=still?0:-(m.steer||0)*Math.min(.047,speed*.0016)-slip*.066
    g.position.y=still?0:Math.sin(t*43)*Math.min(.012,speed*.00025)
    g.rotation.x=still?0:m.brake?-.028:m.boost>0?.031:m.gearTime>0?-.018:0
    for(const jet of jets){
@@ -251,7 +253,7 @@ export function sportsCar(id,character=10,low=false,patrol=false){
        jet.scale.y=len;jet.position.z=back+.084+.401*len
      }
    }
-   tail.color.set(0xff2027).multiplyScalar(m.brake?6.8:1.65)
+   tail.color.set(0xff2027).multiplyScalar(m.brake?6.8:1.65+Math.abs(slip)*5)
    if(patrol){
     const phase=Math.sin(t*11)>0
     reds.color.set(0xff0438).multiplyScalar(still?2.5:phase?8:.4)

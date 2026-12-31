@@ -550,7 +550,7 @@ setInterval(checkWeek, 60000)
 
 function choose(id) {
   tryLook = null
-  if (!crew[id]) return
+  if (!crew[id] || !ui.listedDriver(career,crew[id])) return
   if (!unlocked(career, crew[id])) {
     preview = id
     return
@@ -601,8 +601,8 @@ function archive() {
 import { fleet, streetStep, streetGame, streetGain } from './street.js'
 import { streetMenu, streetRace, streetHud, streetResults } from './street-ui.js'
 import { streetView } from './street-view.js'
-import { glint,puzzle,findPlate,secretScreen } from './pit-secret.js'
-let toolHunt=0,plateStep=0,wrongPlate=false,reveal=null
+import { glint,puzzle,findPlate,secretScreen,placeWrench } from './pit-secret.js'
+let toolHunt=0,plateStep=0,wrongPlate=false,reveal=null,positionFind=null
 function unlockZero(){
   if(!reveal)return
   syncCareer()
@@ -2339,9 +2339,10 @@ addEventListener('keydown', (e) => {
   }
   if (mode === 'home' && ['ArrowLeft', 'ArrowRight'].includes(e.code)) {
     e.preventDefault()
-    const index = ui.lineup.findIndex((k) => k.id === (preview ?? settings.character))
-    const next = mod(index + (e.code === 'ArrowLeft' ? -1 : 1), ui.lineup.length)
-    change('driver-' + ui.lineup[next].id)
+    const lineup = ui.visibleLineup(career)
+    const index = lineup.findIndex((k) => k.id === (preview ?? settings.character))
+    const next = mod(index + (e.code === 'ArrowLeft' ? -1 : 1), lineup.length)
+    change('driver-' + lineup[next].id)
     return
   }
   if (
@@ -2423,11 +2424,15 @@ function renderUI() {
   }
   if (mode === 'results' && replay) return
   repaint()
+  positionFind=null
   if(mode==='wrench'||mode==='reveal')layer.innerHTML=secretScreen(mode==='reveal'?reveal:null,ui)
   if(mode==='locker')layer.innerHTML=puzzle(ui,plateStep,wrongPlate)
   if (mode === 'home') {
     layer.innerHTML = ui.menu(settings, career, preview, saved, fresh, cloud?.badge)
-    if(!career.zero&&!testDrive)layer.insertAdjacentHTML('beforeend',glint(false))
+    if(!career.zero&&!testDrive&&!toolHunt){
+      layer.insertAdjacentHTML('beforeend',glint(false))
+      positionFind=placeWrench(layer.lastElementChild)
+    }
     showOnline(presence?.read())
     if (cloud?.alert) document.querySelector('.career')?.classList.add('sync-alert')
   }
@@ -2893,6 +2898,7 @@ function frame(now) {
       intro: Math.min(1, Math.max(0, 1 - (count - 3) / (online ? 2.7 : 2.1))),
       ghost: lineRun ? movie.ghost(sim) : tape?.frame(sim) || null,
     })
+    if(mode==='home')positionFind?.(view.camera,angle)
     if (mode === 'race' && count <= 0 && contest?.id === battleId && online && !exitPrompt)
       battleNames(view, contest)
     if (mode === 'race' && count <= 0 && !trial && contest?.id !== battleId) {

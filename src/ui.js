@@ -91,7 +91,12 @@ const stars = (n) => '<b class="stars">' + '★'.repeat(n) + '<i>' + '★'.repea
 const clue = (id) => id >= 12 ? crew[id].secret : (id === 8 ? 'Make every jump count.' : 'The view is best from the top.')
 // Display order only. Driver IDs are stable in saves, race packets and sprite sheets.
 export const lineup = [...crew.slice(0, 8), ...crew.slice(10,12), ...crew.slice(8, 10), ...crew.slice(12)]
+// Zero has no public challenge or empty slot. Keep the same list for the
+// keyboard, garage, lobby, home strip, progress counter and goals.
+export const listedDriver = (p,k) => k.id !== 16 || unlocked(p,k)
+export const visibleLineup = p => lineup.filter(k => listedDriver(p,k))
 export function roster(s, p, preview, fresh = [], inGarage = false) {
+  const drivers = visibleLineup(p)
   const chosen = crew[preview ?? s.character],
     hidden = mystery(p, chosen.id),
     next = preview !== null ? chosen : nextDriver(p.xp)
@@ -105,7 +110,7 @@ export function roster(s, p, preview, fresh = [], inGarage = false) {
         ? chosen.secret || chosen.xp - p.xp + ' XP needed · Racing as ' + crew[s.character].name
         : next
           ? next.xp - p.xp + ' XP to ' + next.name
-          : crew.every((k) => unlocked(p,k))
+          : drivers.every((k) => unlocked(p,k))
             ? 'Full roster'
             : 'See Goals for driver unlocks'
   return (
@@ -115,8 +120,8 @@ export function roster(s, p, preview, fresh = [], inGarage = false) {
     (preview !== null ? icon('lock') : stars(p.stars[chosen.id])) +
     '<span>' +
     caption +
-    '</span></div><div class="lineup">' +
-    lineup
+    '</span></div><div class="lineup" style="--driver-count:' + drivers.length + '">' +
+    drivers
       .map((k) => {
         const locked = !unlocked(p, k)
         if (mystery(p, k.id))
@@ -1157,6 +1162,7 @@ export function stats(s, p, tab, history, status, active) {
       '<h3>Driver challenges</h3>' +
       crew
         .slice(8)
+        .filter(k => listedDriver(p,k))
         .map((k) =>
           mystery(p, k.id)
             ? row('<i class="unknown-mark">?</i> ???', clue(k.id))
@@ -1241,7 +1247,7 @@ export function stats(s, p, tab, history, status, active) {
           p.races +
           (p.races === 1 ? ' race · ' : ' races · ') +
           crew.filter((k) => unlocked(p, k)).length +
-          ' / ' + crew.length + ' drivers',
+          ' / ' + visibleLineup(p).length + ' drivers',
   )
 }
 function looks(s, p, k, trying) {

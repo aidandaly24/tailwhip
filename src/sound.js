@@ -1,6 +1,7 @@
 import { courseId, L, wetness } from './courses.js'
 import { raceEffects } from './race-fx.js'
 import { raceMix } from './race-mix.js'
+import { radar } from './street.js'
 import { raceVoices } from './voices.js'
 
 let ctx,
@@ -152,21 +153,28 @@ function layer(k, v, r = 1) {
 
 let patrolTone, lastStreet
 function siren(m){
- const car=m?.patrol?.find(o=>o.stun<=0&&Math.hypot(o.x-m.x,o.z-m.z)<58)
- if(!car||!ctx.createOscillator){
-   if(patrolTone){fade(patrolTone);patrolTone=null}
+ const signal=m?.patrol?.length&&!m.ended?radar(m):null
+ if(!signal||signal.metres>=87||!ctx.createOscillator){
+   if(patrolTone){fade(patrolTone,.08);patrolTone=null}
    return
  }
  if(!patrolTone){
-  const source=ctx.createOscillator(),gain=ctx.createGain()
-  source.type='triangle';gain.gain.value=0
-  source.connect(gain).connect(master);source.start()
-  patrolTone={source,gain:gain.gain}
+   const source=ctx.createOscillator(),gain=ctx.createGain(),pan=ctx.createStereoPanner?.()
+   source.type='triangle';gain.gain.value=0
+   source.connect(gain)
+   if(pan)gain.connect(pan).connect(master)
+   else gain.connect(master)
+   source.start()
+   patrolTone={source,gain:gain.gain,pan,phase:0,at:ctx.currentTime}
  }
- const distance=Math.hypot(car.x-m.x,car.z-m.z)
- const hz=685+183*Math.sin(ctx.currentTime*(m.heat>2?9.1:4.6))
- patrolTone.source.frequency.setTargetAtTime(hz,ctx.currentTime,.044)
- patrolTone.gain.setTargetAtTime(.049*(1-distance/58),ctx.currentTime,.28)
+ const t=ctx.currentTime,near=Math.max(0,1-signal.metres/87)
+ const urgent=m.pinned>0||signal.metres<11
+ patrolTone.phase+=(t-patrolTone.at)*(urgent?10.1:3.5+m.heat*.82)
+ patrolTone.at=t
+ const hz=683+214*Math.sin(patrolTone.phase)
+ patrolTone.source.frequency.setTargetAtTime(hz,t,.038)
+ patrolTone.pan?.pan.setTargetAtTime(.75*Math.sin(signal.bearing),t,.09)
+ patrolTone.gain.setTargetAtTime((signal.seen?.111:.029)*near*(urgent?1.2:1),t,.13)
 }
 function streetAudio(m){
  const spin=Math.max(.13,m.rpm)
@@ -175,7 +183,8 @@ function streetAudio(m){
  layer('motors',.18+.11*spin,(.61+spin*1.09)*mix)
  layer('engine',.13+.12*load,(.53+spin*.97)*mix)
  layer('wind',.031+.19*load**2,.74+load*.73)
- layer('drift',Math.abs(m.steer)*load*.21,.67+load*.48)
+ const slip=Math.min(1,Math.abs(m.slip||0)*2.2)
+ layer('drift',Math.abs(m.steer)*load*.052+slip*.32,.66+load*.46+slip*.22)
  layer('rain',0);layer('arena',0);layer('shore',0)
  if(lastStreet){
   if(m.hit>lastStreet.hit)shot('impact',.2,.33,.41,.98)

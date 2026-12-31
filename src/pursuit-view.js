@@ -44,18 +44,27 @@ export function patrolLight(scene){
 
 // Suppress the rear image while turning away from a cruiser or after
 // breaking line of sight. A wall must never become a window onto the rival.
-export function rearThreat(m){
+export function rearThreat(m,framing){
  const s=Math.sin(m.yaw),c=Math.cos(m.yaw)
+ let depth=Infinity,zoom=2.8
  for(const r of m.patrol){
    if(r.stun>0)continue
    const x=r.x-m.x,z=r.z-m.z
-   const behind=-x*s-z*c
-   if(behind<=2.67||behind>51||Math.abs(x*c-z*s)>(behind-.9)*.86)continue
+   const behind=-x*s-z*c,side=Math.abs(x*c-z*s)
+   if(behind<=2.67||behind>51||side>(behind-.9)*.86)continue
    let clear=true
    for(let j=1;j<10;j++)if(!cityClear(m.x+x*j*.1,m.z+z*j*.1)){clear=false;break}
-   if(clear)return true
+   if(!clear)continue
+   if(!framing)return true
+   // A single visible cruiser can fill the mirror. Pull back when a
+   // second car flanks it. A patrol behind a building must not affect zoom.
+   depth=Math.min(depth,behind)
+   zoom=Math.min(zoom,Math.max(1,.83*behind/(side+1.6)),Math.max(1,behind/6))
  }
- return false
+ if(!Number.isFinite(depth))return false
+ framing.depth=depth
+ framing.zoom=zoom
+ return true
 }
 
 // A narrow live mirror at most 18 times per second on touch and 30 on
@@ -83,7 +92,7 @@ export function rearMirror(renderer,fast,scene,cops){
       #include <colorspace_fragment>
     }`
  }))
- const look=new T.Vector3(),visible=[]
+ const look=new T.Vector3(),visible=[],framing={}
  let active=false,last=-1,slot,box,width=0,height=0
  const watch=typeof ResizeObserver!=='undefined'?new ResizeObserver(()=>{active=false}):null
  function draw(m,t,cut){
@@ -94,7 +103,7 @@ export function rearMirror(renderer,fast,scene,cops){
      active=false
    }
    if(!slot)return
-   if(m.ended||!rearThreat(m)){
+   if(m.ended||!rearThreat(m,framing)){
      active=false
      return
    }
@@ -107,10 +116,15 @@ export function rearMirror(renderer,fast,scene,cops){
    active=true
    if(!box.width||!box.height)return
    if(t-last>=1/(fast?18:30)-.00001 || t<last){
+     const elapsed=t-last
      last=t
+     // Widen immediately for a close pass. Ease into telephoto after a split.
+     const ease=elapsed<0||elapsed>.25?1:1-Math.exp(-elapsed*7)
+     camera.zoom=Math.min(framing.zoom,camera.zoom+(framing.zoom-camera.zoom)*ease)
+     camera.updateProjectionMatrix()
      const x=Math.sin(m.yaw),z=-Math.cos(m.yaw)
-     camera.position.set(m.x,1.36,-m.z)
-     camera.lookAt(look.set(m.x-x*12,.29,-m.z-z*12))
+     camera.position.set(m.x,1.24,-m.z)
+     camera.lookAt(look.set(m.x-x*framing.depth,.8,-m.z-z*framing.depth))
      for(const [i,cop]of cops.entries()){
        visible[i]=cop.root.visible
        cop.root.visible=cop.glow.visible

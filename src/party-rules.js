@@ -26,8 +26,8 @@ export const games = [
     'Tail Battle',
     'Grab a gold pickup and hit a rival to take a tail. Crashing costs nothing. Keep the most tails until time runs out.',
   ],
-  ['Hot Pursuit','Lose the patrols for five seconds to bank your score. Smash through a roadblock for extra heat. Getting boxed in costs the pot.'],
-  ['Highway Havoc','Pass close to build a multiplier. Risk oncoming traffic for double points. One touch ends the run.'],
+  ['Hot Pursuit','Drive 560 m, then lose the cops for 5 seconds to bank your score. Stay boxed in for 3 seconds and you’re busted.'],
+  ['Highway Havoc','Traffic gets heavier as you go. Close passes build your multiplier. Oncoming lanes pay double. One hit ends it.'],
   ['Drag Racing','Rev into the green, time five shifts and burn your nitro. First to win two heats takes the set.'],
 ]
 export const pursuitId = 10, highwayId = 11, dragId = 12

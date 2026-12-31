@@ -44,7 +44,11 @@ export function chaseCamera(camera, drag, town) {
   let bank = 0, lift = 0
   return function follow(anchor, m, h, t, dt, cut, motion) {
     const portrait = camera.aspect <= 1
-    const yaw = town ? m.yaw : 0
+    const slide = town ? (m.slip||0) : 0
+    // When screen width is scarce, keep the nose and rear tyre in view
+    // together, even at full lock. Blend through square tablet windows.
+    const narrow = town ? 1 - smoothstep(camera.aspect,.44,.88) : 0
+    const yaw = town ? m.yaw + slide*(.18+narrow*.27) : 0
     const speed = clamp(Math.abs(m.v) / (town ? 56 : 89), 0, 1)
     const surge = motion && drag ? launchPulse(m,t) : 0
     const nitro = motion ? smoothstep(m.boost,0,.34) * (1-smoothstep(m.boost,1.59,1.75)) : 0
@@ -54,17 +58,29 @@ export function chaseCamera(camera, drag, town) {
     const line = drag && h.line.length === 2 ? (motion ? 1 - smoothstep(m.z,0,20) : 0) : 0
     const middle = line * (portrait ? 1 : .85)
     const base = portrait ? 66 : drag ? 53 : 56
-    camera.fov = base + pace*(drag?12:8) + surge*3.7 + nitro*4
+    camera.fov = base + pace*(drag?12:8) + surge*3.7 + nitro*4 + (motion ? Math.abs(slide)*4 : 0)
     const halfWidth = Math.max(.14, camera.aspect * Math.tan(camera.fov * Math.PI / 360))
     const normal = portrait ? 8.45 : drag ? 7.61 : 6.78
-    const back = normal + middle * Math.max(.24, 2.16 + 3.79/halfWidth - normal) - pace*(drag?.84:.36)
+    const back = normal + narrow*Math.abs(slide)*1.42 + middle * Math.max(.24, 2.16 + 3.79/halfWidth - normal) - pace*(drag?.84:.36)
     forward.set(Math.sin(yaw),0,-Math.cos(yaw))
     desired.copy(forward).multiplyScalar(-back - nitro*.27 - surge*.39)
     desired.y = (portrait ? 3.84 : drag ? 2.59 : town ? 3.08 : 3.4) + middle*.71 - pace*(drag?.52:.25)
+    desired.y += Math.abs(slide)*.70
     desired.x -= anchor.x*middle
     const snap = cut || !motion
     if (snap) offset.copy(desired)
-    else offset.lerp(desired,1-Math.exp(-dt*(town?13:22)))
+    else {
+      offset.lerp(desired,1-Math.exp(-dt*(town?13+8*narrow:22)))
+      if (town) {
+        // A dropped frame mid-turn must not shorten the camera arm.
+        const arm = Math.hypot(offset.x,offset.z)
+        if (arm<back*.55) offset.copy(desired)
+        else if (arm<back*.99) {
+          offset.x *= back/arm
+          offset.z *= back/arm
+        }
+      }
+    }
     // A lagging angle gives steering weight. A lagging camera position
     // would shrink the car at speed or drive through it in reverse.
     camera.position.copy(anchor).add(offset)
@@ -74,6 +90,13 @@ export function chaseCamera(camera, drag, town) {
     camera.position.y += lift
     const aimDist = (portrait ? 6.6 : drag ? 5 : 7.6) + pace*1.3
     aim.copy(anchor).addScaledVector(forward,aimDist)
+    // Aim along the smoothed camera direction as well as the road.
+    // Looking straight down the next street too early cuts off the car.
+    if (narrow) {
+      const blend = narrow*.75
+      aim.x -= (offset.x/back+forward.x)*aimDist*blend
+      aim.z -= (offset.z/back+forward.z)*aimDist*blend
+    }
     aim.x -= anchor.x * middle
     aim.y = (portrait ? .65 : drag ? .85 : .51) + (drag ? surge*.36 : 0)
     if (lift>0) aim.lerp(anchor,Math.min(.92,lift*.28))
@@ -82,7 +105,7 @@ export function chaseCamera(camera, drag, town) {
       camera.position.y += Math.cos(t*75)*m.hit*.11
     }
     camera.lookAt(aim)
-    const lean = pace * m.steer * (town?.037:.02)
+    const lean = pace * (m.steer * (town?.031:.02) + slide*.047)
     bank = snap ? 0 : bank + (lean-bank)*(1-release)
     camera.rotateZ(bank)
     return forward

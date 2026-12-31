@@ -1,28 +1,28 @@
 import {crew,storyProgress} from './career.js'
 import {games,dragId} from './party-rules.js'
 import {airstrip} from './campaign.js'
-import {fleet,pavement,streetRank,endings,notices,gate,angleDiff,green,finishLine,escapeDistance} from './street.js'
+import {fleet,pavement,streetRank,endings,notices,gate,angleDiff,green,finishLine,escapeDistance,highwayLevel,highwayLevels,radar,spots} from './street.js'
 const seconds=s=>s.toFixed(2)+'s'
 const pts=n=>Math.floor(n).toLocaleString('en-US')
 const city = h=>h.kind!=='highway'&&h.kind!=='drag'
 const guides = {
   sprint:'Follow the arrows through every gate before time runs out. Slide through tight turns.',
   duel:'Beat Officer Rex through eight gates on the closed course. The blue car is his pace.',
-  pursuit:'Outrun the patrol. Break sight around corners and stay clear for five seconds. Smash barricades for a bonus.',
+  pursuit:'Lose the cops for 5 seconds to bank your score. Boxed in for 3 seconds? Busted.',
   highway:'Dodge traffic. The left lanes run against you. One touch ends the run.',
   drag:'Hold rev and keep the needle in green at GO. Shift in green. Use nitro from second gear.',
 }
-function silhouette(i){
- const outline=[
- 'M3 25L11 19 33 15 51 6 73 6 91 13 111 16 116 26 109 30H8Z',
- 'M3 26L6 18 30 16 43 7 76 6 94 14H111V10H115V28L107 30H7Z',
- 'M4 27L9 21 34 16 48 6H51L46 16H77L86 10 105 14 116 23 111 30H10Z'
- ][i]
- return '<svg viewBox="0 0 120 40" aria-hidden="true"><path d="'+outline+'" fill="currentColor"/><path d="M37 16L52 8H71L86 15Z" fill="#101b33"/>'+[25,94].map(x=>'<circle cx="'+x+'" cy="28" r="10" fill="#091121"/><circle cx="'+x+'" cy="28" r="5" fill="none" stroke="#d9e6ff" stroke-width="2"/>').join('')+'</svg>'
+const cardArt=['viper-gt','phantom','riptide']
+function carCard(car,i,selected){
+ return `<button style="--livery:${car.color}" aria-pressed="${i===selected}" data-action="car-${i}">
+   <div class="st-photo"><img src="/cars/${cardArt[i]}.webp" width="576" height="264" alt="" draggable="false"></div>
+   <strong>${car.name}</strong><span>${car.note}</span></button>`
 }
 export function streetMenu(ui,career,id,model,event,stage){
  const car=fleet[model], isCup=stage>=0, open=career.testDrive||storyProgress(career)>=9, free=!isCup&&!event
  const mode=event?.discipline||['pursuit','highway','drag'][id-10]
+ const brief=mode==='pursuit'?'Drive '+escapeDistance({target:event?.target||0})+' m. '+guides.pursuit:
+   mode==='highway'?(event?'Reach '+pts(event.target)+' m. '+guides.highway:'Traffic gets heavier as you go. Left lanes pay double. One hit ends your run.'):guides[mode]
  const title=event?.title||(isCup?airstrip[stage][0]:'After Hours')
  const record=career.street||{}
  const pb=[record.pursuit&&pts(record.pursuit)+' pts',record.highway&&pts(record.highway)+' m',record.drag&&seconds(record.drag/1000)][id-10]
@@ -32,24 +32,28 @@ export function streetMenu(ui,career,id,model,event,stage){
   <div class="street-name"><small>${car.body}</small><b>${car.name}</b></div>
   <article>${free?`<nav>${[10,11,12].map(j=>`<button aria-pressed="${id===j}" data-action="street-${j}">${games[j][0]}</button>`).join('')}</nav>`:''}
   <div class="st-brief"><small>${pavement[id-10]}${free&&pb?' · Best '+pb:''}</small>
-   <p>${mode==='highway'&&event?'Reach '+pts(event.target)+' m. ':''}${guides[mode]}</p>
+   <p>${brief}</p>
    ${event?'<div class="st-goal">★ '+event.goal+'</div>':isCup?'<div class="st-goal">Beat '+airstrip[stage][1]+' in a best of three.</div>':''}
    ${free&&id===dragId?open?'<button class="st-cup" data-action="airstrip">'+ui.icon('trophy')+' Airstrip Cup · '+(record.strip||0)+'/5 '+ui.icon('right')+'</button>':'<span class="st-goal">Airstrip Cup opens after Chapter 2, race 4.</span>':''}
   </div>
-  <div class="st-cars">${fleet.map((v,i)=>`<button style="color:${v.color}" aria-pressed="${model===i}" data-action="car-${i}">${silhouette(i)}<strong>${v.name}</strong><span>${v.note}</span></button>`).join('')}</div>
+  <div class="st-cars" role="group" aria-label="Choose your car">${fleet.map((v,i)=>carCard(v,i,model)).join('')}</div>
   <div class="st-stats">${[['Top speed',car.max/90],['Launch',car.launch/16.5],['Handling',car.turn/1.32]].map(([label,v])=>`<span>${label}<i style="--value:${Math.round(100*(v-.5)*2)}%"></i></span>`).join('')}</div>
   <div class="st-go">${ui.btn('partyrun',free?'Drive':'Start event','play',true)}${free?ui.btn('partyhost','Host room','group'):''}</div>
   </article></section>`
 }
 const button=(key,text,cls)=>'<button type="button" class="'+cls+'" data-key="'+key+'">'+text+'</button>'
 export function streetRace(ui,settings,p){
- const h=p.street,drag=h.kind==='drag'
+ const h=p.street,drag=h.kind==='drag',chase=h.kind==='pursuit'
  const steering=settings.steering==='buttons'?'<div class="steering">'+button('ArrowLeft',ui.icon('left'),'')+button('ArrowRight',ui.icon('right'),'')+'<i></i></div>':'<div id="steer-guide" class="'+settings.steering+'"><i></i></div>'
  return `<section class="hud st-hud is-${h.kind}">
  <button class="round" aria-label="Pause" data-action="pause">${ui.icon('pause')}</button>
- <div class="st-info"><small id="st-label"></small><strong id="st-value"></strong><div id="st-extra"></div></div>
+ ${chase?'<div id="st-blue" aria-hidden="true"></div>':''}
+ <div class="st-info"><small id="st-label"></small>
+ ${chase?'<div id="st-heat" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i></div>':''}
+ <strong id="st-value"></strong><div id="st-extra"></div>
+ ${chase?'<div id="st-range"><i id="st-bearing" aria-hidden="true"></i><span id="st-cops"></span></div>':''}</div>
  ${city(h)?'<canvas id="st-grid" width="340" height="340"></canvas>':''}
- <div class="st-nav"><b id="st-way"></b><strong id="st-action"></strong><span id="st-target"></span>${h.kind==='pursuit'?'<i id="st-rear" aria-hidden="true"></i>':''}</div>
+ <div class="st-nav"><b id="st-way"></b><strong id="st-action"></strong><span id="st-target"></span>${chase?'<div id="st-gauge" aria-hidden="true"><i></i></div><i id="st-rear" aria-hidden="true"></i>':''}</div>
  <div class="st-flash" id="st-flash"></div>
  <div class="st-speed"><strong id="st-v"></strong><small>KM/H</small><b id="st-gear"></b>
  ${drag?'<div id="st-tach"><i></i></div><span id="st-rpm"></span>':''}</div>
@@ -75,12 +79,59 @@ function map(h,m){
  if(h.kind!=='pursuit'&&h.route[m.checkpoint]){
    path([m,...h.route.slice(m.checkpoint)],'#ffc143',8)
    dot(h.route[m.checkpoint],'#ffed9b',16)
- }else for(const r of m.patrol)if(r.stun<=0){dot(r,'#111827',16);dot(r,'#fa4368',11)}
+ }else for(const r of m.patrol)if(r.stun<=0){
+    const locked=spots(m,r)
+    const dx=r.x-m.x,dz=r.z-m.z,d=Math.hypot(dx,dz)
+    // At full city scale a bumper-to-bumper pursuer would disappear
+    // under the player icon. Indicate its direction on the icon rim.
+    if(locked&&d<45){
+      const a=Math.atan2(dz,dx)
+      c.beginPath()
+      c.arc(m.x,m.z,33,a-.83,a+.83)
+      c.strokeStyle='#240d26';c.lineWidth=19;c.stroke()
+      c.strokeStyle='#ff3148';c.lineWidth=13;c.stroke()
+      continue
+    }
+    if(locked){
+      path([m,r],'#ff5578',6)
+      dot(r,'#ff324c50',31)
+    }
+    dot(r,'#041025',21)
+    dot(r,locked?'#fff5df':'#6db6ff',16)
+    dot(r,locked?'#fa2950':'#244fba',12)
+  }
  c.translate(m.x,m.z);c.rotate(-m.yaw)
  c.beginPath();c.moveTo(0,24);c.lineTo(17,-18);c.lineTo(0,-12);c.lineTo(-17,-18);c.closePath()
  c.fillStyle='white';c.fill();c.strokeStyle='#071127';c.lineWidth=5;c.stroke()
 }
 const put=(id,value)=>{const e=document.getElementById('st-'+id);if(e&&e.textContent!==String(value))e.textContent=value}
+function chaseHud(h,m){
+ const left=Math.max(0,Math.ceil(escapeDistance(h)-m.travel))
+ const threat=radar(m)
+ const pin=m.pinned>.06&&m.blocked!==false,hide=!pin&&m.hidden>0
+ const hud=document.getElementById('st-heat').closest('.is-pursuit')
+ const phase=pin?'pinned':hide?'escaping':threat.seen?'pursued':'search'
+ if(hud.dataset.phase!==phase)hud.dataset.phase=phase
+ const heat=document.getElementById('st-heat')
+ if(heat.dataset.level!==String(m.heat)){
+   heat.dataset.level=m.heat
+   Array.from(heat.children).forEach((bar,i)=>bar.classList.toggle('lit',i<m.heat))
+ }
+ const gauge=document.getElementById('st-gauge').firstElementChild
+ const progress=pin?m.pinned/3:hide?m.hidden/5:left?m.travel/escapeDistance(h):0
+ gauge.style.transform='scaleX('+Math.min(1,progress).toFixed(3)+')'
+ const arrow=document.getElementById('st-bearing')
+ arrow.hidden=!threat.units
+ arrow.style.transform='rotate('+threat.bearing.toFixed(2)+'rad)'
+ const d=Math.round(threat.metres)
+ put('cops',threat.units?threat.units+(threat.units===1?' cop':' cops')+' · '+d+' m':'Patrol down')
+ const opacity=threat.seen?(pin?.83:.14+.52*Math.max(0,1-d/50)):0
+ document.getElementById('st-blue').style.opacity=opacity.toFixed(2)
+ if(pin)return ['Busted in '+Math.max(0,3-m.pinned).toFixed(1)+'s','Hold brake to reverse']
+ if(hide)return ['Escaping · '+Math.max(0,5-m.hidden).toFixed(1)+'s','Stay out of sight']
+ if(left)return ['Drive '+left+' m','Then hide for 5s']
+ return ['Lose the cops','Break sight for 5s']
+}
 export function streetHud(p,wait){
  const h=p.street,m=p.target.motor
  if(!document.getElementById('st-value'))return
@@ -89,9 +140,9 @@ export function streetHud(p,wait){
  const gates=!highway&&!chase&&!drag
  put('v',Math.round(Math.abs(m.v)*3.6))
  put('gear',m.v<0?'R':m.gear)
- put('label',drag?'Heat '+h.round+' / 3':highway?'Distance':chase?'Heat '+m.heat+' / 5':'Gates')
+ put('label',drag?'Heat '+h.round+' / 3':highway?(h.target||h.legacyTraffic?'Distance':'Traffic '+highwayLevel(m.z)+' / '+highwayLevels):chase?'Heat '+m.heat+' / 5':'Gates')
  put('value',drag?m.wins+' – '+Math.max(0,...h.line.filter(c=>c!==p.target&&c.motor.reason!==9).map(c=>c.motor.wins)):highway?pts(m.z)+' m':chase?pts(m.points):m.checkpoint+' / '+h.route.length)
- put('extra',drag?'Best of three':highway?pts(m.points)+' pts · ×'+m.multi:chase?m.hits+(m.hits===1?' takedown · ×':' takedowns · ×')+m.multi:seconds(Math.max(0,h.limit-t)))
+ put('extra',drag?'Best of three':highway?pts(m.points)+' pts · ×'+m.multi:chase?'Points · ×'+m.multi:seconds(Math.max(0,h.limit-t)))
  let instruction='',target='',msg=m.hold?notices[m.msg]:'',way=''
  if(drag){
   const el=document.getElementById('st-tach')
@@ -107,12 +158,15 @@ export function streetHud(p,wait){
   nos.textContent=m.nos?'Nitro':'Used'
   if(h.reset>0){msg=h.winner===m.id?'Heat won':'Heat lost';instruction=m.finish?seconds(m.finish):'DNF';target='Next heat in '+Math.ceil(h.reset)}
  }else if(highway){
-  instruction=h.target?Math.max(0,Math.ceil(h.target-m.z))+' m to go':m.near+' close passes'
+  instruction=h.target?Math.max(0,Math.ceil(h.target-m.z))+' m to go':m.near+(m.near===1?' close pass':' close passes')
   target=m.x<0?'Oncoming · double points':(m.chain>0?'Keep it going · '+m.chain.toFixed(1)+'s':'One touch ends it')
  }else if(chase){
-  const left=Math.max(0,Math.ceil(escapeDistance(h)-m.travel))
-  instruction=m.pinned>.1?'Boxed in · '+(3-m.pinned).toFixed(1)+'s':m.hidden?'Escaping · '+(5-m.hidden).toFixed(1)+'s':left?'Run '+left+' m':'Lose the patrol'
-  target=m.pinned>.1?'Turn or reverse':m.hidden?'Stay out of sight':left?'Keep moving':'Break sight for 5s'
+  const goal=chaseHud(h,m)
+  instruction=goal[0]
+  target=goal[1]
+  if(m.msg===15||m.msg===14||m.hidden||m.pinned>.06)msg=''
+  if(m.msg===17&&msg)msg='Heat '+m.heat
+  if(m.msg===11&&msg)msg='Roadblock ×'+m.multi
  }else if(gates){
   const g=gate(h,m.checkpoint)
   if(g){
@@ -123,8 +177,13 @@ export function streetHud(p,wait){
   }
  }
  if(city(h))map(h,m)
- if(h.event&&t<5)target='★ '+h.event.goal
- if(h.limit&&h.limit-t<12&&!gates)target=Math.ceil(h.limit-t)+'s left'
+ if(h.event&&t<5&&!chase)target='★ '+h.event.goal
+ if(chase&&h.event&&t<4&&!m.pinned&&!m.hidden)put('extra','★ '+h.event.goal)
+ if(h.limit&&h.limit-t<12&&!gates){
+   const remaining=Math.ceil(h.limit-t)+'s left'
+   if(chase)put('extra',remaining)
+   else target=remaining
+ }
  put('way',way)
  put('action',instruction)
  put('target',target)

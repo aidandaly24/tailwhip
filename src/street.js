@@ -41,14 +41,14 @@ export function rivalPose(h,t){
   left-=len
  }
 }
-export const notices=['','Perfect start','Wheelspin','Slow launch','Perfect shift','Early shift','Late shift','Nitro','Close pass','Against traffic','Patrol down','Roadblock cleared','Spikes','Gate clear','In sight','Lost them','Boost ready','Heat up','Turn back','Bridge clear']
+export const notices=['','Perfect start','Wheelspin','Slow launch','Perfect shift','Early shift','Late shift','Nitro','Close pass','Against traffic','Patrol down','Roadblock cleared','Spikes','Gate clear','In sight','Out of sight','Boost ready','Heat up','Turn back','Bridge clear']
 export const endings=['','Escaped','Busted','Contact','Finish','Time up','Set won','Set lost','Rex wins','Disconnected']
 const flash=(m,id,life=.95)=>{m.msg=id;m.hold=life}
 const clampModel=n=>Number.isInteger(n)&&n>=0&&n<fleet.length?n:0
 const spawn = (h,c,i,model)=>{
  const drag=h.kind==='drag', express=h.kind==='highway'
  const x=drag?(i-(h.line.length-1)/2)*4.7:express?laneX(2):h.kind==='duel'?-2.6:0
- return {model:clampModel(model),x,z:drag||express?0:-2*district,yaw:0,v:0,steer:0,lateral:0,gear:1,rpm:.13,
+ return {model:clampModel(model),x,z:drag||express?0:-2*district,yaw:0,v:0,steer:0,slip:0,lateral:0,gear:1,rpm:.13,
   gearTime:0,points:0,bank:0,near:0,hits:0,cleanRun:1,perfect:0,margin:0,top:0,heat:1,hidden:0,pinned:0,
   travel:0,checkpoint:0,wins:0,ended:0,qualified:0,reason:0,msg:0,hold:0,boost:0,nos:1,hit:0,multi:1,chain:0,
   shift:false,nitro:false,started:false,brake:false,launch:0,best:0,finish:0,patrol:[],spent:0,
@@ -70,8 +70,9 @@ export function startStreet(p, options={}){
   c.done=0
   c.motor=spawn(h,c,i,p.room?c.body:i?(stage===4?2:(stage+2)%3):options.model)
   if(kind==='pursuit'){
+   c.motor.heat=Math.max(1,target)
    c.motor.z=-district
-   c.motor.patrol.push({x:2,z:-district-17,v:2,yaw:0,cool:0,stun:0})
+   c.motor.patrol.push({x:1.85,z:-district-14,v:1,yaw:0,cool:0,stun:0})
    // Later chapters intercept from side streets as well as behind the player.
    if(target>=2)c.motor.patrol.push({x:-district+29,z:0,v:11,yaw:Math.PI/2,cool:0,stun:0})
    if(target===3)c.motor.patrol.push({x:district,z:district,v:16,yaw:Math.PI,cool:0,stun:0})
@@ -79,9 +80,62 @@ export function startStreet(p, options={}){
  }
  return h
 }
+// The two Story challenges have authored traffic and a fixed finish.
+// Endless runs tighten spacing on the road itself. Never rescale the cars
+// already around the driver when the HUD passes a distance marker.
+const bands=[0,500,1200,2100,3500,5500,8500]
+const spacing=[100,85,72,61,52,45,39]
+export const highwayLevels=bands.length
+export function highwayLevel(metres){
+ let level=1
+ while(level<bands.length&&metres>=bands[level])level++
+ return level
+}
+// Generate a small window of a staggered two-lane stream in each direction.
+// Offset the stations for the different closing speeds at highway pace.
+// A pair always uses both lanes, but never places two vehicles abreast.
+// The last band repeats indefinitely. Its IDs never wrap back to the start.
+const streams=[-26,18,0].map((v,s)=>{
+ const list=[]
+ let first=0
+ for(const [i,z] of bands.entries()){
+   const interval=spacing[i]*(s===2?2.33:s===0?1.13:1)
+   const start=z*(1-v/81)
+   const count=i===bands.length-1?Infinity:Math.round((bands[i+1]-z)/interval)
+   const step=Number.isFinite(count)?(bands[i+1]-z)*(1-v/81)/count:interval*(1-v/81)
+   list.push({start,step,first,count})
+   first+=count
+ }
+ return {v,list}
+})
+function endlessTraffic(h,z,visit,behind,ahead){
+ const t=h.clock, wave=3.6*Math.sin(t*.86), change=3.096*Math.cos(t*.86)
+ for(let s=0;s<streams.length;s++){
+  const {v,list}=streams[s], offset=v*t, lo=z-behind-offset,hi=z+ahead-offset
+  for(let j=0;j<list.length;j++){
+   const {start,step,first,count}=list[j]
+   if(start>hi+4)break
+   if(start+step*count<lo-4)continue
+   const stop=Math.min(count,Math.floor((hi+4-start)/step)+1)
+   for(let n=Math.max(0,Math.floor((lo-4-start)/step));n<stop;n++){
+     const row=n+first, id=row*3+s, key=Math.imul(id,7919)+h.seed
+     const side=(hash(Math.imul(row>>1,919)+s*523+h.seed)>.5?1:0)^(row&1)
+     const passing=s!==2&&side&&row!==0
+     const pos=start+(n+.71+.15*hash(key))*step+offset+(passing?wave:0)
+     if(pos<lo+offset||pos>hi+offset)continue
+     const truck=s!==2&&hash(key+137)<.09+j*.039
+     // Modest lane variation prevents an endless straight run straddling
+     // the paint. The shoulder always leaves the outer lane centre clear.
+     const x=s===2?(side?-9.31:9.31):laneX(s*2+side)+(hash(key+321)-.5)*(.57+j*.081)
+     visit(id,x,pos,v+(passing?change:0),truck,Math.floor(hash(key+61)*5))
+   }
+  }
+ }
+}
 // Traffic is a deterministic function of road position and race time. Rendering
 // and contact tests can enumerate different windows without a shared object pool.
 export function traffic(h,z,visit,behind=30,ahead=225){
+ if(!h.target&&!h.legacyTraffic)return endlessTraffic(h,z,visit,behind,ahead)
  for(let lane=0;lane<5;lane++){
   const speed=[-26,-19,18,26,0][lane],gap=[140,117,121,136,284][lane]
   const offset=[190,124,72,106,220][lane]+h.clock*speed
@@ -127,7 +181,7 @@ function highway(h,c,k,dt){
   if(m.trace.length<6000)m.trace.push([Math.round(h.clock*100),Math.round(m.x*100),Math.round(m.z*10)])
  }
 
-  traffic(h,m.z,(id,x,z,speed,truck)=>{
+ traffic(h,m.z,(id,x,z,speed,truck)=>{
   const d=Math.abs(x-m.x),gap=Math.abs(z-m.z)
   // Symmetric test at 120 Hz. Max relative displacement is below a metre.
   if(gap<(truck?6.35:4.12)&&d<(truck?2.17:1.93)){m.hit=1;stop(c,h,3);return}
@@ -177,18 +231,30 @@ function moveCity(m,dt){
 function streetDrive(m,k,dt){
  const car=fleet[m.model]
  m.brake=!!k.brake
- const drift=k.drift&&m.v>10
  const speedCap=car.max*.64
- m.v=clamp(m.v+(k.brake?-34:k.gas?car.launch*(1-.74*Math.abs(m.v)/speedCap):-Math.sign(m.v)*Math.min(8,Math.abs(m.v)/dt))*dt,-11,speedCap)
- const command=k.steer
- m.steer+=(command-m.steer)*Math.min(1,dt*12)
- const rate=(drift?2.75:1.86)*car.turn*Math.min(1,.28+Math.abs(m.v)/10)
- m.yaw=angleDiff(m.yaw+rate*m.steer*dt*(m.v<0?-1:1))
- // Slight magnetic straightening makes cardinal avenues easy to hold on a touch screen.
+ const speed=Math.abs(m.v), command=clamp(k.steer||0,-1,1)
+ const drift=k.drift&&m.v>9, counter=command*m.slip<-.025
+ // yaw is the path of travel. Slip is the angle between the nose and the
+ // velocity vector. Releasing or countersteering catches the rear first.
+ const weight=clamp((m.v-9)/16,0,1)
+ const steerRate=counter?24:command?16:23
+ m.steer+=(command-m.steer)*(1-Math.exp(-dt*steerRate))
+ const slideRequest=drift&&!counter?m.steer*weight*(.30+.19*weight):0
+ m.slip+=(slideRequest-m.slip)*(1-Math.exp(-dt*(counter?19:drift&&command?10:13)))
+ if(Math.abs(m.slip)<.0003)m.slip=0
+ const slide=Math.abs(m.slip)/.49
+ const throttle=k.brake?-34:k.gas?car.launch*(1-.74*speed/speedCap):-Math.sign(m.v)*Math.min(8,speed/dt)
+ m.v=clamp(m.v+(throttle-slide*speed*.31)*dt,-11,speedCap)
+ const grip=(2.03-.61*clamp(speed/speedCap,0,1))*car.turn
+ const turn=grip*m.steer + m.slip*3.1
+ const agility=Math.min(1,speed/6)
+ m.yaw=angleDiff(m.yaw+turn*agility*dt*(m.v<0?-1:1))
+ // Catch a near-square exit without snapping the car to the road.
  const axis=Math.round(m.yaw/(Math.PI/2))*(Math.PI/2),diff=angleDiff(axis-m.yaw)
- if(!command&&Math.abs(diff)<.39)m.yaw+=diff*dt*7
+ if(!command&&Math.abs(diff)<.54&&speed>1)m.yaw=angleDiff(m.yaw+diff*(1-Math.exp(-dt*9)))
  const force=moveCity(m,dt)
  if(force>0){
+  m.slip*=Math.exp(-dt*19)
   if(force>8&&!m.hit){m.cleanRun=0;m.hit=.45;m.v*=.59}
   // Release a nose buried in a barrier even when auto-accelerating.
   if(force>Math.abs(m.v)*.45){
@@ -197,22 +263,51 @@ function streetDrive(m,k,dt){
    const parallelX=isEnd?Math.abs(m.z)>Math.abs(m.x):Math.abs(m.z-cross(m.z))<Math.abs(m.x-cross(m.x))
    const dir=parallelX?Math.sin(m.yaw):Math.cos(m.yaw)
    const aim=parallelX?(dir<0?-Math.PI/2:Math.PI/2):(dir<0?Math.PI:0)
-   m.yaw=angleDiff(m.yaw+clamp(angleDiff(aim-m.yaw),-3.5*dt,3.5*dt))
+   m.yaw=angleDiff(m.yaw+clamp(angleDiff(aim-m.yaw),-4.7*dt,4.7*dt))
    if(facing!==parallelX)m.v*=1-dt*2
   }
  }
  m.gear=gears.findIndex(s=>s>m.v*1.5&&s>0)
  m.rpm=Math.abs(m.v)*1.5/gears[m.gear]
 }
-function patrol(h,m,dt){
- const threshold=escapeDistance(h)
- const heat=clamp(Math.max(1,h.target)+Math.floor((m.travel+m.hits*75)/630),1,5)
- if(heat!==m.heat){m.heat=heat;flash(m,17)}
- if(m.patrol.length<heat&&m.hidden===0){
-  const x=cross(m.x),z=cross(m.z), side=m.patrol.length%2===1?1:-1
-  const dx=Math.abs(x+side*district)>district*2?-side:side
-  m.patrol.push({x:x+dx*district,z,v:22,yaw:-dx*Math.PI/2,cool:0,stun:0})
+// One definition of a live sighting for the pursuit clock, radar and audio.
+export function spots(m,r){
+ return r.stun<=0 && distance(m,r)<51+1.6*m.heat && visible(m,r)
+}
+export function radar(m){
+ let closest=null,metres=Infinity,seen=false,units=0
+ for(const r of m.patrol){
+   if(r.stun>0)continue
+   units++
+   const d=distance(r,m),tracked=spots(m,r)
+   if((tracked&&!seen)||(tracked===seen&&d<metres)){closest=r;metres=d;seen=tracked}
  }
+ if(!closest)return {units,seen,metres,bearing:0}
+ return {units,metres,seen,bearing:angleDiff(Math.atan2(closest.x-m.x,closest.z-m.z)-m.yaw)}
+}
+// Back-up comes in from a cross street, outside detection range. Aim
+// for the next intersection rather than spawning on the player's bumper.
+function dispatch(m){
+ const sx=Math.sin(m.yaw),sz=Math.cos(m.yaw),across=Math.abs(sx)>.707
+ const side=m.patrol.length%2?1:-1
+ const next=n=>clamp(cross(n),-district*2,district*2)
+ const x=next(m.x+sx*65),z=next(m.z+sz*65)
+ for(const sign of [side,-side]){
+   const unit={x:x+(across?0:sign*district),z:z+(across?sign*district:0),
+     yaw:across?(sign>0?Math.PI:0):-sign*Math.PI/2,v:25,cool:0,stun:0}
+   if(cityClear(unit.x,unit.z)&&distance(m,unit)>79&&m.patrol.every(o=>distance(o,unit)>13)){
+     m.patrol.push(unit)
+     return
+   }
+ }
+}
+function patrol(h,m,dt,pace){
+ const threshold=escapeDistance(h)
+ const pressure=m.travel+m.hits*67
+ const heat=m.hidden?m.heat:h.target?Math.min(5,h.target+Math.floor(pressure/440)):
+   pressure<190?1:pressure<430?2:pressure<740?3:pressure<1100?4:5
+ if(heat!==m.heat){m.heat=heat;flash(m,17)}
+ if(m.patrol.length<heat&&!m.hidden)dispatch(m)
  for(const b of barricades){
   if(b.heat>heat||m.spent&(1<<b.i))continue
   const dx=Math.abs(m.x-b.x),dz=Math.abs(m.z-b.z)
@@ -225,25 +320,48 @@ function patrol(h,m,dt){
   }
  }
  let spotted=false,blocked=false
- for(const [i,r] of m.patrol.entries()){
+ for(const r of m.patrol){
   r.cool=Math.max(0,r.cool-dt)
-  if(r.stun>0){r.stun-=dt;r.yaw+=dt*3;r.v*=1-dt*3;continue}
+  if(r.stun>0){r.stun=Math.max(0,r.stun-dt);r.yaw+=dt*3;r.v*=1-dt*3;continue}
   let d=distance(r,m)
+  // A stopped target can be pinned bumper-to-bumper. A minimum chase
+  // speed here would carry the cruiser straight through a stationary car.
+  if(d<4.25&&pace<5){
+   r.v=0
+   blocked=spotted=true
+   continue
+  }
   const sees=visible(r,m)
-  let tx=m.x+Math.sin(m.yaw)*m.v*.19,tz=m.z+Math.cos(m.yaw)*m.v*.19
-  // The lead unit searches after sight is lost. Backup waits at its last intersection.
-  if(!sees&&i>0&&m.hidden>2){r.v*=1-dt*3;continue}
-  if(!sees){
-   // Pursue around one block at a time. Never teleport into the driver's sightline.
+  let tx=m.x+Math.sin(m.yaw)*m.v*.07,tz=m.z+Math.cos(m.yaw)*m.v*.07
+  // After a blind turn patrols check the last sighting instead of
+  // steering through the corner towards an invisible player.
+  if(sees){
+   r.lastX=tx;r.lastZ=tz
+  }else if(m.hidden>.7&&r.lastX!==undefined){
+   tx=r.lastX;tz=r.lastZ
+   if(Math.hypot(tx-r.x,tz-r.z)<10){r.v*=Math.exp(-dt*4);continue}
+  }else{
    const x=cross(r.x),z=cross(r.z),dx=cross(m.x)-x,dz=cross(m.z)-z
-   const atX=Math.abs(x-r.x)<8,atZ=Math.abs(z-r.z)<8
+   const atX=Math.abs(x-r.x)<10,atZ=Math.abs(z-r.z)<10
    if(!atZ||atX&&Math.abs(dz)>Math.abs(dx)){tx=x;tz=z+Math.sign(dz||m.z-r.z)*district}
    else {tz=z;tx=x+Math.sign(dx||m.x-r.x)*district}
   }
   const turn=angleDiff(Math.atan2(tx-r.x,tz-r.z)-r.yaw)
-  r.yaw=angleDiff(r.yaw+clamp(turn,-dt*2.7,dt*2.7))
-  const speed=Math.min(24+2.15*heat+i*.6,13+Math.max(0,m.v)+d*.46)*(Math.abs(turn)>1.2?.47:1)
-  r.v+=clamp(speed-r.v,-dt*25,dt*13)
+  const tailGap=Math.cos(m.yaw)*(m.z-r.z)+Math.sin(m.yaw)*(m.x-r.x)
+  // A cruiser already committed behind a sliding car runs wide. It has
+  // to straighten out before another drift can fool it at the next block.
+  if(r.committed>0)r.committed-=dt
+  else if(Math.abs(m.slip)>.25&&sees&&d<23&&r.v>18&&tailGap>3&&!r.late){
+   r.committed=.8
+   r.late=true
+  }else if(Math.abs(m.slip)<.01)r.late=false
+  const lock=dt*(r.committed>0?.35:clamp(29/Math.max(1,r.v)+.033*heat,.8,2.45))
+  r.yaw=angleDiff(r.yaw+clamp(turn,-lock,lock))
+  const chasing=sees&&tailGap>1&&Math.abs(turn)<.85
+  const top=(h.target?26:30)+1.85*heat
+  const close=chasing?Math.max(9,m.v+(d-13)*.57+heat*.57):top
+  const speed=Math.min(top,close,pace<5?Math.max(0,d-3.9)*2.7:top)*(Math.abs(turn)>1.2?.39:Math.abs(turn)>.65?.71:1)
+  r.v+=clamp(speed-r.v,-dt*14,dt*(11.1+heat*.48))
   if(moveCity(r,dt)>0)r.v*=.93
   d=distance(r,m)
   if(d>10)r.passed=false
@@ -261,8 +379,8 @@ function patrol(h,m,dt){
   }else if(d<6.7&&!r.cool&&!r.passed&&m.v>15){
     r.passed=true;m.near++;award(m,65,8)
   }
-  if(d<7.8&&Math.abs(m.v)<6)blocked=true
-  if(sees&&d<48+heat*1.4)spotted=true
+  if(d<8.6&&pace<6)blocked=true
+  if(spots(m,r))spotted=true
  }
  if(!spotted&&m.travel>=threshold){
   if(!m.hidden)flash(m,15)
@@ -271,17 +389,18 @@ function patrol(h,m,dt){
   if(m.hidden>.7)flash(m,14)
   m.hidden=0
  }
+ m.blocked=blocked
  m.pinned=clamp(m.pinned+(blocked?1:-1.85)*dt,0,3)
- m.points+=dt*Math.max(0,m.v)*.54*m.heat*m.multi
- return threshold
+ if(m.v>0)m.points+=dt*pace*.54*m.heat*m.multi
 }
-export const escapeDistance=h=>[360,180,410,645][h.target]??360
+export const escapeDistance=h=>[560,180,410,645][h.target]??560
 function city(h,c,k,dt){
  const m=c.motor,ox=m.x,oz=m.z
  streetDrive(m,k,dt)
- m.travel+=Math.hypot(m.x-ox,m.z-oz)
+ const moved=Math.hypot(m.x-ox,m.z-oz)
+ m.travel+=moved
  if(h.kind==='pursuit'){
-  patrol(h,m,dt)
+  patrol(h,m,dt,moved/dt)
   if(m.pinned>=3)stop(c,h,2)
   if(m.hidden>=5){m.points+=m.heat*320;stop(c,h,1,true)}
  }else{
@@ -405,7 +524,7 @@ export function motorBot(p,c){
   }
   return {steer:clamp((m.plan.x-m.x-m.lateral*.128)*.72,-1,1),gas:true,brake:m.plan.brake&&m.v>15}
  }
- const g=h.kind==='pursuit'?routes[0][(m.autoGate||0)%routes[0].length]:h.route[m.checkpoint]
+ const g=h.kind==='pursuit'?routes[0][(1+(m.autoGate||0))%routes[0].length]:h.route[m.checkpoint]
  if(h.kind==='pursuit'&&distance(m,g)<16)m.autoGate=(m.autoGate||0)+1
  const diff=angleDiff(Math.atan2(g.x-m.x,g.z-m.z)-m.yaw)
  return {steer:clamp(diff*1.7,-1,1),gas:true,drift:Math.abs(diff)>.45,brake:m.v>22&&(distance(m,g)<34||Math.abs(diff)>.45)}
